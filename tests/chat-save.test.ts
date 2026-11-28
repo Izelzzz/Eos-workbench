@@ -259,7 +259,7 @@ test('the new version and the proposal’s saved mark are written in one transac
   p.chats.markSaved = () => false
   const r = p.save(id)
   assert.equal(r.ok, false)
-  assert.match((r as { error: string }).error, /刚刚被别处保存过、作废了，或者对话里刚开始了一轮，没有保存/)
+  assert.match((r as { error: string }).error, /刚刚被别处保存过、作废了，或者刚开始重提它，没有保存/)
   assert.equal(p.dump(), before, 'the convention write was rolled back')
   p.chats.markSaved = mark
   assert.ok(p.save(id).ok)
@@ -351,7 +351,7 @@ test('a proposal cannot be saved while its turn has no reply yet: the turn may s
   const r = await new Chats(p.opts(new McpExecutor(script))).start('提一条', 'cli')
   assert.ok(r.ok)
   assert.equal(during?.ok, false)
-  assert.match((during as { error: string }).error, /对话还有一轮没有回复/)
+  assert.match((during as { error: string }).error, /所在的那一轮还没有回复/)
   const id = p.chats.proposals(r.chat.id).at(-1)!.id
   // 去掉回复，模拟这一轮还没结束时的 show。
   p.store.db.prepare("DELETE FROM chat_messages WHERE chat_id = ? AND role = 'assistant'").run(r.chat.id)
@@ -370,7 +370,7 @@ test('a proposal cannot be saved while its turn has no reply yet: the turn may s
     },
   })
   const shown = out.join('\n')
-  assert.match(shown, /对话里还有一轮没有回复/)
+  assert.match(shown, /所在的那一轮还没有回复/)
   assert.ok(!shown.includes(`chat save ${id}`), 'no save command for an unfinished turn')
   assert.equal(p.save(id).ok, false)
 })

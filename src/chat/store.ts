@@ -131,9 +131,15 @@ export class ChatStore {
     return r?.executor ?? undefined
   }
 
-  /** 追加一条记录，返回它的序号。 */
-  append(id: string, m: NewMessage): number {
+  /**
+   * 追加一条记录，返回它的序号。guard：在同一个事务里、追加之前核对，返回原因时不追加、返回这个原因。
+   */
+  append(id: string, m: NewMessage): number
+  append(id: string, m: NewMessage, guard: () => string | undefined): number | string
+  append(id: string, m: NewMessage, guard?: () => string | undefined): number | string {
     return this.tx(() => {
+      const refused = guard?.()
+      if (refused !== undefined) return refused
       const seq = (this.db.prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM chat_messages WHERE chat_id = ?').get(id) as { n: number }).n
       this.db
         .prepare('INSERT INTO chat_messages (chat_id, seq, at, role, text, actor, call, revises) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')

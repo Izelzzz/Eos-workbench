@@ -107,7 +107,7 @@ function LiveTurn(props: { live: Live }) {
 
 const STATE: Record<ProposalView['state'], { label: string; cls: string }> = {
   pending: { label: '待确认', cls: 'waiting' },
-  unanswered: { label: '这一轮还没结束', cls: 'running' },
+  unanswered: { label: '还没结束', cls: 'running' },
   stale: { label: '已过期', cls: 'error' },
   voided: { label: '已作废', cls: 'error' },
   saved: { label: '已保存', cls: 'ok' },
@@ -152,7 +152,7 @@ function Proposal(props: { v: ProposalView; error?: string; onSaved: (error?: st
         </p>
       )}
       {v.state === 'voided' && <p className="error">{p.voided}</p>}
-      {v.state === 'unanswered' && <p className="muted">这一轮还没有回复（还在进行，或者没做完），现在不能保存。</p>}
+      {v.state === 'unanswered' && <p className="muted">所在的那一轮还没有回复，或者正在重提它，现在不能保存。</p>}
       {v.state === 'stale' && (
         <p className="error">
           「{p.name}」现在是第 {v.current?.version ?? '?'} 版，这条提议基于的版本已经过期，保存会被拒绝：请让 agent 基于现在的版本重新提议。

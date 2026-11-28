@@ -69,7 +69,7 @@ export type ChatMetrics = { purpose: typeof CHAT_PURPOSE; calls: number; failed:
 /**
  * 一条提议现在的状态（命令行 eos chat show 和网页共用）：
  * - saved / voided：保存过、作废了；replaced：用户要求重提，已经有了新的一版（replacedBy），不能保存；
- * - unanswered：所在那一轮还没有回复，或者对话里有一轮还在进行、没做完，现在不能保存；
+ * - unanswered：所在那一轮还没有回复，或者有一轮正在重提它（还在进行，或者没做完），现在不能保存；
  * - stale：目标约定已经不是提议基于的版本，保存会被拒；
  * - pending：可以保存。
  * permissions：涉及的权限改动（按现在的状态算），pending 和 stale 时给。code：确认码，只在 pending 且有权限改动时给。
@@ -100,7 +100,7 @@ export type TaskProposal = {
 export type TaskCreated = { taskId: string; actor: ChatActor; at: number; input: TaskInput }
 
 /**
- * 一条任务提议现在的状态（命令行和网页共用）：created / voided：创建过、作废了；unanswered：所在那一轮还没有回复，或者对话里有一轮还在进行，现在不能创建；pending：可以创建。
+ * 一条任务提议现在的状态（命令行和网页共用）：created / voided：创建过、作废了；unanswered：所在那一轮还没有回复，现在不能创建；pending：可以创建。
  */
 export type TaskProposalState = 'pending' | 'unanswered' | 'voided' | 'created'
 /** code：确认码，只在 pending 时给：命令行 eos chat create 要带上它，人得先在 eos chat show 里看过这条提议。 */

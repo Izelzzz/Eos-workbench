@@ -114,7 +114,7 @@ test('a failed revision turn voids the new proposal and leaves the old one pendi
   assert.ok(p.save(old.id).ok)
 })
 
-test('revising is refused for a proposal that is saved, voided, already replaced, missing, or in a chat with a turn still running', async () => {
+test('revising is refused for a proposal that is saved, voided, already replaced, missing, or being revised', async () => {
   const p = platform()
   const { chats, old, r } = await proposeThenRevise(p, [{ tool, args: { kind: 'workflow', name: 'standard', content: described(p.standard, '第二版'), rationale: '改' } }])
   assert.ok(r.ok)
@@ -137,13 +137,12 @@ test('revising is refused for a proposal that is saved, voided, already replaced
   assert.match(refused.error, /已作废，不能重提：测试作废/)
   const q = platform()
   const busy = await proposeThenRevise(q, [])
-  // 对话里还有一轮没做完（例如平台在这一轮中途重启）：最后一条是用户的话。
-  q.chats.append(busy.chatId, { at: 300, role: 'user', text: '下一句', actor: 'cli' })
-  const tooEarly = viewProposal(busy.old, q.store, q.conventions, q.chats)
-  assert.equal(tooEarly.state, 'unanswered')
+  // 正在重提它（这一轮没做完）：不能再重提，也不能保存。
+  q.chats.append(busy.chatId, { at: 300, role: 'user', text: '再改', actor: 'cli', revises: busy.old.id })
+  assert.equal(viewProposal(busy.old, q.store, q.conventions, q.chats).state, 'unanswered')
 })
 
-test('while any turn of the chat has no reply yet, no earlier proposal can be saved and no task proposal created: that turn might revise or void them', async () => {
+test('while a revision of a proposal is running, that proposal cannot be saved; other proposals and task proposals of the chat still can', async () => {
   const p = platform()
   const a = agent(p, [])
   const chats = new Chats(p.opts(a.ex))
@@ -151,18 +150,51 @@ test('while any turn of the chat has no reply yet, no earlier proposal can be sa
   assert.ok(first.ok)
   const prop = p.chats.proposals(first.chat.id)[0]!
   const task = p.chats.addTaskProposal({ chatId: first.chat.id, call: prop.call, title: '补测试', input: { repo: '/r', workflow: 'standard', request: '补测试' } }, 100)
-  const code = viewTaskProposal(task, p.chats).code
-  assert.ok(code !== undefined)
+  // 别的一轮还没有回复（例如平台在这一轮中途重启）：前面那一轮的提议照常可以处理。
   p.chats.append(first.chat.id, { at: 300, role: 'user', text: '下一句', actor: 'cli' })
+  assert.equal(p.view(prop.id).state, 'pending')
+  assert.equal(viewTaskProposal(task, p.chats).state, 'pending')
+  p.chats.append(first.chat.id, { at: 301, role: 'error', text: '没有回复' })
+  // 正在重提这一条：它不能保存，任务提议照常可以创建。
+  p.chats.append(first.chat.id, { at: 302, role: 'user', text: '改成第二版', actor: 'cli', revises: prop.id })
+  assert.equal(p.view(prop.id).state, 'unanswered')
   const s = p.save(prop.id)
   assert.ok(!s.ok)
-  assert.match(s.error, /对话还有一轮没有回复/)
-  const c = await createFromProposal({ chats: p.chats, create: () => Promise.reject(new Error('不该建')), dataDir: p.dir, redact: p.redact, id: task.id, actor: 'cli', confirm: code, now: () => 300 })
+  assert.match(s.error, /正在重提它/)
+  const code = viewTaskProposal(task, p.chats).code
+  const c = await createFromProposal({ chats: p.chats, create: () => Promise.resolve({ ok: false, error: '到了建任务这一步' }), dataDir: p.dir, redact: p.redact, id: task.id, actor: 'cli', ...(code === undefined ? {} : { confirm: code }), now: () => 300 })
   assert.ok(!c.ok)
-  assert.match(c.error, /对话还有一轮没有回复/)
-  // 这一轮有了回复之后照常可以保存。
-  p.chats.append(first.chat.id, { at: 301, role: 'assistant', text: '好', call: { usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, ms: 1, reads: [] } })
+  assert.match(c.error, /到了建任务这一步/)
+  // 重提的那一轮有了回复之后照常可以保存。
+  p.chats.append(first.chat.id, { at: 303, role: 'assistant', text: '好', call: { usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, ms: 1, reads: [] } })
   assert.ok(p.save(prop.id).ok)
+})
+
+test('the old proposal is redacted before it goes into the revision prompt', async () => {
+  const p = platform()
+  const secret = ['sk', 'revise', '0123456789', 'secret'].join('-')
+  const a = agent(p, [])
+  const first = await new Chats(p.opts(a.ex)).start('改一下 standard 的说明', 'cli')
+  assert.ok(first.ok)
+  const old = p.chats.proposals(first.chat.id)[0]!
+  // 提议记下之后平台才有了这个凭据值：直接写进提议表模拟。
+  p.store.db.prepare('UPDATE chat_proposals SET rationale = ? WHERE id = ?').run(`理由 ${secret}`, old.id)
+  const r = await new Chats({ ...p.opts(a.ex), redact: s => s.split(secret).join('***') }).revise(old.id, '改', 'cli')
+  assert.ok(r.ok)
+  assert.ok(!a.prompts.at(-1)!.includes(secret))
+  assert.match(a.prompts.at(-1)!, /理由 \*\*\*/)
+})
+
+test('when a revision turn proposes several versions of the convention, the last one replaces the old proposal and the earlier drafts too', async () => {
+  const p = platform()
+  const v = (d: string) => ({ tool, args: { kind: 'workflow', name: 'standard', content: described(p.standard, d), rationale: d } })
+  const { chatId, old, r } = await proposeThenRevise(p, [v('草稿'), v('定稿')])
+  assert.ok(r.ok)
+  const [, draft, final] = p.chats.proposals(chatId)
+  assert.equal(p.chats.proposal(old.id)!.replacedBy, final!.id)
+  assert.equal(p.chats.proposal(draft!.id)!.replacedBy, final!.id)
+  assert.equal(p.view(draft!.id).state, 'replaced')
+  assert.equal(p.view(final!.id).state, 'pending')
 })
 
 test('eos chat revise asks the agent again; eos chat show marks the sentence and the replaced proposal, and offers revise only on open proposals', async () => {

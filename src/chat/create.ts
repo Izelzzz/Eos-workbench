@@ -1,6 +1,6 @@
 // 按对话里的任务提议建任务：唯一一条把 agent 的任务提议变成任务的路径，只由人触发（命令行 eos chat create）。
 // agent 能触发的模块（端点、工具、提议、对话流程、存储）都不引用这个文件（tests/chat-tasks.test.ts 核对）。
-// - 作废的、已经创建过的不建；提议所在的那一轮还没有回复、或者对话里有一轮还在进行的也不建：那一轮之后可能被作废，建了就撤不回。
+// - 作废的、已经创建过的不建；提议所在的那一轮还没有回复的也不建：那一轮之后可能被作废，建了就撤不回。
 // - 人可以改三项（仓库、工作流、需求）：改过的仓库不要求是用过的，和直接建任务一样由 Supervisor.create 检查。
 // - 要带确认码（eos chat show 显示）：它是这条提议（号、标题、三项）加只存在平台数据库里的随机值的摘要。agent 看不到随机值，
 //   不能在回答里给出一条能直接用的创建命令，人得先在 show 里看过需求。人改的项不算进去：那是人自己写在命令里的。
@@ -47,7 +47,7 @@ export const createFromProposal = async (o: {
     const v = viewTaskProposal(p, o.chats)
     if (v.state === 'created') return { ok: false, error: `任务提议 #${p.id} 已经创建过任务 ${p.created!.taskId}` }
     if (v.state === 'voided') return { ok: false, error: `任务提议 #${p.id} 已作废，不能创建：${p.voided!}` }
-    if (v.state === 'unanswered') return { ok: false, error: `任务提议 #${p.id} 所在的对话还有一轮没有回复（还在进行，或者没做完），不能创建：等这一轮结束再看` }
+    if (v.state === 'unanswered') return { ok: false, error: `任务提议 #${p.id} 所在的那一轮还没有回复（还在进行，或者没做完），不能创建：等这一轮结束再看` }
     if (o.confirm !== v.code)
       return { ok: false, error: `${o.confirm === undefined ? '要带确认码才能创建' : '确认码对不上'}：先用 eos chat show ${p.chatId} 看过任务提议 #${p.id}，再按那里给的命令创建` }
     const input: TaskInput = { ...p.input, ...o.edits }

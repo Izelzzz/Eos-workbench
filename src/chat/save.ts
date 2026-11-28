@@ -41,7 +41,7 @@ export const viewProposal = (p: ChatProposal, store: Store, conventions: Convent
   const row = store.convention(p.kind, p.name)
   const current = row === undefined ? {} : { current: { version: row.version, content: row.content } }
   const state: ProposalState =
-    p.saved !== undefined ? 'saved' : p.replacedBy !== undefined ? 'replaced' : p.voided !== undefined ? 'voided' : !settled(p, chats) ? 'unanswered' : row?.version !== p.baseVersion ? 'stale' : 'pending'
+    p.saved !== undefined ? 'saved' : p.replacedBy !== undefined ? 'replaced' : p.voided !== undefined ? 'voided' : !settled(p, chats, p.id) ? 'unanswered' : row?.version !== p.baseVersion ? 'stale' : 'pending'
   if (state !== 'pending' && state !== 'stale') return { proposal: p, state, ...current, permissions: [] }
   const permissions = currentPermissions(p, store, conventions)
   if (state === 'stale') return { proposal: p, state, ...current, permissions }
@@ -66,7 +66,7 @@ export const saveProposal = (o: {
   if (p.voided !== undefined) return { ok: false, error: `提议 #${p.id} 已作废，不能保存：${p.voided}` }
   if (p.saved !== undefined) return { ok: false, error: `提议 #${p.id} 已经保存过（${what}第 ${p.saved.version} 版）` }
   if (p.replacedBy !== undefined) return { ok: false, error: `提议 #${p.id} 已经有新的一版 #${p.replacedBy}，不能保存：请看新的一版` }
-  if (!settled(p, o.chats)) return { ok: false, error: `提议 #${p.id} 所在的对话还有一轮没有回复（还在进行，或者没做完），不能保存：等这一轮结束再看` }
+  if (!settled(p, o.chats, p.id)) return { ok: false, error: `提议 #${p.id} 所在的那一轮还没有回复，或者正在重提它（还在进行，或者没做完），不能保存：等这一轮结束再看` }
   const current = o.store.convention(p.kind, p.name)
   if (current?.version !== p.baseVersion) return { ok: false, error: stale(p, current?.version) }
   if (current?.content === p.content) return { ok: false, error: `${what}的当前版本已经和这条提议一样，不需要保存` }
@@ -89,12 +89,12 @@ export const saveProposal = (o: {
   try {
     row = o.store.saveConventionIfLatest({ kind: p.kind, name: p.name, content: p.content, note, actor: o.actor }, p.baseVersion, at, saved => {
       // 同一个事务里记下提议已保存；没记上（被别的进程抢先保存了、作废了、被代替了）就整个回滚。
-      // 对话里刚开始了一轮（可能是重提这条）也回滚：事务里核对，和追加用户的话（也是 BEGIN IMMEDIATE）排上先后。
-      if (!settled(p, o.chats)) throw new AlreadySaved()
+      // 刚开始了一轮重提这条也回滚：事务里核对，和追加用户的话（也是 BEGIN IMMEDIATE）排上先后。
+      if (!settled(p, o.chats, p.id)) throw new AlreadySaved()
       if (!o.chats.markSaved(p.id, { version: saved.version, actor: o.actor, at })) throw new AlreadySaved()
     })
   } catch (e) {
-    if (e instanceof AlreadySaved) return { ok: false, error: `提议 #${p.id} 刚刚被别处保存过、作废了，或者对话里刚开始了一轮，没有保存` }
+    if (e instanceof AlreadySaved) return { ok: false, error: `提议 #${p.id} 刚刚被别处保存过、作废了，或者刚开始重提它，没有保存` }
     throw e
   }
   if ('stale' in row) return { ok: false, error: stale(p, row.latest) }

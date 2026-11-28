@@ -61,21 +61,25 @@ export const turnOf = (call: string): { chat: string; seq: number } | undefined 
 }
 
 /**
- * 一条提议（约定或任务）现在能不能由人处理（保存、创建、重提）：它所在的那一轮已经有了回复，而且对话里没有还在进行、或者没做完的一轮。
- * 还在进行的那一轮可能作废、可能重提这条提议：等它结束。最后一条记录是用户的话，就是有一轮还没有回复。
+ * 一条提议（约定或任务）现在能不能由人处理（保存、创建、重提）：它所在的那一轮已经有了回复，而且没有一轮正在重提它。
+ * - 所在那一轮还没有回复：那一轮之后可能被作废；
+ * - 对话的最后一条是重提这条约定提议的话、还没有回复：那一轮可能提出代替它的一版。revising 传约定提议的号（任务提议不能重提，不传）。
+ * 别的一轮还没有回复时照常可以处理：那一轮不会作废、也不会代替这条提议（同一个约定的新提议按版本核对，保存了一条另一条就过期）。
  */
-export const settled = (p: { call: string; chatId: string }, chats: ChatStore): boolean => {
+export const settled = (p: { call: string; chatId: string }, chats: ChatStore, revising?: number): boolean => {
   const turn = turnOf(p.call)
   if (turn === undefined || turn.chat !== p.chatId) return false
   const log = chats.log(p.chatId)
-  if (log.at(-1)?.role === 'user') return false
+  const last = log.at(-1)
+  if (revising !== undefined && last?.role === 'user' && last.revises === revising) return false
   return log.find(m => m.seq > turn.seq)?.role === 'assistant'
 }
 
 /** 重提时交给 agent 的话：用户的原话、要重提的是哪条提议，以及那条提议的全文（会话里不一定还留着）。 */
-const revisePrompt = (p: ChatProposal, text: string): string =>
+const revisePrompt = (p: ChatProposal, text: string, redact: (s: string) => string): string =>
   `用户要你按下面这句话重新提一版提议 #${p.id}（${p.kind === 'workflow' ? '工作流' : 'Agent 模板'}「${p.name}」）：\n\n${text}\n\n` +
-  `提议 #${p.id} 的理由：${p.rationale}\n\n提议 #${p.id} 的完整内容：\n\n\`\`\`yaml\n${p.content}\n\`\`\`\n\n` +
+  // 提议记下之后平台才有的凭据值也不交给模型：和工具的返回一样先遮蔽。
+  `提议 #${p.id} 的理由：${redact(p.rationale)}\n\n提议 #${p.id} 的完整内容：\n\n\`\`\`yaml\n${redact(p.content)}\n\`\`\`\n\n` +
   `改好后用 ${PROPOSE_TOOL} 提交完整的 YAML，kind 和 name 不变；这一轮做完后，提议 #${p.id} 就由新的一版代替，不能再保存。用户的话不清楚、需要先问清楚时，不要提议，直接在回答里问。`
 
 /**
@@ -140,7 +144,7 @@ export class Chats {
     if (p.saved !== undefined) return `提议 #${p.id} 已经保存过，不能重提：要改请直接说`
     if (p.voided !== undefined) return `提议 #${p.id} 已作废，不能重提：${p.voided}`
     if (p.replacedBy !== undefined) return `提议 #${p.id} 已经有新的一版 #${p.replacedBy}，请对新的一版说`
-    if (!settled(p, this.o.chats)) return `提议 #${p.id} 所在的对话还有一轮没有回复，等它结束再重提`
+    if (!settled(p, this.o.chats, p.id)) return `提议 #${p.id} 所在的那一轮还没有回复，或者正在重提它，等这一轮结束再重提`
     return undefined
   }
 
@@ -159,14 +163,18 @@ export class Chats {
       if (unclaimed !== undefined) return { ok: false, cause: 'upstream', error: unclaimed, chat }
       // 拿到锁、认领过上一句之后再核对：这时没有别的一轮在进行，提议的状态不会在这之后被这个对话改掉。
       const target = revises === undefined ? undefined : this.o.chats.proposal(revises)
-      const refused = target === undefined ? undefined : this.unrevisable(target)
-      if (refused !== undefined) return { ok: false, cause: 'input', error: refused, chat }
+      if (revises !== undefined && target === undefined) return { ok: false, cause: 'input', error: `没有提议 #${revises}`, chat }
       const log = this.o.chats.log(id)
       const first = !log.some(m => m.role === 'assistant')
-      const seq = this.o.chats.append(id, { at: this.o.now(), role: 'user', text: this.o.redact(text), actor, ...(target === undefined ? {} : { revises: target.id }) })
+      // 能不能重提在追加这句话的同一个事务里核对：别的进程在这之前保存了它，这里就看得到，不会白调一次模型。
+      const appended = this.o.chats.append(id, { at: this.o.now(), role: 'user', text: this.o.redact(text), actor, ...(target === undefined ? {} : { revises: target.id }) }, () =>
+        target === undefined ? undefined : this.unrevisable(this.o.chats.proposal(target.id)!),
+      )
+      if (typeof appended === 'string') return { ok: false, cause: 'input', error: appended, chat }
+      const seq = appended
       // 还没有回复过的对话（第一句，或者之前每一句都失败了）带上角色说明；之后执行器按 key 续接同一个会话，不再重复。
       // 重提的对话一定已经有过回复（提议所在的那一轮有回复），不会是第一句。
-      const said = target === undefined ? text : revisePrompt(target, text)
+      const said = target === undefined ? text : revisePrompt(target, text, this.o.redact)
       const prompt = first ? `${t.template.prompt.trimEnd()}\n\n# 用户说\n\n${said}` : said
       const executor = this.o.chats.executorOf(id)
       return await this.call(
@@ -265,13 +273,14 @@ export class Chats {
     return this.succeeded(id, nonce, reply, endpoint.reads())
   }
 
-  /** 这一轮有了回复。它是一次重提、而且记下了代替的新提议时，旧的那条标成被代替（有几条时用最后一条）。 */
+  /**
+   * 这一轮有了回复。它是一次重提、而且记下了代替的新提议时，旧的那条标成被代替。
+   * 这一轮里同一个约定提了几版时用最后一版，前面几版也标成被它代替：agent 自己改过的草稿不留给人保存。
+   */
   private succeeded(id: string, nonce: string, reply: Reply, reads: ChatRead[]): SendResult {
-    const replacement = this.o.chats
-      .proposals(id)
-      .filter(p => p.call === nonce && p.revises !== undefined)
-      .at(-1)
-    if (replacement !== undefined) this.o.chats.markReplaced(replacement.revises!, replacement.id)
+    const versions = this.o.chats.proposals(id).filter(p => p.call === nonce && p.revises !== undefined)
+    const last = versions.at(-1)
+    if (last !== undefined) for (const p of [{ id: last.revises! }, ...versions.slice(0, -1)]) this.o.chats.markReplaced(p.id, last.id)
     // 工具参数是模型给的原文（可能抄了用户贴进来的 key），存下来之前遮蔽。
     const call: ChatCall = { ...(reply.model === undefined ? {} : { model: reply.model }), usage: reply.usage, ms: reply.ms, reads: reads.map(r => ({ ...r, args: cutArgs(this.o.redact(r.args)) })) }
     const text = this.o.redact(reply.text)

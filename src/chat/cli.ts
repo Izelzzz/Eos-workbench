@@ -35,7 +35,7 @@ const proposalText = (v: ProposalView): string => {
     saved: () => `已保存为第 ${p.saved!.version} 版（${p.saved!.actor}，${time(p.saved!.at)}）`,
     voided: () => `已作废：${p.voided!}`,
     replaced: () => `已经有新的一版 #${p.replacedBy!}，不能保存`,
-    unanswered: () => '对话里还有一轮没有回复（还在进行，或者没做完），现在不能保存',
+    unanswered: () => '所在的那一轮还没有回复，或者正在重提它（还在进行，或者没做完），现在不能保存',
     stale: () => `已过期：「${p.name}」现在是第 ${v.current?.version ?? '?'} 版，保存会被拒绝，请让 agent 重新提议`,
     pending: () => '待确认，还没有保存',
   }[v.state]()
@@ -58,7 +58,7 @@ const taskText = (v: TaskProposalView): string => {
   const state = {
     created: () => `已创建任务 ${p.created!.taskId}（${p.created!.actor}，${time(p.created!.at)}）`,
     voided: () => `已作废：${p.voided!}`,
-    unanswered: () => '对话里还有一轮没有回复（还在进行，或者没做完），现在不能创建',
+    unanswered: () => '这一轮还没有回复（还在进行，或者没做完），现在不能创建',
     pending: () => '待确认，还没有创建',
   }[v.state]()
   const input = p.created?.input ?? p.input
