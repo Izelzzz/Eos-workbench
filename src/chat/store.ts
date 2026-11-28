@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   text TEXT NOT NULL,
   actor TEXT,
   call TEXT,
+  revises INTEGER,
   PRIMARY KEY (chat_id, seq)
 );
 CREATE TABLE IF NOT EXISTS chat_trace (
@@ -51,7 +52,9 @@ CREATE TABLE IF NOT EXISTS chat_proposals (
   saved_version INTEGER,
   saved_actor TEXT,
   saved_at INTEGER,
-  confirm_salt TEXT
+  confirm_salt TEXT,
+  revises INTEGER,
+  replaced_by INTEGER
 );
 CREATE TABLE IF NOT EXISTS chat_task_proposals (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -81,12 +84,16 @@ export class ChatStore {
     // 早先建的 chat_proposals 没有保存记录的几列：补上（CREATE TABLE IF NOT EXISTS 不会改已有的表）。
     // 两个进程同时打开旧库时，后补的那个会碰到「列已存在」：别人补上了，忽略。
     // 早先建的 chats 没有 executor 一列：补上，旧对话这一列是空的（用默认执行器，和它们当初用的一样）。
+    // 早先建的 chat_proposals、chat_messages 没有重提的几列：补上，旧记录都是空的（没有重提过）。
     for (const [table, name, type] of [
       ['chat_proposals', 'saved_version', 'INTEGER'],
       ['chat_proposals', 'saved_actor', 'TEXT'],
       ['chat_proposals', 'saved_at', 'INTEGER'],
       ['chat_proposals', 'confirm_salt', 'TEXT'],
       ['chats', 'executor', 'TEXT'],
+      ['chat_proposals', 'revises', 'INTEGER'],
+      ['chat_proposals', 'replaced_by', 'INTEGER'],
+      ['chat_messages', 'revises', 'INTEGER'],
     ] as const) {
       const columns = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map(c => c.name))
       if (!columns.has(name))
@@ -129,8 +136,8 @@ export class ChatStore {
     return this.tx(() => {
       const seq = (this.db.prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM chat_messages WHERE chat_id = ?').get(id) as { n: number }).n
       this.db
-        .prepare('INSERT INTO chat_messages (chat_id, seq, at, role, text, actor, call) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(id, seq, m.at, m.role, m.text, m.role === 'user' ? m.actor : null, m.role === 'assistant' ? JSON.stringify(m.call) : null)
+        .prepare('INSERT INTO chat_messages (chat_id, seq, at, role, text, actor, call, revises) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(id, seq, m.at, m.role, m.text, m.role === 'user' ? m.actor : null, m.role === 'assistant' ? JSON.stringify(m.call) : null, m.role === 'user' ? (m.revises ?? null) : null)
       this.db.prepare('UPDATE chats SET updated_at = ? WHERE id = ?').run(m.at, id)
       return Number(seq)
     })
@@ -160,9 +167,9 @@ export class ChatStore {
   }
 
   log(id: string): ChatMessage[] {
-    return (this.db.prepare('SELECT seq, at, role, text, actor, call FROM chat_messages WHERE chat_id = ? ORDER BY seq').all(id) as Record<string, unknown>[]).map((r): ChatMessage => {
+    return (this.db.prepare('SELECT seq, at, role, text, actor, call, revises FROM chat_messages WHERE chat_id = ? ORDER BY seq').all(id) as Record<string, unknown>[]).map((r): ChatMessage => {
       const base = { seq: Number(r.seq), at: Number(r.at), text: String(r.text) }
-      if (r.role === 'user') return { ...base, role: 'user', actor: r.actor as ChatActor }
+      if (r.role === 'user') return { ...base, role: 'user', actor: r.actor as ChatActor, ...(r.revises === null ? {} : { revises: Number(r.revises) }) }
       if (r.role === 'assistant') return { ...base, role: 'assistant', call: JSON.parse(String(r.call)) as ChatCall }
       return { ...base, role: 'error' }
     })
@@ -191,10 +198,10 @@ export class ChatStore {
   }
 
   /** 记下一条提议（只追加）。提议不改任何约定。 */
-  addProposal(p: Omit<ChatProposal, 'id' | 'at' | 'voided' | 'saved'>, at: number): ChatProposal {
+  addProposal(p: Omit<ChatProposal, 'id' | 'at' | 'voided' | 'saved' | 'replacedBy'>, at: number): ChatProposal {
     const r = this.db
-      .prepare('INSERT INTO chat_proposals (chat_id, call_id, created_at, kind, name, base_version, content, rationale, permissions) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(p.chatId, p.call, at, p.kind, p.name, p.baseVersion ?? null, p.content, p.rationale, JSON.stringify(p.permissions))
+      .prepare('INSERT INTO chat_proposals (chat_id, call_id, created_at, kind, name, base_version, content, rationale, permissions, revises) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(p.chatId, p.call, at, p.kind, p.name, p.baseVersion ?? null, p.content, p.rationale, JSON.stringify(p.permissions), p.revises ?? null)
     return this.proposal(Number(r.lastInsertRowid))!
   }
 
@@ -209,15 +216,20 @@ export class ChatStore {
     return r.confirm_salt
   }
 
-  /** 记下提议已经保存成了哪个版本（只在人确认保存之后由 save.ts 调用）。已经记过的、已作废的不改，返回是否记下。 */
+  /** 记下提议已经保存成了哪个版本（只在人确认保存之后由 save.ts 调用）。已经记过的、已作废的、被代替的不改，返回是否记下。 */
   markSaved(id: number, saved: ProposalSaved): boolean {
     return (
       Number(
         this.db
-          .prepare('UPDATE chat_proposals SET saved_version = ?, saved_actor = ?, saved_at = ? WHERE id = ? AND saved_version IS NULL AND voided IS NULL')
+          .prepare('UPDATE chat_proposals SET saved_version = ?, saved_actor = ?, saved_at = ? WHERE id = ? AND saved_version IS NULL AND voided IS NULL AND replaced_by IS NULL')
           .run(saved.version, saved.actor, saved.at, id).changes,
       ) === 1
     )
+  }
+
+  /** 记下提议被新的一版代替（重提的那一轮做完、记下了新提议时）。已经保存、作废或被代替过的不改，返回 false。 */
+  markReplaced(id: number, by: number): boolean {
+    return Number(this.db.prepare('UPDATE chat_proposals SET replaced_by = ? WHERE id = ? AND replaced_by IS NULL AND saved_version IS NULL AND voided IS NULL').run(by, id).changes) === 1
   }
 
   /** 这一轮没有得到回复：这一轮记下的提议（约定和任务）都作废。已经保存、创建过的不会是这一轮的（那一轮还没有回复时不能保存、创建）。 */
@@ -298,6 +310,8 @@ const proposalRow = (r: Record<string, unknown>): ChatProposal => ({
   permissions: JSON.parse(String(r.permissions)) as string[],
   ...(r.voided === null ? {} : { voided: String(r.voided) }),
   ...(r.saved_version === null ? {} : { saved: { version: Number(r.saved_version), actor: r.saved_actor as ChatActor, at: Number(r.saved_at) } }),
+  ...(r.revises === null ? {} : { revises: Number(r.revises) }),
+  ...(r.replaced_by === null ? {} : { replacedBy: Number(r.replaced_by) }),
 })
 
 const taskProposalRow = (r: Record<string, unknown>): TaskProposal => ({

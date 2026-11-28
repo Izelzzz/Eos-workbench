@@ -111,6 +111,7 @@ const STATE: Record<ProposalView['state'], { label: string; cls: string }> = {
   stale: { label: '已过期', cls: 'error' },
   voided: { label: '已作废', cls: 'error' },
   saved: { label: '已保存', cls: 'ok' },
+  replaced: { label: '已有新的一版', cls: 'pending' },
 }
 
 /** error：上一次保存失败的原因，放在对话那一层：确认码变了时卡片会重新挂载，错误不能跟着丢。 */

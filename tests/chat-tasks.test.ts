@@ -226,7 +226,7 @@ test('a task proposal whose turn has no reply yet cannot be created', async () =
   const row = p.chats.addTaskProposal({ chatId: chat.id, call: `chat/${chat.id}/${seq}`, title: '补测试', input: { repo: p.repo, workflow: 'standard', request: '补测试' } }, 1)
   const c = await p.createTask(row.id)
   assert.ok(!c.ok)
-  assert.match(c.error, /还没有回复/)
+  assert.match(c.error, /对话还有一轮没有回复/)
   assert.equal(p.created.length, 0)
 })
 

@@ -219,7 +219,7 @@ test('while the turn has no reply yet, the proposal shows as unanswered with no 
     assert.equal(during?.view.proposals[0]?.state, 'unanswered')
     assert.equal(during?.view.proposals[0]?.code, undefined)
     assert.equal(during?.save.ok, false)
-    assert.match((during!.save as { error: string }).error, /那一轮还没有回复/)
+    assert.match((during!.save as { error: string }).error, /对话还有一轮没有回复/)
   } finally {
     await s.close()
   }
