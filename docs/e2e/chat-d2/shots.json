@@ -1,0 +1,25 @@
+{
+  "chat": "cmx0m9vkq7be99ce0",
+  "results": [
+    {
+      "name": "chat-replaced-1440-light",
+      "replacedShown": true,
+      "horizontalScroll": false
+    },
+    {
+      "name": "chat-replaced-1440-dark",
+      "replacedShown": true,
+      "horizontalScroll": false
+    },
+    {
+      "name": "chat-replaced-390-light",
+      "replacedShown": true,
+      "horizontalScroll": false
+    },
+    {
+      "name": "chat-replaced-390-dark",
+      "replacedShown": true,
+      "horizontalScroll": false
+    }
+  ]
+}
