@@ -61,7 +61,8 @@ const open = async (width: number, scheme: 'light' | 'dark' = 'light') => {
   // 只记工作台页面上的错误：摆好的任务没有真的仓库，点进任务详情后读改动会失败（那是任务详情页，不在这里核对）
   const onWorkbench = () => /#\/$/.test(page.url())
   page.on('pageerror', (e: Error) => onWorkbench() && errors.push(`${width} ${scheme} pageerror: ${e.message}`))
-  page.on('console', (m: any) => m.type() === 'error' && onWorkbench() && errors.push(`${width} ${scheme} console: ${m.text()}`))
+  // 409 是上面故意制造的「别处已经处理过」，不算错误
+  page.on('console', (m: any) => m.type() === 'error' && onWorkbench() && !m.text().includes('status of 409') && errors.push(`${width} ${scheme} console: ${m.text()}`))
   await page.goto(`${base}/#/`)
   await page.waitForSelector('[aria-labelledby=wb-active] [data-slot=task-row]')
   await page.waitForTimeout(300)
@@ -104,6 +105,7 @@ const active = (page: any) => page.locator('[aria-labelledby=wb-active]')
   )
   const left = await pending(page).boundingBox()
   const right = await page.locator('aside').boundingBox()
+  check('宽屏：页面只有一屏高，卡片在左栏里自己滚（不把页面撑高）', (await page.evaluate(() => document.documentElement.scrollHeight)) === 900)
   check('宽屏两栏：右栏 600px 宽、在左栏右边、通到页面底', right.width === 600 && right.x > left.x + left.width && right.y === 0 && right.height >= 900)
   await active(page)
     .getByRole('button', { name: /统计页增加按仓库筛选/ })
@@ -265,9 +267,38 @@ for (const scheme of ['light', 'dark'] as const)
     '流程的提问：回答后自动继续，有程序在跑这个任务；没有留下提示',
     (await (await fetch(`${base}/api/tasks/t-0149`)).json()).runnerAlive === true && (await pending(page).getByRole('alert').count()) === 0,
   )
-  // 卡片上的链接
+  // 验收卡片：显示改动和被验收节点的说明；打回要写意见；通过后卡片淡出，任务接着跑
   const gateCard = pending(page).locator('[data-card]').filter({ hasText: '任务列表支持按状态筛选' })
-  check('验收卡片：「去验收」链到任务页', (await gateCard.getByRole('link', { name: '去验收' }).getAttribute('href')) === '#/tasks/t-0142')
+  check('验收卡片：显示改动的文件数和行数、「build」的说明', (await gateCard.innerText()).includes('1 个文件，+1 −0') && (await gateCard.innerText()).includes('筛选条件还没保存到地址里'))
+  check('验收卡片：「查看改动」链到任务页', (await gateCard.getByRole('link', { name: '查看改动' }).getAttribute('href')) === '#/tasks/t-0142')
+  await gateCard.getByRole('button', { name: '打回', exact: true }).click()
+  check('验收卡片：点「打回」先要写意见，没写不能确认', await gateCard.getByRole('button', { name: '打回修改' }).isDisabled())
+  await gateCard.getByRole('button', { name: '取消' }).click()
+  await page.waitForTimeout(100)
+  check('验收卡片：「取消」收起输入框，焦点回到「打回」', await gateCard.getByRole('button', { name: '打回', exact: true }).evaluate((b: Element) => b === document.activeElement))
+  await gateCard.getByRole('button', { name: '通过' }).click()
+  await page.waitForFunction(() => document.querySelectorAll('[aria-labelledby=wb-pending] [data-card]').length === 1, null, { timeout: 10_000 })
+  const g = await (await fetch(`${base}/api/tasks/t-0142`)).json()
+  check('验收卡片：通过后卡片淡出；结论记下，卡点是最后一步，任务完成', g.status === 'done' && g.position === '已完成')
+  // 提案卡片：摆好的提案基于的版本已经不是最新的（这个约定现在没有版本）：提醒会过期，批准不能点；拒绝要写理由
+  const proposal = pending(page).locator('[data-card]').filter({ hasText: '开发阶段增加' })
+  check(
+    '提案卡片：过期的提案写明会失败、到改进页重新生成，「批准」不能点',
+    (await proposal.innerText()).includes('批准会失败') && (await proposal.getByRole('button', { name: '批准' }).isDisabled()) && !(await proposal.innerText()).includes('批准后成为'),
+  )
+  check('提案卡片：「看全文和证据」链到改进页', (await proposal.getByRole('link', { name: '看全文和证据' }).getAttribute('href')) === '#/improve/1')
+  await proposal.getByRole('button', { name: '拒绝', exact: true }).click()
+  await proposal.getByRole('textbox', { name: '拒绝的理由' }).fill('内容不是合法的工作流')
+  // 模拟别的页面先拒绝了这条提案：卡片上再拒绝会被拒（409），错误留在区块顶上，卡片随刷新消失
+  await fetch(`${base}/api/improve/proposals/1/reject`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify({ reason: '别的页面先拒绝了' }) })
+  await proposal.getByRole('button', { name: '拒绝提案' }).click()
+  await pending(page).getByRole('alert').filter({ hasText: '没有成功' }).waitFor()
+  await page.waitForFunction(() => document.querySelectorAll('[aria-labelledby=wb-pending] [data-card]').length === 0, null, { timeout: 10_000 })
+  const props = (await (await fetch(`${base}/api/improve/proposals`)).json()) as { id: number; status: string }[]
+  check(
+    '提案卡片：别处已经处理过时，错误留在区块顶上，卡片随刷新消失；提案是别处的结论（拒绝），没有等你处理的事时显示空状态',
+    props[0]?.status === 'rejected' && (await pending(page).getByRole('alert').filter({ hasText: '没有成功' }).isVisible()) && (await pending(page).getByText('现在没有等你处理的事。').isVisible()),
+  )
   await page.waitForTimeout(400) // 当前那张的不透明度有 250ms 的过渡
   await page.screenshot({ path: join(out, 'after-answers-light-1440.png') })
   shots.push('after-answers-light-1440.png')

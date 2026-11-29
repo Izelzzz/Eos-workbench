@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { WorkbenchItem } from '../api.ts'
 import { Alert, AlertDescription, Button, ChevronDownIcon, ChevronUpIcon, cn, Menu, MenuContent, MenuItem, MenuTrigger, XIcon } from '../ui/index.ts'
 import { currentIndex, KIND_LABEL, keyOf, titleOf } from './deck.ts'
-import { LinkCard } from './LinkCard.tsx'
+import { GateCard } from './GateCard.tsx'
+import { ProposalCard } from './ProposalCard.tsx'
 import { QuestionCard } from './QuestionCard.tsx'
 import { SectionHead } from './SectionHead.tsx'
 
@@ -23,6 +24,7 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
   // 做完之后还要人知道的事（例如已回答、但任务没能接着跑）：卡片消失后仍留在区块顶上，直到关掉
   const [notices, setNotices] = useState<string[]>([])
   const [current, setCurrent] = useState(0)
+  const notify = (message: string) => setNotices(prev => [...prev, message])
   const track = useRef<HTMLDivElement>(null)
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
   useEffect(() => {
@@ -170,7 +172,11 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
         <p className="m-0 rounded-card border border-dashed border-line px-5 py-9 text-center text-ink-3">现在没有等你处理的事。</p>
       ) : (
         <div className="relative min-h-0 lg:-mx-10 lg:flex-1">
-          <div ref={track} onScroll={follow} className="flex flex-col gap-5 pt-1.5 pb-8 lg:h-full lg:snap-y lg:snap-mandatory lg:overflow-y-auto lg:scroll-pt-1.5 lg:px-10 lg:pb-30 scrollbar-hidden">
+          <div
+            ref={track}
+            onScroll={follow}
+            className="relative flex flex-col gap-5 pt-1.5 pb-8 lg:h-full lg:snap-y lg:snap-mandatory lg:overflow-y-auto lg:scroll-pt-1.5 lg:px-10 lg:pb-30 scrollbar-hidden"
+          >
             {shown.map((i, n) => {
               const key = keyOf(i)
               return (
@@ -185,7 +191,13 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
                   )}
                   onFocusCapture={() => n !== at && setCurrent(n)}
                 >
-                  {i.kind === 'question' ? <QuestionCard item={i} onDone={notice => done(key, notice)} /> : <LinkCard item={i} />}
+                  {i.kind === 'question' ? (
+                    <QuestionCard item={i} onDone={notice => done(key, notice)} />
+                  ) : i.kind === 'gate' ? (
+                    <GateCard item={i} onDone={notice => done(key, notice)} reload={reload} notify={notify} />
+                  ) : (
+                    <ProposalCard item={i} onDone={() => done(key)} reload={reload} notify={notify} />
+                  )}
                 </div>
               )
             })}
