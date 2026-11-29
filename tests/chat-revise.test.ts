@@ -162,7 +162,16 @@ test('while a revision of a proposal is running, that proposal cannot be saved; 
   assert.ok(!s.ok)
   assert.match(s.error, /正在重提它/)
   const code = viewTaskProposal(task, p.chats).code
-  const c = await createFromProposal({ chats: p.chats, create: () => Promise.resolve({ ok: false, error: '到了建任务这一步' }), dataDir: p.dir, redact: p.redact, id: task.id, actor: 'cli', ...(code === undefined ? {} : { confirm: code }), now: () => 300 })
+  const c = await createFromProposal({
+    chats: p.chats,
+    create: () => Promise.resolve({ ok: false, error: '到了建任务这一步' }),
+    dataDir: p.dir,
+    redact: p.redact,
+    id: task.id,
+    actor: 'cli',
+    ...(code === undefined ? {} : { confirm: code }),
+    now: () => 300,
+  })
   assert.ok(!c.ok)
   assert.match(c.error, /到了建任务这一步/)
   // 重提的那一轮有了回复之后照常可以保存。

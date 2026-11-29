@@ -41,7 +41,17 @@ export const viewProposal = (p: ChatProposal, store: Store, conventions: Convent
   const row = store.convention(p.kind, p.name)
   const current = row === undefined ? {} : { current: { version: row.version, content: row.content } }
   const state: ProposalState =
-    p.saved !== undefined ? 'saved' : p.replacedBy !== undefined ? 'replaced' : p.voided !== undefined ? 'voided' : !settled(p, chats, p.id) ? 'unanswered' : row?.version !== p.baseVersion ? 'stale' : 'pending'
+    p.saved !== undefined
+      ? 'saved'
+      : p.replacedBy !== undefined
+        ? 'replaced'
+        : p.voided !== undefined
+          ? 'voided'
+          : !settled(p, chats, p.id)
+            ? 'unanswered'
+            : row?.version !== p.baseVersion
+              ? 'stale'
+              : 'pending'
   if (state !== 'pending' && state !== 'stale') return { proposal: p, state, ...current, permissions: [] }
   const permissions = currentPermissions(p, store, conventions)
   if (state === 'stale') return { proposal: p, state, ...current, permissions }
