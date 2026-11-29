@@ -1,6 +1,6 @@
 {
  "ok": true,
- "commit": "4c2529f410c4e34d31ed08a4b52b7f74882f4fee",
+ "commit": "9ee11ffab7a2ff9f3a756e5ceb7ff5c8eb4ef5c4",
  "uncommitted": [
   "docs/e2e/workbench-d1/workbench/after-answers-light-1440.png",
   "docs/e2e/workbench-d1/workbench/pane-diff-light-1440.png",
@@ -34,13 +34,14 @@
   "窄屏：两块之间没有大片空白（不超过 80px）": true,
   "窄屏：不横向滚动": true,
   "窄屏：滚动整页时「N / 5」跟着当前那张变": true,
-  "卡片列：标题右边是「1 / 4」和当前那件的标题": true,
+  "卡片列：标题右边是「1 / 5」和当前那件的标题": true,
   "卡片列：「下一件」翻到第 2 张": true,
   "卡片列：下拉里选第 4 件，翻到那张": true,
   "提问卡片：「看任务」链到任务页": true,
   "提问卡片：没选之前「回答」不能点": true,
   "提问卡片：在「其他」里写字后选项取消": true,
   "提问卡片：回答后卡片淡出、少一张；任务收到回答「不包含」、接着跑": true,
+  "回答后焦点交给补上来的那张卡片的标题，不掉到页面开头": true,
   "回答后导航的件数跟着变": true,
   "没有选项的提问：写了回答后卡片淡出，任务接着跑": true,
   "流程的提问：回答前没有程序在跑这个任务": true,
