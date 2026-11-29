@@ -202,7 +202,7 @@ test('cross-site, non-JSON, malformed and empty answers are refused without chan
   }
 })
 
-test('after answering a loop question, the page is told to resume only when no runner holds the task', async () => {
+test('after answering a loop question, the platform continues the task itself: it starts a runner when none holds the task, and leaves it to the holder otherwise', async () => {
   for (const runner of [false, true]) {
     const s = await serve()
     try {
@@ -213,13 +213,47 @@ test('after answering a loop question, the page is told to resume only when no r
       const lock = runner ? acquire(s.locksDir, 't1') : undefined
       const d = (await (await fetch(`${s.base}/api/tasks/t1`)).json()) as TaskDetail
       assert.equal(d.runnerAlive, runner)
+      const started: string[] = []
+      const start = s.supervisor.start.bind(s.supervisor)
+      s.supervisor.start = (id, opts) => {
+        const r = start(id, opts)
+        if (r.ok) started.push(id)
+        return r
+      }
       const r = await post(s.base, { questionId: d.question!.id, text: '先别管测试' })
-      assert.deepEqual(await r.json(), { ok: true, resumeNeeded: !runner })
-      assert.equal(s.store.get('t1')!.pending?.purpose, 'instruct')
+      assert.deepEqual(await r.json(), { ok: true, resumeNeeded: false }, '两种情况都不用点「继续」')
+      assert.equal(s.store.get('t1')!.log.findLast(e => e.type === 'answer')?.text, '先别管测试')
+      assert.deepEqual(started, runner ? [] : ['t1'], runner ? '另一个进程持有：由它接着做，不另起' : '没有 runner：平台起了一个')
       if (lock && 'release' in lock) lock.release()
     } finally {
       await s.close()
     }
+  }
+})
+
+test('two pages answering the same loop question at once: one answer is taken, the other is refused, and only one runner is started', async () => {
+  const s = await serve()
+  try {
+    s.store.dispatch('t1', { kind: 'replied', call: 'c2' as never, sessionId: 's', text: '实现', usage: zero, ms: 1 }, 1300, 'executor')
+    s.store.dispatch('t1', { kind: 'replied', call: 'c3' as never, sessionId: 's', text: CHANGES, usage: zero, ms: 1 }, 1400, 'executor')
+    const qid = s.store.get('t1')!.question!.id
+    const started: string[] = []
+    const start = s.supervisor.start.bind(s.supervisor)
+    s.supervisor.start = (id, opts) => {
+      const r = start(id, opts)
+      if (r.ok) started.push(id)
+      return r
+    }
+    const answers = await Promise.all([post(s.base, { questionId: qid, text: '方案 A' }), post(s.base, { questionId: qid, text: '方案 B' })])
+    const bodies = await Promise.all(answers.map(r => r.json()))
+    assert.deepEqual(answers.map(r => r.status).sort(), [200, 409])
+    assert.deepEqual(
+      bodies.find(b => b.ok),
+      { ok: true, resumeNeeded: false },
+    )
+    assert.deepEqual(started, ['t1'], '只起了一个 runner（回答时已有 runner 持有任务的情况见上一个测试）')
+  } finally {
+    await s.close()
   }
 })
 

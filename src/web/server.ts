@@ -371,9 +371,10 @@ export const createWebServer = (o: {
     if (task === undefined) return [404, { ok: false, error: `没有任务 ${id}` }]
     const step = o.store.dispatch(id, { kind: 'answered', questionId: body.questionId, text: body.text }, Date.now(), 'web')
     if (!step.accepted) return [409, { ok: false, error: step.reason ?? '回答没有被接受' }]
-    // agent 中途的提问由正在等待的 runner 接着处理；对话尽头的问题回答后要有 runner 执行下一步。
-    const resumeNeeded = task.question?.source === 'loop' && !o.supervisor.running(id)
-    return [200, { ok: true, resumeNeeded }]
+    // agent 中途的提问由正在等待的 runner 接着处理。对话尽头（以及卡点、修正要人指示）的问题回答后要有 runner 执行下一步：
+    // 和卡点的结论一样，没有 runner 就起一个（本进程表和锁文件保证不会起两个；别的进程持有时由它接着做），起不来才让页面提示点「继续」。
+    if (task.question?.source !== 'loop' || isTerminal(step.task)) return [200, { ok: true, resumeNeeded: false }]
+    return [200, { ok: true, resumeNeeded: !o.supervisor.continueTask(id) }]
   }
 
   const create = async (body: Record<string, unknown>): Promise<[number, CreateResponse]> => {
