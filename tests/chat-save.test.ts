@@ -82,7 +82,11 @@ test('every tool the agent has, run once, leaves the conventions and tasks table
   assert.deepEqual(ex.offered[0]!.map(t => t.replace(`mcp__${MCP_NAME}__`, '')).sort(), [...TOOLS.map(t => t.name), PROPOSE_TOOL, PROPOSE_TASK_TOOL].sort(), 'that is every tool the agent is offered')
   assert.equal(r.call.reads.filter(x => x.isError).length, 0, JSON.stringify(r.call.reads))
   assert.equal(p.dump(), before, 'nothing the agent ran wrote a convention')
-  assert.deepEqual(p.store.list().map(t => t.id), ['t1'], 'nor created a task')
+  assert.deepEqual(
+    p.store.list().map(t => t.id),
+    ['t1'],
+    'nor created a task',
+  )
   assert.equal(p.chats.taskProposals(r.chat.id).length, 1)
   const saved = p.save(p.chats.proposals(r.chat.id)[0]!.id)
   assert.ok(saved.ok, JSON.stringify(saved))

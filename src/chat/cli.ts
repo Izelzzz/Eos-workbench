@@ -62,7 +62,14 @@ const taskText = (v: TaskProposalView): string => {
     pending: () => '待确认，还没有创建',
   }[v.state]()
   const input = p.created?.input ?? p.input
-  const out = [`  任务提议 #${p.id}  ${p.title}`, `      状态：${state}`, `      仓库：${input.repo}`, `      工作流：${input.workflow}`, '      需求：', ...input.request.split('\n').map(l => `        ${l}`)]
+  const out = [
+    `  任务提议 #${p.id}  ${p.title}`,
+    `      状态：${state}`,
+    `      仓库：${input.repo}`,
+    `      工作流：${input.workflow}`,
+    '      需求：',
+    ...input.request.split('\n').map(l => `        ${l}`),
+  ]
   if (v.state === 'pending') out.push(`      创建：npm run eos -- chat create ${p.id} --confirm ${v.code}（要改的话加 --repo、--workflow、--request "<需求>"）`)
   return out.join('\n')
 }

@@ -49,7 +49,16 @@ const platform = (checkExecutor?: ChatOptions['checkExecutor']) => {
   const source: DataSource = { store, conventions, changes: () => ({ base: 'b', head: 'h', files: [], omitted: 0 }), now: () => 100 }
   const chats = new ChatStore(store.db)
   const redact = (s: string) => redactText(s, [SECRET])
-  const opts = (executor: McpExecutor): ChatOptions => ({ chats, data: source, conventions, executor, dataDir: data, redact, now: () => 100, ...(checkExecutor === undefined ? {} : { checkExecutor }) })
+  const opts = (executor: McpExecutor): ChatOptions => ({
+    chats,
+    data: source,
+    conventions,
+    executor,
+    dataDir: data,
+    redact,
+    now: () => 100,
+    ...(checkExecutor === undefined ? {} : { checkExecutor }),
+  })
   /** 只建任务、不运行：和网页、命令行用的是同一个 Supervisor.create。 */
   const sup = new Supervisor({ store, executor: new FakeExecutor(async () => ''), dataDir: data })
   const created: CreateInput[] = []
@@ -90,7 +99,10 @@ test('list_repos lists the repos earlier tasks used, newest first: a remote repo
   const wf = p.conventions.resolve('standard')
   assert.ok(wf.ok)
   const upper = { forge: 'github', host: 'github.com', owner: 'Acme', name: 'App', cloneUrl: 'https://github.com/Acme/App.git', webUrl: 'https://github.com/Acme/App' }
-  p.store.create({ id: 't3', request: '大写', workflow: wf.workflow, workflowSource: wf.source, meta: { repo: '/mirror', worktree: '/w3', branch: 'eos/t3', baseSha: '0'.repeat(40), remote: upper } }, 3)
+  p.store.create(
+    { id: 't3', request: '大写', workflow: wf.workflow, workflowSource: wf.source, meta: { repo: '/mirror', worktree: '/w3', branch: 'eos/t3', baseSha: '0'.repeat(40), remote: upper } },
+    3,
+  )
   assert.deepEqual(
     usedRepos(p.store).map(r => [r.repo, r.tasks]),
     [
@@ -127,8 +139,8 @@ test('task proposals the platform refuses go back to the agent as errors, and no
   const cases: [Record<string, unknown>, RegExp][] = [
     [{ ...ok, repo: join(p.dir, 'elsewhere') }, /不是平台上的任务用过的仓库，不能提议。最近用过的仓库：https:\/\/github\.com\/acme\/app、/],
     [{ ...ok, workflow: 'nope' }, /工作流「nope」不能用来建任务：平台上没有这个工作流。现有：/],
-    // 文件路径：建任务的 --workflow 认路径，agent 不能用。
-    [{ ...ok, workflow: join(import.meta.dirname, '..', 'src', 'workflow', 'templates', 'standard.yaml') }, /平台上没有这个工作流/],
+    // 文件路径（相对仓库根目录，文件存在）：建任务的 --workflow 认它，agent 不能用。用相对路径，免得超过 64 字的长度上限。
+    [{ ...ok, workflow: 'src/workflow/templates/standard.yaml' }, /平台上没有这个工作流/],
     [{ ...ok, request: `用这个 key：${SECRET}` }, /任务提议里有凭据值/],
     [{ ...ok, title: '' }, /参数不对：title/],
     // 终端控制序列能在 eos chat show 里擦掉一部分需求：不收。
