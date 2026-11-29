@@ -193,9 +193,9 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
                   {i.kind === 'question' ? (
                     <QuestionCard item={i} onDone={notice => done(key, notice)} />
                   ) : i.kind === 'gate' ? (
-                    <GateCard item={i} onDone={notice => done(key, notice)} />
+                    <GateCard item={i} onDone={notice => done(key, notice)} reload={reload} />
                   ) : (
-                    <ProposalCard item={i} onDone={() => done(key)} />
+                    <ProposalCard item={i} onDone={() => done(key)} reload={reload} />
                   )}
                 </div>
               )

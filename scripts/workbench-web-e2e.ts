@@ -277,9 +277,12 @@ for (const scheme of ['light', 'dark'] as const)
   await page.waitForFunction(() => document.querySelectorAll('[aria-labelledby=wb-pending] [data-card]').length === 1, null, { timeout: 10_000 })
   const g = await (await fetch(`${base}/api/tasks/t-0142`)).json()
   check('验收卡片：通过后卡片淡出；结论记下，卡点是最后一步，任务完成', g.status === 'done' && g.position === '已完成')
-  // 提案卡片：拒绝要写理由（批准会生成新的约定版本，摆好的提案对应的版本不存在，这里不批准）
+  // 提案卡片：摆好的提案基于的版本已经不是最新的（这个约定现在没有版本）：提醒会过期，批准不能点；拒绝要写理由
   const proposal = pending(page).locator('[data-card]').filter({ hasText: '开发阶段增加' })
-  check('提案卡片：写明批准后成为第几版、对新建的任务生效', (await proposal.innerText()).includes('批准后成为 standard 的第'))
+  check(
+    '提案卡片：过期的提案写明会失败、到改进页重新生成，「批准」不能点',
+    (await proposal.innerText()).includes('批准会失败') && (await proposal.getByRole('button', { name: '批准' }).isDisabled()) && !(await proposal.innerText()).includes('批准后成为'),
+  )
   check('提案卡片：「看全文和证据」链到改进页', (await proposal.getByRole('link', { name: '看全文和证据' }).getAttribute('href')) === '#/improve/1')
   await proposal.getByRole('button', { name: '拒绝', exact: true }).click()
   await proposal.getByRole('textbox', { name: '拒绝的理由' }).fill('内容不是合法的工作流')

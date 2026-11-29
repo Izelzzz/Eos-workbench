@@ -11,6 +11,7 @@ export function Decision({
   secondary,
   reasonLabel,
   busy,
+  primaryDisabled = false,
   onPrimary,
   onSecondary,
   extra,
@@ -20,6 +21,8 @@ export function Decision({
   secondary: { label: string; confirm: string; busy: string }
   reasonLabel: string
   busy: 'primary' | 'secondary' | undefined
+  /** 主操作现在不能做（例如提案已过期）：按钮不能点，另一个还能做 */
+  primaryDisabled?: boolean
   onPrimary: () => void
   onSecondary: (reason: string) => void
   extra?: ReactNode
@@ -50,7 +53,7 @@ export function Decision({
             <Button variant="outline" disabled={busy !== undefined} onClick={() => setAsking(true)}>
               {secondary.label}
             </Button>
-            <Button disabled={busy !== undefined} onClick={onPrimary}>
+            <Button disabled={busy !== undefined || primaryDisabled} onClick={onPrimary}>
               {busy === 'primary' ? primary.busy : primary.label}
             </Button>
           </>
