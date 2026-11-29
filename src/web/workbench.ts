@@ -16,6 +16,8 @@ export type WorkbenchTask = {
   title: string
   repo: string
   total: number
+  /** 工作流的节点，按顺序（任务详情的阶段条用） */
+  nodes: string[]
   done: number
   state: string
   waiting?: 'question' | 'gate'
@@ -83,6 +85,7 @@ export function workbench({ tasks, proposals }: WorkbenchInput): Workbench {
       title,
       repo,
       total: task.workflow.nodes.length,
+      nodes: task.workflow.nodes.map(n => n.id),
       done: Math.min(task.cursor, task.workflow.nodes.length),
       state: stateOf(task, waiting),
       ...(waiting === undefined ? {} : { waiting }),

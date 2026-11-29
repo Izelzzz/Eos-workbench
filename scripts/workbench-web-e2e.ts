@@ -97,8 +97,42 @@ const active = (page: any) => page.locator('[aria-labelledby=wb-active]')
   await active(page)
     .getByRole('button', { name: /统计页增加按仓库筛选/ })
     .click()
+  const pane = page.locator('section[aria-labelledby=wb-pane-title]')
+  await pane.getByRole('heading', { name: '统计页增加按仓库筛选' }).waitFor()
+  check('点一行任务：右栏原地换成任务详情，地址不变', page.url() === `${base}/#/` && (await active(page).count()) === 0)
+  check('详情：焦点在「进行中的任务」返回按钮上', await pane.getByRole('button', { name: '进行中的任务' }).evaluate((b: Element) => b === document.activeElement))
+  check(
+    '详情：阶段按工作流节点（plan、build、review），正在走的是 review',
+    JSON.stringify(await pane.locator('ol[aria-label=阶段] li').allInnerTexts()) === JSON.stringify(['plan', 'build', 'review']) &&
+      (await pane.locator('li[aria-current=step]').innerText()) === 'review',
+  )
+  check(
+    '详情：「过程」列出调用，进行中的在最上面，不显示提示词',
+    (await pane.getByRole('tabpanel').locator('li').count()) >= 3 &&
+      (await pane.getByRole('tabpanel').locator('li').first().innerText()).includes('进行中') &&
+      !(await pane.getByRole('tabpanel').innerText()).includes('# 你的角色'),
+  )
+  await page.screenshot({ path: join(out, 'pane-light-1440.png') })
+  await pane.getByRole('tab', { name: '改动' }).click()
+  await pane.getByText('insights.js').waitFor()
+  check('详情：「改动」显示任务分支上的文件', await pane.getByText('insights.js').isVisible())
+  await page.screenshot({ path: join(out, 'pane-diff-light-1440.png') })
+  check('详情：「打开完整页面」链到任务页', (await pane.getByRole('link', { name: '打开完整页面' }).getAttribute('href')) === '#/tasks/t-0145')
+  await pane.getByRole('button', { name: '进行中的任务' }).click()
+  await active(page).waitFor()
+  check('详情：返回后回到进行中的任务列表', (await active(page).locator('[data-slot=task-row]').count()) === 6)
+  check(
+    '详情：返回后焦点回到刚才打开的那一行',
+    await active(page)
+      .getByRole('button', { name: /统计页增加按仓库筛选/ })
+      .evaluate((b: Element) => b === document.activeElement),
+  )
+  await active(page)
+    .getByRole('button', { name: /统计页增加按仓库筛选/ })
+    .click()
+  await pane.getByRole('link', { name: '打开完整页面' }).click()
   await page.waitForTimeout(200)
-  check('点一行任务打开任务详情', page.url() === `${base}/#/tasks/t-0145`)
+  check('详情：点「打开完整页面」到任务页', page.url() === `${base}/#/tasks/t-0145`)
   await page.goto(`${base}/#/`)
   await active(page).getByRole('link', { name: '全部' }).click()
   await page.waitForSelector('table.tasks tbody tr')

@@ -5,7 +5,8 @@ import { AccentDot } from '../ui/index.ts'
 export function SectionHead({ id, title, count, dot = false, action }: { id: string; title: string; count: number; dot?: boolean; action?: ReactNode }) {
   return (
     <div className="mb-3.5 flex min-h-8 items-center justify-between gap-3">
-      <h2 id={id} className="m-0 flex items-center gap-2 text-sm font-medium text-ink-2">
+      {/* tabIndex=-1：从任务详情返回、原来那一行不在了时，焦点放到这里 */}
+      <h2 id={id} tabIndex={-1} className="m-0 flex items-center gap-2 text-sm font-medium text-ink-2 outline-hidden">
         {dot && <AccentDot />}
         {title}
         <span className="font-normal text-ink-3 tabular-nums">{count}</span>
