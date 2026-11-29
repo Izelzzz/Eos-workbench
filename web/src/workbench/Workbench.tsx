@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import type { Workbench as Data } from '../api.ts'
+import type { Workbench as Data, WorkbenchTask } from '../api.ts'
 import { ActiveTasks } from './ActiveTasks.tsx'
 import { PendingList } from './PendingList.tsx'
 import { TaskPane } from './TaskPane.tsx'
@@ -13,12 +13,26 @@ const LAYOUT: { main: SectionId[]; side: SectionId[] } = { main: ['pending'], si
 
 /** 工作台：宽屏左边是「等你处理」、右边一栏是「进行中的任务」；窄屏上下排 */
 export function Workbench({ data, error }: { data: Data | undefined; error: string | undefined }) {
-  // 右栏里打开的任务：点进行中的一行时原地换成它的详情，返回时回到列表
-  const [open, setOpen] = useState<string>()
+  // 右栏里打开的任务：点进行中的一行时原地换成它的详情，返回时回到列表，焦点回到那一行
+  const [open, setOpen] = useState<WorkbenchTask>()
+  const [returnTo, setReturnTo] = useState<string>()
+  // 打开的任务还在进行中时用最新的一行（进度会变），结束后保留最后一次看到的
+  const row = open === undefined ? undefined : (data?.active.find(t => t.id === open.id) ?? open)
   const sections: Record<SectionId, (d: Data) => ReactNode> = {
     pending: d => <PendingList key="pending" items={d.pending} />,
     active: d =>
-      open === undefined ? <ActiveTasks key="active" tasks={d.active} total={d.activeTotal} onOpen={setOpen} /> : <TaskPane key={`pane-${open}`} id={open} onBack={() => setOpen(undefined)} />,
+      row === undefined ? (
+        <ActiveTasks key="active" tasks={d.active} total={d.activeTotal} onOpen={setOpen} focus={returnTo} />
+      ) : (
+        <TaskPane
+          key={`pane-${row.id}`}
+          row={row}
+          onBack={() => {
+            setReturnTo(row.id)
+            setOpen(undefined)
+          }}
+        />
+      ),
   }
   if (data === undefined) return <p className="m-0 px-4 py-5 text-ink-2 md:px-10 md:py-9">{error === undefined ? '加载中…' : `连接不上服务：${error}（自动重试中）`}</p>
   return (

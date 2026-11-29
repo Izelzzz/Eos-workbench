@@ -29,7 +29,8 @@ const min = (m: number) => NOON - m * 60_000
 // 真的 git 仓库和每个任务的 worktree：任务详情的「改动」要读 git
 const repo = join(dir, 'mirrors', 'eos-workbench')
 mkdirSync(repo, { recursive: true })
-const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=eos', '-c', 'user.email=eos@localhost', ...a], { cwd, encoding: 'utf8' }).trim()
+const git = (cwd: string, ...a: string[]) =>
+  execFileSync('git', ['-c', 'user.name=eos', '-c', 'user.email=eos@localhost', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...a], { cwd, encoding: 'utf8' }).trim()
 git(repo, 'init', '-q', '-b', 'main')
 writeFileSync(join(repo, 'README.md'), '# eos-workbench\n')
 git(repo, 'add', '.')

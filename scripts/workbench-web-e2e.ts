@@ -121,6 +121,12 @@ const active = (page: any) => page.locator('[aria-labelledby=wb-active]')
   await pane.getByRole('button', { name: '进行中的任务' }).click()
   await active(page).waitFor()
   check('详情：返回后回到进行中的任务列表', (await active(page).locator('[data-slot=task-row]').count()) === 6)
+  check(
+    '详情：返回后焦点回到刚才打开的那一行',
+    await active(page)
+      .getByRole('button', { name: /统计页增加按仓库筛选/ })
+      .evaluate((b: Element) => b === document.activeElement),
+  )
   await active(page)
     .getByRole('button', { name: /统计页增加按仓库筛选/ })
     .click()

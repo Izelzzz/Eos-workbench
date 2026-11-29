@@ -1,9 +1,17 @@
+import { useEffect, useRef } from 'react'
 import type { WorkbenchTask } from '../api.ts'
 import { buttonVariants, ChevronRightIcon, TaskList, TaskRow } from '../ui/index.ts'
 import { SectionHead } from './SectionHead.tsx'
 
 /** 进行中的任务：每个一行（最多 10 个，等你处理的在前），点了在这一栏里打开任务详情；「全部」到任务列表 */
-export function ActiveTasks({ tasks, total, onOpen }: { tasks: WorkbenchTask[]; total: number; onOpen: (id: string) => void }) {
+export function ActiveTasks({ tasks, total, onOpen, focus }: { tasks: WorkbenchTask[]; total: number; onOpen: (task: WorkbenchTask) => void; focus?: string | undefined }) {
+  const list = useRef<HTMLUListElement>(null)
+  // 从任务详情返回时，焦点回到刚才打开的那一行
+  useEffect(() => {
+    const i = focus === undefined ? -1 : tasks.findIndex(t => t.id === focus)
+    if (i >= 0) list.current?.querySelectorAll<HTMLElement>('[data-slot=task-row] button')[i]?.focus()
+    // 只在返回（focus 变了）时移动焦点，列表刷新时不动
+  }, [focus])
   return (
     <section aria-labelledby="wb-active">
       <SectionHead
@@ -22,9 +30,9 @@ export function ActiveTasks({ tasks, total, onOpen }: { tasks: WorkbenchTask[]; 
           没有进行中的任务。<a href="#/new">新建一个任务</a>，从一句需求开始。
         </p>
       ) : (
-        <TaskList>
+        <TaskList ref={list}>
           {tasks.map(t => (
-            <TaskRow key={t.id} name={t.title || t.id} state={t.state} total={t.total} done={t.done} waiting={t.waiting !== undefined} onSelect={() => onOpen(t.id)} />
+            <TaskRow key={t.id} name={t.title || t.id} state={t.state} total={t.total} done={t.done} waiting={t.waiting !== undefined} onSelect={() => onOpen(t)} />
           ))}
         </TaskList>
       )}

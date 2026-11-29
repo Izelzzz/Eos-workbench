@@ -135,7 +135,11 @@ test('接口：GET /api/workbench 返回工作台的数据', async () => {
     const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/workbench`)
     assert.equal(res.status, 200)
     const body = (await res.json()) as Workbench
-    assert.deepEqual(body, { pending: [], active: [{ id: 't1', title: '需求', repo: 'acme-app', total: 3, done: 0, state: 'plan', updatedAt: 1000 }], activeTotal: 1 })
+    assert.deepEqual(body, {
+      pending: [],
+      active: [{ id: 't1', title: '需求', repo: 'acme-app', total: 3, nodes: ['plan', 'build', 'review'], done: 0, state: 'plan', updatedAt: 1000 }],
+      activeTotal: 1,
+    })
   } finally {
     await new Promise(r => server.close(r))
     credentials.close()
