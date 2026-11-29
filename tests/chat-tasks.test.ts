@@ -139,8 +139,8 @@ test('task proposals the platform refuses go back to the agent as errors, and no
   const cases: [Record<string, unknown>, RegExp][] = [
     [{ ...ok, repo: join(p.dir, 'elsewhere') }, /不是平台上的任务用过的仓库，不能提议。最近用过的仓库：https:\/\/github\.com\/acme\/app、/],
     [{ ...ok, workflow: 'nope' }, /工作流「nope」不能用来建任务：平台上没有这个工作流。现有：/],
-    // 文件路径：建任务的 --workflow 认路径，agent 不能用。
-    [{ ...ok, workflow: join(import.meta.dirname, '..', 'src', 'workflow', 'templates', 'standard.yaml') }, /平台上没有这个工作流/],
+    // 文件路径（相对仓库根目录，文件存在）：建任务的 --workflow 认它，agent 不能用。用相对路径，免得超过 64 字的长度上限。
+    [{ ...ok, workflow: 'src/workflow/templates/standard.yaml' }, /平台上没有这个工作流/],
     [{ ...ok, request: `用这个 key：${SECRET}` }, /任务提议里有凭据值/],
     [{ ...ok, title: '' }, /参数不对：title/],
     // 终端控制序列能在 eos chat show 里擦掉一部分需求：不收。
