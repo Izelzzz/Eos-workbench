@@ -127,6 +127,7 @@ test('a group of questions from one call is put to the user as one question; the
   assert.deepEqual(got, ['全部', 'UTF-8'])
 })
 
+// 也是升级的兼容：上一个进程记下的问题没有 items（旧格式），用一段文字回答（没有 answers），agent 照样拿到回答
 test('after a crash while waiting for an answer, the resent call reuses the open question', async () => {
   const { store, path } = setup()
   const first = store.get('t')!.pending as Call
