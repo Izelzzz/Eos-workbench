@@ -4,6 +4,7 @@
 // --serve：建好后用这份数据起网页服务（web/dist，先 npm run build:web）。不用 eos web：它启动时会续跑没跑完的任务，
 // 没有模型时任务会失败，截图就不是这里摆好的样子了。这里的 runner 永远不回复，任务停在摆好的位置。
 // 时间是固定的（2026-11-28 中午前后），和 scripts/web-pixels.ts 固定的时钟对得上。
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Credentials } from '../src/credentials/store.ts'
@@ -25,13 +26,26 @@ const store = new Store(join(dir, 'eos.db'))
 const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
 const NOON = Date.parse('2026-11-28T12:00:00Z')
 const min = (m: number) => NOON - m * 60_000
-const meta = { repo: '/srv/eos/mirrors/eos-workbench', worktree: '/srv/eos/worktrees/x', branch: 'eos/x', baseSha: '0000000' }
+// 真的 git 仓库和每个任务的 worktree：任务详情的「改动」要读 git
+const repo = join(dir, 'mirrors', 'eos-workbench')
+mkdirSync(repo, { recursive: true })
+const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=eos', '-c', 'user.email=eos@localhost', ...a], { cwd, encoding: 'utf8' }).trim()
+git(repo, 'init', '-q', '-b', 'main')
+writeFileSync(join(repo, 'README.md'), '# eos-workbench\n')
+git(repo, 'add', '.')
+git(repo, 'commit', '-q', '-m', 'init')
+const baseSha = git(repo, 'rev-parse', 'HEAD')
+const metaOf = (id: string) => {
+  const worktree = join(dir, 'worktrees', id)
+  git(repo, 'worktree', 'add', '-q', '-b', `eos/${id}`, worktree)
+  return { repo, worktree, branch: `eos/${id}`, baseSha }
+}
 const plain = workflow({ maxRounds: 2, escalate: false })
 const gated = workflow({ maxRounds: 2, escalate: false, gate: 'human' })
 
 /** 建一个任务，按顺序回复前几个调用 */
 const task = (id: string, request: string, wf: typeof plain, replies: string[], at: number) => {
-  store.create({ id, request, workflow: wf, workflowSource: 'y', meta: { ...meta, branch: `eos/${id}` } }, at)
+  store.create({ id, request, workflow: wf, workflowSource: 'y', meta: metaOf(id) }, at)
   replies.forEach((text, i) => {
     const r = store.dispatch(id, { kind: 'replied', call: `c${i + 1}` as never, sessionId: 's', text, usage: zero, ms: 1 }, at + (i + 1) * 60_000, 'executor')
     if (!r.accepted) throw new Error(`${id} 的第 ${i + 1} 个回复没被接受`)
@@ -47,6 +61,13 @@ store.dispatch(
 )
 task('t-0142', '任务列表支持按状态筛选', gated, ['方案', '实现', PASS], min(70))
 task('t-0145', '统计页增加按仓库筛选', plain, ['方案', '实现'], min(30))
+// 这个任务在分支上有一个提交，详情的「改动」里能看到
+{
+  const wt = join(dir, 'worktrees', 't-0145')
+  writeFileSync(join(wt, 'insights.js'), 'export const byRepo = rows => Object.groupBy(rows, r => r.repo)\n')
+  git(wt, 'add', '.')
+  git(wt, 'commit', '-q', '-m', 'eos: build produce (c2)')
+}
 task('t-0146', '修复凭据页在窄屏下溢出', plain, ['方案'], min(20))
 task('t-0144', 'doctor 的输出支持 JSON', gated, ['方案', '实现'], min(40))
 task('t-0148', '凭据页支持批量删除', plain, [], min(3))

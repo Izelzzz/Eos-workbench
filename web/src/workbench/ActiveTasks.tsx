@@ -2,8 +2,8 @@ import type { WorkbenchTask } from '../api.ts'
 import { buttonVariants, ChevronRightIcon, TaskList, TaskRow } from '../ui/index.ts'
 import { SectionHead } from './SectionHead.tsx'
 
-/** 进行中的任务：每个一行（最多 10 个，等你处理的在前），点了打开任务详情；「全部」到任务列表 */
-export function ActiveTasks({ tasks, total }: { tasks: WorkbenchTask[]; total: number }) {
+/** 进行中的任务：每个一行（最多 10 个，等你处理的在前），点了在这一栏里打开任务详情；「全部」到任务列表 */
+export function ActiveTasks({ tasks, total, onOpen }: { tasks: WorkbenchTask[]; total: number; onOpen: (id: string) => void }) {
   return (
     <section aria-labelledby="wb-active">
       <SectionHead
@@ -24,7 +24,7 @@ export function ActiveTasks({ tasks, total }: { tasks: WorkbenchTask[]; total: n
       ) : (
         <TaskList>
           {tasks.map(t => (
-            <TaskRow key={t.id} name={t.title || t.id} state={t.state} total={t.total} done={t.done} waiting={t.waiting !== undefined} onSelect={() => (location.hash = `#/tasks/${t.id}`)} />
+            <TaskRow key={t.id} name={t.title || t.id} state={t.state} total={t.total} done={t.done} waiting={t.waiting !== undefined} onSelect={() => onOpen(t.id)} />
           ))}
         </TaskList>
       )}
