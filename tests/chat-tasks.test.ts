@@ -285,6 +285,16 @@ test('eos chat show lists task proposals with the create command; eos chat creat
   assert.match(out.join('\n'), /需求：\n {8}只补测试/, 'show displays what the task was created with')
   await assert.rejects(run(['create', String(id)]), /已经创建过/)
   await assert.rejects(run(['create', 'x']), /需要任务提议号/)
+  // 放弃：只能放弃还没创建的。
+  await assert.rejects(run(['drop-task', String(id)]), /已经创建过/)
+  const r2 = await propose(p, { title: '另一个', repo: p.repo, workflow: 'standard', request: '别的' })
+  const other = p.chats.taskProposals(r2.chat.id)[0]!.id
+  await run(['drop-task', String(other)])
+  assert.match(out.at(-1)!, new RegExp(`已放弃任务提议 #${other}`))
+  assert.equal(viewTaskProposal(p.chats.taskProposal(other)!, p.chats).state, 'dropped')
+  const c = await p.createTask(other, undefined, 'cli', '00000000')
+  assert.ok(!c.ok)
+  assert.match(c.error, /已经放弃了/)
   await assert.rejects(run(['create', String(id), '新的需求']), /要改需求请用 --request/)
 })
 
@@ -305,7 +315,7 @@ test('creating needs the confirmation code that only eos chat show gives: the ag
   // agent 能看到的：它的工具返回（回复里拼的就是工具返回）、对话记录、对话 trace。
   assert.ok(!JSON.stringify([r.reply, p.chats.log(r.chat.id), p.chats.trace(r.chat.id), p.chats.taskProposals(r.chat.id)]).includes(code))
   for (const [confirm, re] of [
-    [undefined, /要带确认码才能创建：先用 eos chat show/],
+    [undefined, /要带确认码才能创建：先看过任务提议 #\d+（命令行 eos chat show c/],
     ['00000000', /确认码对不上/],
   ] as const) {
     const c = await createFromProposal({ chats: p.chats, create: p.create, dataDir: p.data, redact: p.redact, id, actor: 'cli', ...(confirm === undefined ? {} : { confirm }), now: () => 300 })

@@ -4,8 +4,8 @@ import type { TraceEvent } from '../trace/types.ts'
 import { Chats, type ChatOptions } from './chat.ts'
 import { diffLines, fold } from '../workflow/diff.ts'
 import type { CreateInput, Created } from '../runner/supervisor.ts'
-import { createFromProposal, viewTaskProposal } from './create.ts'
-import { saveProposal, viewProposal } from './save.ts'
+import { createFromProposal, dropTaskProposal, viewTaskProposal } from './create.ts'
+import { dropProposal, saveProposal, viewProposal } from './save.ts'
 import type { ChatMessage, ProposalView, TaskInput, TaskProposalView } from './types.ts'
 
 export const CHAT_HELP = `  eos chat new "<话>"                                     新建一个对话（对话 agent 能读平台的工作流、约定和任务，能提议修改约定、提议新任务，不能直接保存或创建）
@@ -14,6 +14,8 @@ export const CHAT_HELP = `  eos chat new "<话>"                                
   eos chat show <对话>                                    查看对话记录、用量，和 agent 的提议（与当前版本的差异）
   eos chat save <提议号> [--allow-permissions <确认码>] [--note "<备注>"]  确认保存一条提议，成为约定的新版本（涉及权限的要带 show 显示的确认码）
   eos chat revise <提议号> "<话>"                          请 agent 按这句话重新提一版这条提议，旧的那条不能再保存
+  eos chat drop <提议号>                                    放弃一条提议（不保存）
+  eos chat drop-task <任务提议号>                           放弃一条任务提议（不创建）
   eos chat create <任务提议号> --confirm <确认码> [--repo <仓库>] [--workflow <工作流>] [--request "<需求>"]  按任务提议创建任务并运行（确认码见 show；可以改这三项）`
 
 const time = (at: number) => new Date(at).toISOString().replace('T', ' ').slice(0, 19)
@@ -35,6 +37,7 @@ const proposalText = (v: ProposalView): string => {
     saved: () => `已保存为第 ${p.saved!.version} 版（${p.saved!.actor}，${time(p.saved!.at)}）`,
     voided: () => `已作废：${p.voided!}`,
     replaced: () => `已经有新的一版 #${p.replacedBy!}，不能保存`,
+    dropped: () => `已放弃（${p.dropped!.actor}，${time(p.dropped!.at)}）`,
     unanswered: () => '所在的那一轮还没有回复，或者正在重提它（还在进行，或者没做完），现在不能保存',
     stale: () => `已过期：「${p.name}」现在是第 ${v.current?.version ?? '?'} 版，保存会被拒绝，请让 agent 重新提议`,
     pending: () => '待确认，还没有保存',
@@ -48,7 +51,7 @@ const proposalText = (v: ProposalView): string => {
     for (const l of lines) out.push(l.kind === 'skip' ? `        … 省略 ${l.count} 行` : `        ${l.kind === 'add' ? '+' : l.kind === 'del' ? '-' : ' '} ${l.text}`)
   }
   if (v.state === 'pending') out.push(`      保存：npm run eos -- chat save ${p.id}${v.code === undefined ? '' : ` --allow-permissions ${v.code}`}`)
-  if (v.state === 'pending' || v.state === 'stale') out.push(`      重提：npm run eos -- chat revise ${p.id} "<要怎么改>"`)
+  if (v.state === 'pending' || v.state === 'stale') out.push(`      重提：npm run eos -- chat revise ${p.id} "<要怎么改>"`, `      放弃：npm run eos -- chat drop ${p.id}`)
   return out.join('\n')
 }
 
@@ -57,6 +60,7 @@ const taskText = (v: TaskProposalView): string => {
   const p = v.proposal
   const state = {
     created: () => `已创建任务 ${p.created!.taskId}（${p.created!.actor}，${time(p.created!.at)}）`,
+    dropped: () => `已放弃（${p.dropped!.actor}，${time(p.dropped!.at)}）`,
     voided: () => `已作废：${p.voided!}`,
     unanswered: () => '这一轮还没有回复（还在进行，或者没做完），现在不能创建',
     pending: () => '待确认，还没有创建',
@@ -70,7 +74,8 @@ const taskText = (v: TaskProposalView): string => {
     '      需求：',
     ...input.request.split('\n').map(l => `        ${l}`),
   ]
-  if (v.state === 'pending') out.push(`      创建：npm run eos -- chat create ${p.id} --confirm ${v.code}（要改的话加 --repo、--workflow、--request "<需求>"）`)
+  if (v.state === 'pending')
+    out.push(`      创建：npm run eos -- chat create ${p.id} --confirm ${v.code}（要改的话加 --repo、--workflow、--request "<需求>"）`, `      放弃：npm run eos -- chat drop-task ${p.id}`)
   return out.join('\n')
 }
 
@@ -99,6 +104,7 @@ export const chatCommand = async (
   const usage = `用法：\n${CHAT_HELP}`
   // 只有 create 用这几个参数：别的子命令带了就报错，不悄悄忽略。
   if (sub !== 'create' && (Object.keys(o.edits ?? {}).length > 0 || o.taskConfirm !== undefined)) return o.fail(`--repo、--workflow、--request、--confirm 只用于 eos chat create\n${usage}`)
+  if (sub !== 'save' && (o.confirm !== undefined || o.note !== undefined)) return o.fail(`--allow-permissions、--note 只用于 eos chat save\n${usage}`)
   if (sub === 'list') {
     const all = o.chats.list()
     if (all.length === 0) return o.say('还没有对话')
@@ -136,6 +142,12 @@ export const chatCommand = async (
     o.say(`已保存：${KIND[r.proposal.kind]}「${r.proposal.name}」第 ${r.version} 版（来自对话 ${r.proposal.chatId} 的提议 #${r.proposal.id}${r.permissions.length > 0 ? '，确认了权限改动' : ''}）`)
     for (const x of r.permissions) o.say(`  已确认：${x}`)
     return
+  }
+  if (sub === 'drop' || sub === 'drop-task') {
+    const id = /^\d{1,15}$/.test(rest[0] ?? '') && rest.length === 1 ? Number(rest[0]) : o.fail(`需要${sub === 'drop' ? '提议号' : '任务提议号'}（数字），见 eos chat show <对话>\n${usage}`)
+    const r = sub === 'drop' ? dropProposal({ chats: o.chats, id, actor: 'cli', now: o.now }) : dropTaskProposal({ chats: o.chats, dataDir: o.dataDir, id, actor: 'cli', now: o.now })
+    if (!r.ok) return o.fail(r.error)
+    return o.say(`已放弃${sub === 'drop' ? '提议' : '任务提议'} #${id}`)
   }
   if (sub === 'create') {
     const id = /^\d{1,15}$/.test(rest[0] ?? '') ? Number(rest[0]) : o.fail(`需要任务提议号（数字），见 eos chat show <对话>\n${usage}`)

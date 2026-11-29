@@ -56,7 +56,11 @@ export type ChatProposal = {
   saved?: ProposalSaved
   revises?: number
   replacedBy?: number
+  dropped?: ProposalDropped
 }
+
+/** 人放弃了一条提议（「不保存」「不创建」）：操作人、时间。放弃的不能再保存、创建或重提。 */
+export type ProposalDropped = { actor: ChatActor; at: number }
 
 /** 提议被人确认保存后的记录：保存成的版本、操作人、时间。一条提议只保存一次。 */
 export type ProposalSaved = { version: number; actor: ChatActor; at: number }
@@ -68,14 +72,14 @@ export type ChatMetrics = { purpose: typeof CHAT_PURPOSE; calls: number; failed:
 
 /**
  * 一条提议现在的状态（命令行 eos chat show 和网页共用）：
- * - saved / voided：保存过、作废了；replaced：用户要求重提，已经有了新的一版（replacedBy），不能保存；
+ * - saved / voided / dropped：保存过、作废了、人放弃了；replaced：用户要求重提，已经有了新的一版（replacedBy），不能保存；
  * - unanswered：所在那一轮还没有回复，或者有一轮正在重提它（还在进行，或者没做完），现在不能保存；
  * - stale：目标约定已经不是提议基于的版本，保存会被拒；
  * - pending：可以保存。
  * permissions：涉及的权限改动（按现在的状态算），pending 和 stale 时给。code：确认码，只在 pending 且有权限改动时给。
  * current：目标约定现在的版本（新建的没有），用来显示差异。
  */
-export type ProposalState = 'pending' | 'unanswered' | 'stale' | 'voided' | 'saved' | 'replaced'
+export type ProposalState = 'pending' | 'unanswered' | 'stale' | 'voided' | 'saved' | 'replaced' | 'dropped'
 export type ProposalView = { proposal: ChatProposal; state: ProposalState; current?: { version: number; content: string }; permissions: string[]; code?: string }
 
 /** 建一个任务要的三项：仓库、工作流、需求。 */
@@ -94,14 +98,15 @@ export type TaskProposal = {
   input: TaskInput
   voided?: string
   created?: TaskCreated
+  dropped?: ProposalDropped
 }
 
 /** 人确认创建的记录：建成的任务、操作人、时间，以及实际用的三项（人可能在卡片上改过）。一条提议只创建一次。 */
 export type TaskCreated = { taskId: string; actor: ChatActor; at: number; input: TaskInput }
 
 /**
- * 一条任务提议现在的状态（命令行和网页共用）：created / voided：创建过、作废了；unanswered：所在那一轮还没有回复，现在不能创建；pending：可以创建。
+ * 一条任务提议现在的状态（命令行和网页共用）：created / voided / dropped：创建过、作废了、人放弃了；unanswered：所在那一轮还没有回复，现在不能创建；pending：可以创建。
  */
-export type TaskProposalState = 'pending' | 'unanswered' | 'voided' | 'created'
+export type TaskProposalState = 'pending' | 'unanswered' | 'voided' | 'created' | 'dropped'
 /** code：确认码，只在 pending 时给：命令行 eos chat create 要带上它，人得先在 eos chat show 里看过这条提议。 */
 export type TaskProposalView = { proposal: TaskProposal; state: TaskProposalState; code?: string }

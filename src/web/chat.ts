@@ -1,15 +1,19 @@
-// 网页的对话：列表、查看、发话（按步推送进度）、保存提议。和命令行 eos chat 用同一套 Chats、ChatStore 和 save.ts。
+// 网页的对话：列表、查看、发话和重提（按步推送进度）、保存或放弃提议、按任务提议建任务或放弃。和命令行 eos chat 用同一套 Chats、ChatStore、save.ts 和 create.ts。
 // 提议表和约定表必须用同一个数据库连接（save.ts 在一个事务里写两张表）：ChatStore 由这里从 store.db 建，不从外面传进来。
 import { Chats, ours } from '../chat/chat.ts'
-import { saveProposal, viewProposal, type SaveOutcome } from '../chat/save.ts'
+import { createFromProposal, dropTaskProposal, viewTaskProposal } from '../chat/create.ts'
+import { dropProposal, saveProposal, viewProposal, type SaveOutcome } from '../chat/save.ts'
 import { ChatStore } from '../chat/store.ts'
 import type { DataSource } from '../chat/tools.ts'
 import type { Conventions } from '../conventions/conventions.ts'
 import { redactDeep } from '../credentials/redact.ts'
 import type { Executor, ExecutorCheck } from '../executor/types.ts'
+import { usedRepos } from '../chat/tasks.ts'
+import type { TaskInput } from '../chat/types.ts'
+import type { CreateInput, Created, Started } from '../runner/supervisor.ts'
 import type { Store } from '../store/store.ts'
 import type { TraceEvent } from '../trace/types.ts'
-import type { ChatStreamLine, ChatView } from './types.ts'
+import type { ChatStreamLine, ChatView, CreateChatTaskResponse, DropChatProposalResponse } from './types.ts'
 
 /** 一个 trace 事件 → 推给页面的一行进度；不需要显示的返回 undefined。工具的返回内容不推（可能很长，读完的结果在回复里）。 */
 export const streamLine = (e: TraceEvent): ChatStreamLine | undefined => {
@@ -31,6 +35,9 @@ export class WebChats {
       redact: (s: string) => string
       changes: DataSource['changes']
       now: () => number
+      /** 建任务（Supervisor.create）和开始运行（Supervisor.start）：按任务提议建任务时用，和「新建任务」页同一条路径。 */
+      createTask: (input: CreateInput) => Promise<Created>
+      startTask: (id: string) => Started
     },
   ) {
     this.chats = new ChatStore(o.store.db)
@@ -51,20 +58,30 @@ export class WebChats {
     if (d === undefined) return undefined
     // 整个视图都经过遮蔽：记录里可能有平台在那之后才持有的凭据值（例如用户把 key 贴进对话、之后又存成凭据）。
     const proposals = this.chats.proposals(id).map(p => viewProposal(p, this.o.store, this.o.conventions, this.chats))
-    return redactDeep({ ...d, proposals, metrics: this.chats.metrics(id) }, this.o.redact)
+    const taskProposals = this.chats.taskProposals(id).map(p => viewTaskProposal(p, this.chats))
+    const repos = usedRepos(this.o.store).map(r => r.repo)
+    return redactDeep({ ...d, proposals, taskProposals, repos, metrics: this.chats.metrics(id) }, this.o.redact)
   }
 
   /** 新建对话（不给 chat）或在对话里接着说。进度经 emit 一行行推出去，最后一行是结果。 */
   async send(body: Record<string, unknown>, emit: (line: ChatStreamLine) => void): Promise<void> {
     if (typeof body.text !== 'string') return emit({ type: 'done', ok: false, error: '需要 text（要说的话）' })
     if (body.chat !== undefined && typeof body.chat !== 'string') return emit({ type: 'done', ok: false, error: 'chat 必须是对话 id' })
+    if (body.revises !== undefined && !(Number.isSafeInteger(body.revises) && (body.revises as number) > 0)) return emit({ type: 'done', ok: false, error: 'revises 必须是提议号' })
+    // 重提在提议所在的对话里进行：同时给 chat 时可能指向另一个对话，不猜，直接拒绝。
+    if (body.revises !== undefined && body.chat !== undefined) return emit({ type: 'done', ok: false, error: '重提时不用给 chat：对话由提议决定' })
     const flow = this.flow(e => {
       const line = streamLine(e)
       if (line !== undefined) emit(line)
     })
     let r
     try {
-      r = body.chat === undefined ? await flow.start(body.text, 'web') : await flow.send(body.chat, body.text, 'web')
+      r =
+        body.revises !== undefined
+          ? await flow.revise(body.revises as number, body.text, 'web')
+          : body.chat === undefined
+            ? await flow.start(body.text, 'web')
+            : await flow.send(body.chat, body.text, 'web')
     } catch (e) {
       // 推送已经开始（响应头发出去了），出错也只能作为最后一行告诉页面。
       return emit({ type: 'done', ok: false, error: `这一轮出错了：${this.o.redact((e as Error).message)}` })
@@ -91,5 +108,39 @@ export class WebChats {
       }),
       this.o.redact,
     )
+  }
+
+  /** 按一条任务提议建任务并开始运行：和命令行的 eos chat create 同一条路径（要带确认码），操作人记成 web。 */
+  async createTask(id: number, body: Record<string, unknown>): Promise<CreateChatTaskResponse> {
+    if (typeof body.confirm !== 'string') return { ok: false, error: '需要 confirm（页面上的确认码）' }
+    const edits: Partial<TaskInput> = {}
+    for (const k of ['repo', 'workflow', 'request'] as const) {
+      const v = body[k]
+      if (v === undefined) continue
+      if (typeof v !== 'string') return { ok: false, error: `${k} 必须是文字` }
+      edits[k] = v
+    }
+    const r = await createFromProposal({
+      chats: this.chats,
+      create: this.o.createTask,
+      dataDir: this.o.dataDir,
+      redact: this.o.redact,
+      id,
+      actor: 'web',
+      edits,
+      confirm: body.confirm,
+      now: this.o.now,
+    })
+    if (!r.ok) return redactDeep(r, this.o.redact)
+    // 和「新建任务」页一样：建好就开始运行。开始不了时任务已经建了，告诉页面原因，任务页上可以续跑。
+    const started = this.o.startTask(r.taskId)
+    return started.ok ? { ok: true, task: r.taskId } : { ok: true, task: r.taskId, warning: this.o.redact(`任务已创建，但没能开始运行：${started.error}`) }
+  }
+
+  /** 放弃一条提议（kind 'proposal'）或任务提议（kind 'task'），操作人记成 web。 */
+  drop(kind: 'proposal' | 'task', id: number): DropChatProposalResponse {
+    const r =
+      kind === 'proposal' ? dropProposal({ chats: this.chats, id, actor: 'web', now: this.o.now }) : dropTaskProposal({ chats: this.chats, dataDir: this.o.dataDir, id, actor: 'web', now: this.o.now })
+    return r.ok ? { ok: true } : { ok: false, error: this.o.redact(r.error) }
   }
 }

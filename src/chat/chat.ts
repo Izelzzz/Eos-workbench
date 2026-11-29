@@ -144,6 +144,7 @@ export class Chats {
     if (p.saved !== undefined) return `提议 #${p.id} 已经保存过，不能重提：要改请直接说`
     if (p.voided !== undefined) return `提议 #${p.id} 已作废，不能重提：${p.voided}`
     if (p.replacedBy !== undefined) return `提议 #${p.id} 已经有新的一版 #${p.replacedBy}，请对新的一版说`
+    if (p.dropped !== undefined) return `提议 #${p.id} 已经放弃了，不能重提：要改请直接说`
     if (!settled(p, this.o.chats, p.id)) return `提议 #${p.id} 所在的那一轮还没有回复，或者正在重提它，等这一轮结束再重提`
     return undefined
   }
