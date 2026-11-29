@@ -33,13 +33,17 @@ export function QuestionCard({ item, onDone }: { item: Question; onDone: (notice
     <Card aria-labelledby={`q-${item.taskId}`}>
       <CardHeader>
         <CardMeta kind="提问" parts={[item.repo, item.node, ago(item.at)]} />
-        <CardTitle level={3} id={`q-${item.taskId}`}>
+        <CardTitle level={3} tabIndex={-1} className="outline-hidden" id={`q-${item.taskId}`}>
           {item.title || item.taskId}
         </CardTitle>
-        {options.length > 0 && <CardDescription className="whitespace-pre-wrap wrap-anywhere">{q.text}</CardDescription>}
+        {options.length > 0 && (
+          <CardDescription id={`qt-${item.taskId}`} className="whitespace-pre-wrap wrap-anywhere">
+            {q.text}
+          </CardDescription>
+        )}
       </CardHeader>
       {options.length > 0 ? (
-        <OptionGroup legend="你的回答" className="[&>legend]:sr-only" value={answer} onValueChange={setAnswer}>
+        <OptionGroup legend="你的回答" aria-describedby={`qt-${item.taskId}`} className="[&>legend]:sr-only" value={answer} onValueChange={setAnswer}>
           {options.map(o => (
             <Option key={o} value={o} title={o} />
           ))}
@@ -59,7 +63,10 @@ export function QuestionCard({ item, onDone }: { item: Question; onDone: (notice
         </Alert>
       )}
       <CardFooter>
-        <a href={`#/tasks/${item.taskId}`} className="mr-auto text-sm text-ink-2">
+        <a
+          href={`#/tasks/${item.taskId}`}
+          className="mr-auto rounded-sm text-sm text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid"
+        >
           看任务
         </a>
         <Button disabled={reply === '' || sending} onClick={() => void send()}>

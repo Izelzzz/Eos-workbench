@@ -208,7 +208,7 @@ for (const scheme of ['light', 'dark'] as const)
 {
   const page = await open(1440)
   const trigger = pending(page).getByRole('button', { name: /^1 \/ 5/ })
-  check('卡片列：标题右边是「1 / 4」和当前那件的标题', (await trigger.innerText()).includes('standard'))
+  check('卡片列：标题右边是「1 / 5」和当前那件的标题', (await trigger.innerText()).includes('standard'))
   await pending(page).getByRole('button', { name: '下一件' }).click()
   await page.waitForTimeout(600)
   check(
@@ -244,6 +244,7 @@ for (const scheme of ['light', 'dark'] as const)
   await page.waitForFunction(() => document.querySelectorAll('[aria-labelledby=wb-pending] [data-card]').length === 4, null, { timeout: 10_000 })
   const t = await (await fetch(`${base}/api/tasks/t-0147`)).json()
   check('提问卡片：回答后卡片淡出、少一张；任务收到回答「不包含」、接着跑', t.status === 'running' && JSON.stringify(t.trace).includes('不包含'))
+  check('回答后焦点交给补上来的那张卡片的标题，不掉到页面开头', await page.evaluate(() => document.activeElement?.tagName === 'H3' && document.activeElement.closest('[data-card]') !== null))
   check('回答后导航的件数跟着变', (await page.getByRole('navigation', { name: '主导航' }).locator('a').first().getAttribute('aria-label')) === '工作台，4 件等你处理')
   // 没有选项的提问：直接写
   const narrow = pending(page).locator('[data-card]').filter({ hasText: '修复凭据页在窄屏下溢出' })

@@ -11,7 +11,7 @@ export function LinkCard({ item }: { item: Exclude<WorkbenchItem, { kind: 'quest
     <Card aria-labelledby={id}>
       <CardHeader>
         <CardMeta kind={KIND_LABEL[item.kind]} parts={item.kind === 'proposal' ? [`${item.target.name}`, ago(item.at)] : [item.repo, `${item.node} 第 ${item.round} 次验收`, ago(item.at)]} />
-        <CardTitle level={3} id={id}>
+        <CardTitle level={3} tabIndex={-1} className="outline-hidden" id={id}>
           {item.kind === 'proposal' ? item.rationale.split('\n')[0] : titleOf(item)}
         </CardTitle>
         {item.kind === 'proposal' && item.rationale.includes('\n') && <CardDescription className="whitespace-pre-wrap">{item.rationale.slice(item.rationale.indexOf('\n') + 1)}</CardDescription>}

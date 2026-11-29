@@ -7,6 +7,8 @@ import { QuestionCard } from './QuestionCard.tsx'
 import { SectionHead } from './SectionHead.tsx'
 
 const LEAVE_MS = 250
+/** 宽屏（lg）的起点，和 tokens.css 的 --breakpoint-lg 一致：从这里起左栏不随页面滚 */
+const WIDE = 900
 /** 窄屏时以视口顶下方这么多像素处为准，看哪张卡片是当前的 */
 const NARROW_ANCHOR = 80
 
@@ -49,8 +51,15 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
     const t = track.current
     const card = cards()[i]
     if (t === null || card === undefined) return
+    // 宽屏时左栏不随页面滚：卡片列放得下、不用滚时，只换当前那张，不滚页面
+    const wide = matchMedia(`(min-width: ${WIDE}px)`).matches
+    if (wide && !ownScroll()) return
+    const target: HTMLElement | Window = wide ? t : window
+    const top = wide ? Math.min(card.offsetTop - t.offsetTop, t.scrollHeight - t.clientHeight) : card.getBoundingClientRect().top + window.scrollY - 16
+    const from = wide ? t.scrollTop : window.scrollY
+    // 已经在那个位置（例如最后几张滚不到顶）：不会有滚动，也就不会有 scrollend，不用等
+    if (Math.abs(top - from) < 1) return
     const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches
-    const target: HTMLElement | Window = ownScroll() ? t : window
     if (smooth) {
       jumping.current = true
       const end = () => {
@@ -61,9 +70,7 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
       const fallback = setTimeout(end, 2000)
       target.addEventListener('scrollend', end)
     }
-    const behavior = smooth ? 'smooth' : 'auto'
-    if (target === t) t.scrollTo({ top: card.offsetTop - t.offsetTop, behavior })
-    else window.scrollTo({ top: card.getBoundingClientRect().top + window.scrollY - 16, behavior })
+    target.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' })
   }
   const follow = () => {
     const t = track.current
@@ -93,12 +100,24 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
   })
   const done = (key: string, notice?: string) => {
     if (notice !== undefined) setNotices(prev => [...prev, notice])
+    // 焦点在这张卡片里（刚点了「回答」），或者已经掉到了页面上（提交时按钮变成不能点，浏览器把焦点移走了）：
+    // 卡片消失时把焦点交给补上来的那张，没有就交给区块标题
+    const el = track.current?.querySelector<HTMLElement>(`[data-card="${key}"]`)
+    const focused = el?.contains(document.activeElement) === true || document.activeElement === document.body
     setLeaving(prev => new Set([...prev, key]))
     const timer = setTimeout(
       () => {
         timers.current.delete(timer)
         setGone(prev => new Set([...prev, key]))
         setLeaving(prev => new Set([...prev].filter(k => k !== key)))
+        if (focused) {
+          const sibling = (e: Element | null | undefined, dir: 'next' | 'prev') => {
+            for (let c = e; c; c = dir === 'next' ? c.nextElementSibling : c.previousElementSibling) if (c !== el && !(c as HTMLElement).dataset.leaving) return c
+            return null
+          }
+          const card = sibling(el?.nextElementSibling, 'next') ?? sibling(el?.previousElementSibling, 'prev')
+          ;(card?.querySelector<HTMLElement>('h3') ?? document.getElementById('wb-pending'))?.focus()
+        }
         reload()
       },
       matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : LEAVE_MS,
@@ -157,7 +176,8 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
               return (
                 <div
                   key={key}
-                  data-card
+                  data-card={key}
+                  data-leaving={leaving.has(key) || undefined}
                   className={cn(
                     'flex-none snap-start transition duration-250 motion-reduce:transition-none',
                     n !== at && 'lg:opacity-50',
