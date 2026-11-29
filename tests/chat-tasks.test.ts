@@ -315,7 +315,7 @@ test('creating needs the confirmation code that only eos chat show gives: the ag
   // agent 能看到的：它的工具返回（回复里拼的就是工具返回）、对话记录、对话 trace。
   assert.ok(!JSON.stringify([r.reply, p.chats.log(r.chat.id), p.chats.trace(r.chat.id), p.chats.taskProposals(r.chat.id)]).includes(code))
   for (const [confirm, re] of [
-    [undefined, /要带确认码才能创建：先用 eos chat show/],
+    [undefined, /要带确认码才能创建：先看过任务提议 #\d+（命令行 eos chat show c/],
     ['00000000', /确认码对不上/],
   ] as const) {
     const c = await createFromProposal({ chats: p.chats, create: p.create, dataDir: p.data, redact: p.redact, id, actor: 'cli', ...(confirm === undefined ? {} : { confirm }), now: () => 300 })

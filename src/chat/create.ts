@@ -53,7 +53,10 @@ export const createFromProposal = async (o: {
     if (v.state === 'dropped') return { ok: false, error: `任务提议 #${p.id} 已经放弃了，不能创建` }
     if (v.state === 'unanswered') return { ok: false, error: `任务提议 #${p.id} 所在的那一轮还没有回复（还在进行，或者没做完），不能创建：等这一轮结束再看` }
     if (o.confirm !== v.code)
-      return { ok: false, error: `${o.confirm === undefined ? '要带确认码才能创建' : '确认码对不上'}：先用 eos chat show ${p.chatId} 看过任务提议 #${p.id}，再按那里给的命令创建` }
+      return {
+        ok: false,
+        error: `${o.confirm === undefined ? '要带确认码才能创建' : '确认码对不上'}：先看过任务提议 #${p.id}（命令行 eos chat show ${p.chatId}，或网页上的对话），再用那里给的确认码创建`,
+      }
     const input: TaskInput = { ...p.input, ...o.edits }
     if (o.redact(input.request) !== input.request) return { ok: false, error: '需求里有凭据值：需求会以明文交给任务里的 agent，不能创建' }
     const created = await o.create({ ...input, origin: `来自对话 ${p.chatId} 的任务提议 #${p.id}` })

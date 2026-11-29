@@ -18,6 +18,7 @@ import { createWebServer } from '../src/web/server.ts'
 import type { ChatStreamLine, ChatView, CreateChatTaskResponse, DropChatProposalResponse, SaveChatProposalResponse } from '../src/web/types.ts'
 import { execFileSync } from 'node:child_process'
 import { PROPOSE_TASK_TOOL } from '../src/chat/tasks.ts'
+import { acquire } from '../src/runner/lock.ts'
 import { FakeExecutor } from './fake-executor.ts'
 import { McpExecutor, type McpScript } from './mcp-executor.ts'
 
@@ -41,6 +42,8 @@ const serve = async (make: (std: () => string) => McpScript, withChat = true) =>
   const credentials = new Credentials(join(dir, 'eos.db'), undefined)
   const redact = (s: string) => redactText(s, [SECRET])
   const started: string[] = []
+  /** 设了就让开始运行失败（原因是它）：测试「建好了但没能开始运行」。 */
+  const startFails: { reason?: string } = {}
   const chat = new WebChats({
     store,
     conventions: supervisor.conventions,
@@ -51,7 +54,7 @@ const serve = async (make: (std: () => string) => McpScript, withChat = true) =>
     now: Date.now,
     createTask: input => supervisor.create(input),
     // 只记下要开始运行的任务，不真的运行（运行由 Supervisor 的测试管）。
-    startTask: id => (started.push(id), { ok: true, done: new Promise(() => {}) }),
+    startTask: id => (startFails.reason !== undefined ? { ok: false, error: startFails.reason } : (started.push(id), { ok: true, done: new Promise(() => {}) })),
   })
   const server = createWebServer({ store, supervisor, replay: { traceOf: async () => [] }, staticDir: join(dir, 'static'), credentials, ...(withChat ? { chat } : {}) })
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
@@ -82,6 +85,7 @@ const serve = async (make: (std: () => string) => McpScript, withChat = true) =>
     save,
     standard,
     started,
+    startFails,
     supervisor,
     close: () => new Promise(r => server.close(() => (credentials.close(), r(undefined)))),
   }
@@ -444,6 +448,48 @@ test('dropping from the page: a dropped proposal cannot be saved or revised, a d
     const foreign = await s.post(`/api/chats/tasks/${t.proposal.id}/drop`, {}, 'http://evil.example')
     assert.notEqual(foreign.status, 200)
     assert.equal((await s.post('/api/chats/tasks/x/drop', {})).status, 404)
+  } finally {
+    await s.close()
+  }
+})
+
+test('a task created from the page that cannot start still returns its id, with the reason as a warning', async () => {
+  let repo = ''
+  const s = await serve(() => proposingTask(() => repo))
+  try {
+    repo = withRepo(s)
+    const lines = await s.say({ text: '建个任务' })
+    const chat = (lines.at(-1) as { chat: string }).chat
+    const t = (await s.view(chat)).taskProposals[0]!
+    s.startFails.reason = '任务正在被进程 1 运行'
+    const r = (await (await s.post(`/api/chats/tasks/${t.proposal.id}/create`, { confirm: t.code })).json()) as CreateChatTaskResponse
+    assert.ok(r.ok, JSON.stringify(r))
+    assert.ok(s.store.get(r.task) !== undefined, 'the task exists')
+    assert.equal(r.warning, '任务已创建，但没能开始运行：任务正在被进程 1 运行')
+    assert.equal((await s.view(chat)).taskProposals[0]!.proposal.created?.taskId, r.task)
+  } finally {
+    await s.close()
+  }
+})
+
+test('dropping a task proposal while another process is creating from it is refused', async () => {
+  let repo = ''
+  const s = await serve(() => proposingTask(() => repo))
+  try {
+    repo = withRepo(s)
+    const lines = await s.say({ text: '建个任务' })
+    const chat = (lines.at(-1) as { chat: string }).chat
+    const t = (await s.view(chat)).taskProposals[0]!
+    const held = acquire(join(s.dir, 'locks'), `chat-task-${t.proposal.id}`)
+    assert.ok(!('heldBy' in held))
+    try {
+      const r = (await (await s.post(`/api/chats/tasks/${t.proposal.id}/drop`, {})).json()) as DropChatProposalResponse
+      assert.ok(!r.ok)
+      assert.match(r.error, /正在被进程 \d+ 创建/)
+    } finally {
+      held.release()
+    }
+    assert.equal((await s.view(chat)).taskProposals[0]!.state, 'pending')
   } finally {
     await s.close()
   }
