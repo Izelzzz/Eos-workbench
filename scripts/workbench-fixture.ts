@@ -60,7 +60,18 @@ store.dispatch(
   min(12),
   'executor',
 )
-task('t-0142', '任务列表支持按状态筛选', gated, ['方案', '实现', PASS], min(70))
+{
+  // 等验收的任务在分支上有改动：卡片上显示「N 个文件，+a −d」
+  const wt = join(dir, 'worktrees', 't-0142')
+  store.create({ id: 't-0142', request: '任务列表支持按状态筛选', workflow: gated, workflowSource: 'y', meta: metaOf('t-0142') }, min(70))
+  writeFileSync(join(wt, 'filter.js'), 'export const byStatus = (rows, s) => rows.filter(r => r.status === s)\n')
+  git(wt, 'add', '.')
+  git(wt, 'commit', '-q', '-m', 'eos: build produce (c2)')
+  ;['方案', '实现了按状态筛选，筛选条件还没保存到地址里。', PASS].forEach((text, i) => {
+    const r = store.dispatch('t-0142', { kind: 'replied', call: `c${i + 1}` as never, sessionId: 's', text, usage: zero, ms: 1 }, min(70) + (i + 1) * 60_000, 'executor')
+    if (!r.accepted) throw new Error(`t-0142 的第 ${i + 1} 个回复没被接受`)
+  })
+}
 task('t-0145', '统计页增加按仓库筛选', plain, ['方案', '实现'], min(30))
 // 这个任务在分支上有一个提交，详情的「改动」里能看到
 {
