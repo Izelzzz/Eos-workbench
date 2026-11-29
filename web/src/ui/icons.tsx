@@ -20,6 +20,12 @@ export const ChevronDownIcon = (props: ComponentProps<'svg'>) => (
   </Icon>
 )
 
+export const ChevronUpIcon = (props: ComponentProps<'svg'>) => (
+  <Icon {...props}>
+    <path d="m18 15-6-6-6 6" />
+  </Icon>
+)
+
 export const ChevronRightIcon = (props: ComponentProps<'svg'>) => (
   <Icon {...props}>
     <path d="m9 18 6-6-6-6" />

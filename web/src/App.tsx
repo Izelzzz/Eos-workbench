@@ -405,6 +405,8 @@ function TaskPage(props: { id: string }) {
 const useWorkbench = (hash: string) => {
   const [data, setData] = useState<WorkbenchData>()
   const [error, setError] = useState<string>()
+  // 在工作台上处理完一件事后马上刷新，不等下一个 5 秒
+  const reload = useRef(() => {})
   useEffect(() => {
     // 换页时先刷新一次：在别的页面处理完一件事，回到工作台时不用等下一个 5 秒
     let latest = 0
@@ -419,6 +421,7 @@ const useWorkbench = (hash: string) => {
         e => n === latest && setError(String(e.message)),
       )
     }
+    reload.current = () => void guarded()
     void guarded()
     const timer = setInterval(guarded, 5000)
     return () => {
@@ -426,7 +429,7 @@ const useWorkbench = (hash: string) => {
       clearInterval(timer)
     }
   }, [hash])
-  return { data, error }
+  return { data, error, reload: () => reload.current() }
 }
 
 export function App() {

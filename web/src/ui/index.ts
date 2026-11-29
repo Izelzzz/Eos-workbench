@@ -16,4 +16,4 @@ export { Segmented, SegmentedItem, SegmentedList, SegmentedPanel } from './segme
 export { StageBar, type Stage } from './stage-bar.tsx'
 export { Steps, type Step } from './steps.tsx'
 export { TaskList, TaskRow, type TaskRowProps } from './task-row.tsx'
-export { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ExpandIcon, XIcon } from './icons.tsx'
+export { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, ExpandIcon, XIcon } from './icons.tsx'
