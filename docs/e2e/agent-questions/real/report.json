@@ -1,0 +1,122 @@
+{
+  "commit": "e97dbdbce3fc7eb163741577172a08190c98b524",
+  "uncommitted": [],
+  "executor": "dsh",
+  "task": "t261129045817ja9",
+  "killed": true,
+  "killedAtGate": true,
+  "gateLog": [
+    "accept#1 SIGKILL",
+    "accept#1 send-back",
+    "accept#2 accept"
+  ],
+  "atGate": {
+    "status": "waiting_accept",
+    "gate": {
+      "node": "accept",
+      "round": 1,
+      "cycle": 1,
+      "phase": "decide",
+      "fixes": 0,
+      "formatRetries": 0
+    },
+    "calls": 6
+  },
+  "correction": {
+    "before": {
+      "worktree": "/home/user/wb-page/.eos/e2e/data/worktrees/t261129045817ja9",
+      "branch": "eos/t261129045817ja9",
+      "session": "session-04ac2180f4dc1526c608cc0e611fe0f3",
+      "status": "done"
+    },
+    "calls": [
+      "c8"
+    ],
+    "files": [
+      "README.md"
+    ]
+  },
+  "checks": {
+    "任务完成": true,
+    "评审至少打回一次，开发回应": true,
+    "开发的每次调用都在同一个执行器会话里": true,
+    "规划和评审是只读档位，开发是 workspace-write": true,
+    "agent 主动提问并收到回答": true,
+    "一组提问（如果有）按问题逐个回答": true,
+    "杀进程后续跑：没有重复记录同一个调用": true,
+    "耗时和 token 都有记录": true,
+    "worktree 里 npm test 通过": true,
+    "agent 验收（sign-off）：结论按评审格式解析，最后一次通过，会话是只读档位": true,
+    "停在人验收的卡点上：状态是等待验收，不挂任何工作": true,
+    "卡点上杀进程后续跑：同一次验收只发起一次（第 1、2 次各一条）": true,
+    "命令行列出等验收的任务": true,
+    "人打回一次（带意见）、改完回到卡点后通过": true,
+    "打回后交回开发原来的会话修改": true,
+    "修正：交给开发原来的会话（同一个执行器会话），在同一个 worktree 和分支上": true,
+    "修正之后只重跑程序检查：没有再请评审或验收，没有重跑别的节点": true,
+    "修正完成，任务回到完成；能看出是第几次修正、改了哪些文件": true,
+    "卡点打回之后没有再请评审 agent": true
+  },
+  "sessions": {
+    "plan": {
+      "sid": "session-438763857f8e268fa2e2da0617bc6f5e",
+      "calls": [
+        "c1"
+      ],
+      "presets": [
+        "workspace-write",
+        "read-only"
+      ],
+      "asks": 2
+    },
+    "build": {
+      "sid": "session-04ac2180f4dc1526c608cc0e611fe0f3",
+      "calls": [
+        "c2",
+        "c4",
+        "c7",
+        "c8"
+      ],
+      "presets": [
+        "workspace-write"
+      ],
+      "asks": 0
+    },
+    "review": {
+      "sid": "session-4185862fae7e999a964fe3817c55f037",
+      "calls": [
+        "c3",
+        "c5"
+      ],
+      "presets": [
+        "workspace-write",
+        "read-only"
+      ],
+      "asks": 0
+    },
+    "sign-off": {
+      "sid": "session-f35015244c4cb6f69b726bdd7be91d19",
+      "calls": [
+        "c6"
+      ],
+      "presets": [
+        "workspace-write",
+        "read-only"
+      ],
+      "asks": 0
+    }
+  },
+  "rejectedReplies": 0,
+  "calls": [
+    "c1 produce@plan 125812ms",
+    "c2 produce@build 16472ms",
+    "c3 critique@review#1 52448ms",
+    "c4 respond@review#1 14780ms",
+    "c5 critique@review#2 16678ms",
+    "c6 accept@sign-off#1 75999ms",
+    "c7 amend@accept#2 9557ms",
+    "c8 correct@build#1 8181ms"
+  ],
+  "commits": "6f0b4e7 eos: build correct (c8)\n80a6b13 eos: accept amend (c7)\n3e78167 eos: review respond (c4)\n0488388 eos: build produce (c2)\n",
+  "npmTest": "抛 TypeError\nok 30 - Set 作为入参抛 TypeError\n  ---\n  duration_ms: 0.07092\n  type: 'test'\n  ...\n# Subtest: 类数组对象作为入参抛 TypeError\nok 31 - 类数组对象作为入参抛 TypeError\n  ---\n  duration_ms: 0.066128\n  type: 'test'\n  ...\n# Subtest: 不修改入参数组且幂等\nok 32 - 不修改入参数组且幂等\n  ---\n  duration_ms: 0.534306\n  type: 'test'\n  ...\n1..32\n# tests 32\n# suites 0\n# pass 32\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 95.013183\n"
+}
