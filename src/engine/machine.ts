@@ -476,8 +476,10 @@ export const reduce = (task: Task, event: Event, at: number): Step => {
     case 'asked': {
       if (task.pending === undefined || isCheck(task.pending) || task.pending.id !== event.call) return ignore(task, '不是当前这次调用')
       const open = task.status === 'waiting_user' && task.question?.call === event.call ? task.question : undefined
-      // 崩溃后重发这次调用：agent 问的还是同一个问题（一组时每个问题、选项都一样），就继续等原来的回答；问了别的，就换成新问题，旧问题作废。
-      if (open !== undefined && open.text === event.question.text && JSON.stringify(open.items) === JSON.stringify(event.question.items)) return ignore(task, '同一个问题已经在等回答')
+      // 崩溃后重发这次调用：agent 问的还是同一个问题（两边都有 items 时每个问题、选项也一样；升级前记下的问题没有 items，只比文字），
+      // 就继续等原来的回答；问了别的，就换成新问题，旧问题作废。
+      const sameItems = open?.items === undefined || event.question.items === undefined || JSON.stringify(open.items) === JSON.stringify(event.question.items)
+      if (open !== undefined && open.text === event.question.text && sameItems) return ignore(task, '同一个问题已经在等回答')
       if (open === undefined && task.status !== 'running') return ignore(task, '不是当前这次调用')
       const q = event.question
       return ok(
