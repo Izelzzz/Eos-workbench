@@ -48,11 +48,13 @@ export type ConventionReader = {
  */
 export const proposer = (o: {
   conventions: ConventionReader
-  record: (p: Omit<ChatProposal, 'id' | 'at' | 'voided' | 'saved'>, at: number) => ChatProposal
+  record: (p: Omit<ChatProposal, 'id' | 'at' | 'voided' | 'saved' | 'replacedBy'>, at: number) => ChatProposal
   redact: (s: string) => string
   chatId: string
   call: string
   now: () => number
+  /** 这一轮是用户要求按一句话重提这条提议：同一个约定（kind 和 name 相同）的新提议记下它代替的是哪条。 */
+  revises?: Pick<ChatProposal, 'id' | 'kind' | 'name'>
 }) => {
   let count = 0
   return (args: unknown): ToolOutcome => {
@@ -69,13 +71,24 @@ export const proposer = (o: {
     if (current?.content === p.content) return fail(`和${KIND_NAMES[p.kind]}「${p.name}」当前的第 ${current.version} 版完全一样，不需要提议`)
     count++
     const permissions = permissionsOf(p.kind, p.name, current?.content, p.content, o.conventions.lookup())
+    const revises = o.revises !== undefined && o.revises.kind === p.kind && o.revises.name === p.name ? o.revises.id : undefined
     const row = o.record(
-      { chatId: o.chatId, call: o.call, kind: p.kind, name: p.name, ...(current === undefined ? {} : { baseVersion: current.version }), content: p.content, rationale: p.rationale, permissions },
+      {
+        chatId: o.chatId,
+        call: o.call,
+        kind: p.kind,
+        name: p.name,
+        ...(current === undefined ? {} : { baseVersion: current.version }),
+        content: p.content,
+        rationale: p.rationale,
+        permissions,
+        ...(revises === undefined ? {} : { revises }),
+      },
       o.now(),
     )
     const note = permissions.length === 0 ? '' : `\n这条提议涉及权限，用户确认时会单独看到：\n${permissions.map(x => `- ${x}`).join('\n')}`
     return {
-      text: `提议 #${row.id} 已记下：${current === undefined ? '新建' : `修改（基于第 ${current.version} 版）`}${KIND_NAMES[p.kind]}「${p.name}」。它还没有生效，要等用户确认后才会保存。${note}`,
+      text: `提议 #${row.id} 已记下：${current === undefined ? '新建' : `修改（基于第 ${current.version} 版）`}${KIND_NAMES[p.kind]}「${p.name}」${revises === undefined ? '' : `，代替提议 #${revises}（这一轮做完后旧的那条不能再保存）`}。它还没有生效，要等用户确认后才会保存。${note}`,
       isError: false,
     }
   }
