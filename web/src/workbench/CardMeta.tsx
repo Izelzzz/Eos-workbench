@@ -5,8 +5,8 @@ export function CardMeta({ kind, parts }: { kind: string; parts: (string | undef
       <span className="font-medium text-accent">{kind}</span>
       {parts
         .filter((p): p is string => p !== undefined && p !== '')
-        .map(p => (
-          <span key={p} className="flex items-center gap-2">
+        .map((p, i) => (
+          <span key={i} className="flex items-center gap-2">
             <span aria-hidden="true">·</span>
             {p}
           </span>

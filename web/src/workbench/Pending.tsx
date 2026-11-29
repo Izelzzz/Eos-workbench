@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { WorkbenchItem } from '../api.ts'
-import { Button, ChevronDownIcon, ChevronUpIcon, cn, Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/index.ts'
+import { Alert, AlertDescription, Button, ChevronDownIcon, ChevronUpIcon, cn, Menu, MenuContent, MenuItem, MenuTrigger, XIcon } from '../ui/index.ts'
 import { currentIndex, KIND_LABEL, keyOf, titleOf } from './deck.ts'
 import { LinkCard } from './LinkCard.tsx'
 import { QuestionCard } from './QuestionCard.tsx'
 import { SectionHead } from './SectionHead.tsx'
 
 const LEAVE_MS = 250
+/** 窄屏时以视口顶下方这么多像素处为准，看哪张卡片是当前的 */
+const NARROW_ANCHOR = 80
 
 /**
  * 等你处理：一件一张卡片，上下滚动、对齐到顶，没有滚动条，底部渐变（宽屏）。
@@ -15,9 +17,16 @@ const LEAVE_MS = 250
  */
 export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () => void }) {
   const [gone, setGone] = useState<Set<string>>(new Set())
-  const [leaving, setLeaving] = useState<string>()
+  const [leaving, setLeaving] = useState<Set<string>>(new Set())
+  // 做完之后还要人知道的事（例如已回答、但任务没能接着跑）：卡片消失后仍留在区块顶上，直到关掉
+  const [notices, setNotices] = useState<string[]>([])
   const [current, setCurrent] = useState(0)
   const track = useRef<HTMLDivElement>(null)
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
+  useEffect(() => {
+    const all = timers.current
+    return () => all.forEach(clearTimeout)
+  }, [])
   // 刚做完、服务端还没刷新到的卡片先不显示
   const shown = items.filter(i => !gone.has(keyOf(i)))
   useEffect(() => {
@@ -31,41 +40,70 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
   const at = Math.min(current, Math.max(0, shown.length - 1))
 
   const cards = () => [...(track.current?.querySelectorAll<HTMLElement>(':scope > [data-card]') ?? [])]
+  /** 宽屏时卡片列自己滚；窄屏时列不滚，滚的是整页 */
+  const ownScroll = () => track.current !== null && track.current.scrollHeight > track.current.clientHeight
+  // 点上下按钮或下拉跳到某一张时，滚动结束前不按位置改当前那张（最后几张滚不到顶，按位置会算成别的）
+  const jumping = useRef(false)
   const go = (i: number) => {
     setCurrent(i)
-    clearTimeout(jumping.current)
-    jumping.current = setTimeout(() => (jumping.current = undefined), 800)
     const t = track.current
     const card = cards()[i]
-    // 滚到这张卡片的顶（宽屏时卡片列自己滚；窄屏时列不滚，滚整页）
-    if (t !== null && card !== undefined) {
-      const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-      if (t.scrollHeight > t.clientHeight) t.scrollTo({ top: card.offsetTop - t.offsetTop, behavior })
-      else window.scrollTo({ top: card.getBoundingClientRect().top + window.scrollY - 16, behavior })
+    if (t === null || card === undefined) return
+    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches
+    const target: HTMLElement | Window = ownScroll() ? t : window
+    if (smooth) {
+      jumping.current = true
+      const end = () => {
+        jumping.current = false
+        clearTimeout(fallback)
+        target.removeEventListener('scrollend', end)
+      }
+      const fallback = setTimeout(end, 2000)
+      target.addEventListener('scrollend', end)
     }
+    const behavior = smooth ? 'smooth' : 'auto'
+    if (target === t) t.scrollTo({ top: card.offsetTop - t.offsetTop, behavior })
+    else window.scrollTo({ top: card.getBoundingClientRect().top + window.scrollY - 16, behavior })
   }
-  // 点上下按钮或下拉跳到某一张时，滚动过程中不按位置改当前那张（最后几张滚不到顶，按位置会算成别的）
-  const jumping = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const onScroll = () => {
+  const follow = () => {
     const t = track.current
-    if (t === null || jumping.current !== undefined) return
-    setCurrent(
-      currentIndex(
-        cards().map(c => c.offsetTop - t.offsetTop),
-        t.scrollTop,
-      ),
-    )
+    if (t === null || jumping.current) return
+    const list = cards()
+    if (ownScroll())
+      setCurrent(
+        currentIndex(
+          list.map(c => c.offsetTop - t.offsetTop),
+          t.scrollTop,
+        ),
+      )
+    // 窄屏：看哪张的顶离视口顶部（下来一点）最近
+    else
+      setCurrent(
+        currentIndex(
+          list.map(c => c.getBoundingClientRect().top),
+          NARROW_ANCHOR,
+        ),
+      )
   }
-  const done = (key: string) => {
-    setLeaving(key)
-    setTimeout(
+  useEffect(() => {
+    // 窄屏时卡片随整页滚动，当前那张也要跟着变
+    const onWindow = () => !ownScroll() && follow()
+    addEventListener('scroll', onWindow, { passive: true })
+    return () => removeEventListener('scroll', onWindow)
+  })
+  const done = (key: string, notice?: string) => {
+    if (notice !== undefined) setNotices(prev => [...prev, notice])
+    setLeaving(prev => new Set([...prev, key]))
+    const timer = setTimeout(
       () => {
+        timers.current.delete(timer)
         setGone(prev => new Set([...prev, key]))
-        setLeaving(undefined)
+        setLeaving(prev => new Set([...prev].filter(k => k !== key)))
         reload()
       },
       matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : LEAVE_MS,
     )
+    timers.current.add(timer)
   }
 
   const nav =
@@ -99,11 +137,21 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
   return (
     <section aria-labelledby="wb-pending" className="flex min-h-0 flex-col lg:flex-1">
       <SectionHead id="wb-pending" title="等你处理" count={shown.length} dot={shown.length > 0} action={nav} />
+      {notices.map((n, k) => (
+        <Alert key={k} variant="warning" role="alert" className="mb-4">
+          <AlertDescription className="flex items-start justify-between gap-3">
+            <span className="wrap-anywhere">{n}</span>
+            <Button variant="ghost" size="icon-sm" aria-label="关掉这条提示" onClick={() => setNotices(prev => prev.filter((_, j) => j !== k))}>
+              <XIcon />
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ))}
       {shown.length === 0 ? (
         <p className="m-0 rounded-card border border-dashed border-line px-5 py-9 text-center text-ink-3">现在没有等你处理的事。</p>
       ) : (
         <div className="relative min-h-0 lg:-mx-10 lg:flex-1">
-          <div ref={track} onScroll={onScroll} className="flex flex-col gap-5 pt-1.5 pb-8 lg:h-full lg:snap-y lg:snap-mandatory lg:overflow-y-auto lg:scroll-pt-1.5 lg:px-10 lg:pb-30 scrollbar-hidden">
+          <div ref={track} onScroll={follow} className="flex flex-col gap-5 pt-1.5 pb-8 lg:h-full lg:snap-y lg:snap-mandatory lg:overflow-y-auto lg:scroll-pt-1.5 lg:px-10 lg:pb-30 scrollbar-hidden">
             {shown.map((i, n) => {
               const key = keyOf(i)
               return (
@@ -113,11 +161,11 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
                   className={cn(
                     'flex-none snap-start transition duration-250 motion-reduce:transition-none',
                     n !== at && 'lg:opacity-50',
-                    leaving === key && 'pointer-events-none -translate-y-7 scale-98 opacity-0',
+                    leaving.has(key) && 'pointer-events-none -translate-y-7 scale-98 opacity-0',
                   )}
                   onFocusCapture={() => n !== at && setCurrent(n)}
                 >
-                  {i.kind === 'question' ? <QuestionCard item={i} onDone={() => done(key)} /> : <LinkCard item={i} />}
+                  {i.kind === 'question' ? <QuestionCard item={i} onDone={notice => done(key, notice)} /> : <LinkCard item={i} />}
                 </div>
               )
             })}

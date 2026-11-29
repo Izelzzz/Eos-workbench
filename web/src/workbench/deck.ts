@@ -2,7 +2,7 @@
 import type { WorkbenchItem } from '../api.ts'
 
 /** 一件事的标识：同一件事在每次刷新里不变 */
-export const keyOf = (i: WorkbenchItem) => (i.kind === 'proposal' ? `proposal-${i.id}` : `${i.kind}-${i.taskId}-${i.kind === 'question' ? i.question.id : i.round}`)
+export const keyOf = (i: WorkbenchItem) => (i.kind === 'proposal' ? `proposal-${i.id}` : `${i.kind}-${i.taskId}-${i.kind === 'question' ? i.question.id : `${i.node}-${i.round}`}`)
 
 export const KIND_LABEL: Record<WorkbenchItem['kind'], string> = { question: '提问', gate: '验收', proposal: '提案' }
 

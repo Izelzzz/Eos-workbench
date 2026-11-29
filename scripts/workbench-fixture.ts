@@ -12,7 +12,7 @@ import { Supervisor } from '../src/runner/supervisor.ts'
 import { Store } from '../src/store/store.ts'
 import { createWebServer } from '../src/web/server.ts'
 import { FakeExecutor } from '../tests/fake-executor.ts'
-import { PASS, workflow } from '../tests/helpers.ts'
+import { CHANGES, PASS, workflow } from '../tests/helpers.ts'
 
 const MARKER = '.workbench-fixture'
 const [dir, flag, portArg] = process.argv.slice(2)
@@ -73,6 +73,8 @@ task('t-0146', '修复凭据页在窄屏下溢出', plain, ['方案'], min(20))
 store.dispatch('t-0146', { kind: 'asked', call: 'c2' as never, question: { id: 'q1', text: '窄屏下表格要横向滚动，还是把列折成两行？' } }, min(8), 'executor')
 task('t-0144', 'doctor 的输出支持 JSON', gated, ['方案', '实现'], min(40))
 task('t-0148', '凭据页支持批量删除', plain, [], min(3))
+// 评审轮数用完、要人指示（流程的提问，不是 agent 的）：回答后要有程序接着跑，工作台会自动让它继续
+task('t-0149', '任务日志下载改成流式', workflow({ maxRounds: 1, escalate: false }), ['方案', '实现', CHANGES], min(200))
 store.addProposal(
   {
     target: { kind: 'workflow', name: 'standard' },

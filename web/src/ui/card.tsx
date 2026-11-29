@@ -13,8 +13,10 @@ export function CardHeader({ className, ...props }: ComponentProps<'div'>) {
   return <div data-slot="card-header" className={cn('flex flex-col gap-1.5', className)} {...props} />
 }
 
-export function CardTitle({ className, ...props }: ComponentProps<'h2'>) {
-  return <h2 data-slot="card-title" className={cn('m-0 text-title leading-tight font-semibold tracking-title text-ink', className)} {...props} />
+/** level：标题的层级，默认 h2；卡片放在一个有自己 h2 标题的区块里时用 3 */
+export function CardTitle({ className, level = 2, ...props }: ComponentProps<'h2'> & { level?: 2 | 3 }) {
+  const Tag = level === 3 ? 'h3' : 'h2'
+  return <Tag data-slot="card-title" className={cn('m-0 text-title leading-tight font-semibold tracking-title text-ink', className)} {...props} />
 }
 
 /** 引导语：一两句说清楚要你做什么 */

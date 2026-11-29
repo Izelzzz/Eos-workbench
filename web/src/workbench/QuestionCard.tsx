@@ -8,7 +8,7 @@ import { CardMeta } from './CardMeta.tsx'
 type Question = Extract<WorkbenchItem, { kind: 'question' }>
 
 /** 提问卡片：agent 或流程在等你回答。有选项时选一个或写「其他」，没有时直接写；回答后任务没有程序在跑就让它接着跑 */
-export function QuestionCard({ item, onDone }: { item: Question; onDone: () => void }) {
+export function QuestionCard({ item, onDone }: { item: Question; onDone: (notice?: string) => void }) {
   const q = item.question
   const options = q.options ?? []
   const [answer, setAnswer] = useState<OptionAnswer>()
@@ -25,12 +25,10 @@ export function QuestionCard({ item, onDone }: { item: Question; onDone: () => v
       return setError(r.error)
     }
     // 没有程序在跑这个任务（例如平台重启过）：让它接着跑（用户定的：工作台上处理完就走）
+    // 接不上时回答已经记下了：卡片照样淡出，提示留在区块顶上（卡片下一次刷新就没了，提示不能放在卡片里）
     if (r.resumeNeeded) {
       const resumed = await taskAction(item.taskId, 'resume')
-      if (!resumed.ok) {
-        setSending(false)
-        return setError(`已回答，但任务没能接着跑：${resumed.error}。到任务页点「继续」。`)
-      }
+      if (!resumed.ok) return onDone(`已回答「${item.title || item.taskId}」，但任务没能接着跑：${resumed.error}。到任务页点「继续」。`)
     }
     onDone()
   }
@@ -38,7 +36,9 @@ export function QuestionCard({ item, onDone }: { item: Question; onDone: () => v
     <Card aria-labelledby={`q-${item.taskId}`}>
       <CardHeader>
         <CardMeta kind="提问" parts={[item.repo, item.node, ago(item.at)]} />
-        <CardTitle id={`q-${item.taskId}`}>{item.title || item.taskId}</CardTitle>
+        <CardTitle level={3} id={`q-${item.taskId}`}>
+          {item.title || item.taskId}
+        </CardTitle>
         {options.length > 0 && <CardDescription className="whitespace-pre-wrap wrap-anywhere">{q.text}</CardDescription>}
       </CardHeader>
       {options.length > 0 ? (
