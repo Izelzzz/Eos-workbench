@@ -67,7 +67,8 @@ flowchart LR
 | 执行器、模型和提示词 | 内置 Agent 模板 `assistant`，团队可以改；权限不从模板读 |
 | 失败就关 | 执行了平台工具以外的工具时，这一轮作废 |
 | 保存 | 只由人触发（`eos chat save`，或网页上的「保存」）；agent 能触发的模块都不引用保存的代码 |
-| 建任务 | 只由人触发（`eos chat create`）；agent 能触发的模块都不引用创建的代码和 `Supervisor` |
+| 建任务 | 只由人触发（`eos chat create`，或网页接口）；agent 能触发的模块都不引用创建的代码和 `Supervisor` |
+| 放弃 | 人可以放弃一条提议或任务提议（`eos chat drop`、`eos chat drop-task`，或网页接口），放弃的不能再保存、创建、重提 |
 | 网页 | 「对话」页：新建、历史、接着说；进度按步推送；提议显示差异，人点「保存」 |
 
 ### 能力面怎么表达
@@ -119,7 +120,7 @@ dsh 的翻译只写在 `src/executor/dsh.ts`：
 | 提出它的那一轮没有得到回复（执行了平台工具以外的工具、调用失败、平台重启后认领不到） | 提议标成作废：用户没看到 agent 对它的说明 |
 
 - 提议不改约定表。`src/chat/` 里 agent 能触发的代码（端点、工具、提议、对话流程、存储）都不调用保存约定的方法，`tests/chat-proposals.test.ts` 核对这一点。
-- `eos chat show` 列出对话里的提议：状态、理由、涉及的权限、和当前版本的差异（新建的显示全文）、保存命令。
+- `eos chat show` 列出对话里的提议：状态、理由、涉及的权限、和当前版本的差异（新建的显示全文），待确认的给出保存命令，待确认和已过期的给出重提和放弃命令。
 - 提议是按记下那一刻的模板、技能、文档和最新版本检查的；保存时按当时的状态重新检查，见「保存」。
 - 工作流引用的 Agent 模板要已经保存在平台上，才能通过检查。
 - 涉及的权限改动在记下时算好，存进提议，也写进返回给 agent 的结果：
@@ -141,7 +142,7 @@ dsh 的翻译只写在 `src/executor/dsh.ts`：
 
 | 情形 | 结果 |
 |---|---|
-| 提议作废了、已经保存过，或者已经有新的一版 | 拒绝 |
+| 提议作废了、已经保存过、已放弃，或者已经有新的一版 | 拒绝 |
 | 提议所在的那一轮还没有回复，或者正在重提它的那一轮还没有回复（还在进行，或者没做完） | 拒绝：前一种那一轮之后可能被作废（例如 agent 调用了平台以外的工具），后一种可能提出代替它的一版；`show` 显示「所在的那一轮还没有回复，或者正在重提它」，不给保存命令 |
 | 目标约定的最新版本不是提议基于的版本（新建的：这个名字已经有了） | 拒绝，请 agent 基于现在的版本重新提议 |
 | 和当前版本一样 | 拒绝 |
@@ -152,8 +153,8 @@ dsh 的翻译只写在 `src/executor/dsh.ts`：
 
 - 「没有正在重提它的一轮」也在这个事务里再核对一次：开始重提时追加用户的话也是 `BEGIN IMMEDIATE`，两者排得上先后。
 - 核对版本、写入新版本、记下提议已保存在同一个事务里（`Store.saveConventionIfLatest` 的 `also`，`BEGIN IMMEDIATE`）：两个进程同时保存，只有一个能写；提议已经保存过或者刚被作废，就整个回滚。这要求提议表和约定表用同一个数据库连接：命令行是 `new ChatStore(store.db)`；网页的 `WebChats` 自己从 `store.db` 建 `ChatStore`，不从外面接收。
-- 权限按现在的平台状态重算，不用提议里存的那份。`viewProposal` 算出提议现在的状态（待确认；还没结束：所在那一轮还没有回复，或者正在重提它；已过期、已作废、已保存、已有新的一版）、这份清单和它的确认码，`eos chat show` 和网页都用它。确认码是 sha256 的前 8 位，算进去的是：这条提议的随机值（第一次要确认码时生成，只存在提议表里）、提议号、目标、基于的版本、内容、改动清单。
-- 旧数据库里的 `chat_proposals` 没有保存记录、随机值和重提（`revises`、`replaced_by`）的几列，`chat_messages` 没有 `revises` 列，打开时补上。
+- 权限按现在的平台状态重算，不用提议里存的那份。`viewProposal` 算出提议现在的状态（待确认；还没结束：所在那一轮还没有回复，或者正在重提它；已过期、已作废、已保存、已有新的一版、已放弃）、这份清单和它的确认码，`eos chat show` 和网页都用它。确认码是 sha256 的前 8 位，算进去的是：这条提议的随机值（第一次要确认码时生成，只存在提议表里）、提议号、目标、基于的版本、内容、改动清单。
+- 旧数据库里缺的列打开时补上：`chat_proposals` 的保存记录、随机值、重提（`revises`、`replaced_by`）和放弃（`dropped_at`、`dropped_actor`），`chat_task_proposals` 的随机值和放弃，`chat_messages` 的 `revises`。
 - `eos chat show` 第一次显示一条要确认的提议时会写库（生成随机值）：库只读或被锁时 `show` 也会失败。
 - `eos chat show` 的输出经过遮蔽：提议记下之后平台才有的凭据值不会打印出来。
 - `src/chat/` 里 agent 能触发的模块（`chat.ts`、`mcp.ts`、`tools.ts`、`proposals.ts`、`tasks.ts`、`store.ts`）都不引用 `save.ts`，`tests/chat-save.test.ts` 核对。
@@ -164,27 +165,30 @@ dsh 的翻译只写在 `src/executor/dsh.ts`：
 
 ### 重提
 
-人对一条约定的提议说一句话：命令行 `eos chat revise <提议号> "<话>"`。这是对话里的一轮，和接着说一样占对话的锁、调用一次执行器。
+人对一条约定的提议说一句话：命令行 `eos chat revise <提议号> "<话>"`，或网页的 `POST /api/chats` 带 `revises`。这是对话里的一轮，和接着说一样占对话的锁、调用一次执行器。
 
 ```mermaid
 stateDiagram-v2
   [*] --> 待确认: agent 提议
   待确认 --> 已过期: 目标约定有了新版本
-  待确认 --> 重提中: 人说一句话（eos chat revise）
+  待确认 --> 重提中: 人说一句话
   已过期 --> 重提中: 人说一句话
   重提中 --> 已有新的一版: 这一轮记下同一个约定的新提议（一轮提了几版时用最后一版，前面几版也被它代替）
   重提中 --> 待确认: 这一轮没有提出新的一版，或者失败了（已过期的回到已过期）
   待确认 --> 已保存: 人确认保存
+  待确认 --> 已放弃: 人放弃
+  已过期 --> 已放弃: 人放弃
   已有新的一版 --> [*]
   已保存 --> [*]
+  已放弃 --> [*]
 ```
 
-图里只画重提相关的状态。提议所在那一轮还没有回复（还没结束）、那一轮被作废（已作废）见「提议」和「保存」。
+图里只画重提、保存和放弃。提议所在那一轮还没有回复（还没结束）、那一轮被作废（已作废）见「提议」和「保存」，放弃见「放弃」。
 
 | 情形 | 结果 |
 |---|---|
 | 对话里有一轮正在进行（对话的锁被占着） | 拒绝：「这个对话正在回复上一句」 |
-| 提议已保存、已作废、已经有新的一版，所在的那一轮还没有回复，或者正在重提它 | 拒绝，不调用模型（最后一条是用户的话时，会先向执行器认领那一轮的回复，见「对话的存储和续接」） |
+| 提议已保存、已作废、已放弃、已经有新的一版，所在的那一轮还没有回复，或者正在重提它 | 拒绝，不调用模型（最后一条是用户的话时，会先向执行器认领那一轮的回复，见「对话的存储和续接」） |
 | 可以重提 | 记下用户的话（标明重提的是哪条），交给 agent 的是这句话、旧提议的理由和全文，请它用 `propose_convention` 提交同一个约定 |
 | 这一轮里记下了同一个约定（kind 和 name 相同）的提议 | 新提议记下它代替的是哪条；这一轮有了回复后，旧的标成「已有新的一版」，不能保存。有几条时用最后一条 |
 | 这一轮没有提出同一个约定的新提议（例如 agent 先问清楚），或者提了别的约定 | 旧的照旧待确认 |
@@ -216,7 +220,7 @@ stateDiagram-v2
 | 提出它的那一轮没有得到回复 | 和约定的提议一样标成作废 |
 
 - 任务提议和约定的提议各自编号，命令行写成「任务提议 #n」。
-- `eos chat show` 列出任务提议：状态（待确认、这一轮还没有回复、已作废、已创建）、三项、带确认码的创建命令。已创建的显示实际用的三项。
+- `eos chat show` 列出任务提议：状态（待确认、这一轮还没有回复、已作废、已创建、已放弃）、三项；待确认的给出带确认码的创建命令和放弃命令。已创建的显示实际用的三项。
 - 记下提议时返回给 agent 的结果不含创建命令，并请它不要在回答里给出命令。
 - `src/chat/` 里 agent 能触发的模块（`chat.ts`、`mcp.ts`、`tools.ts`、`proposals.ts`、`tasks.ts`、`store.ts`）都不引用 `create.ts`，也不引用 `Supervisor`，`tests/chat-tasks.test.ts` 核对。
 
@@ -226,12 +230,13 @@ stateDiagram-v2
 
 ### 创建任务
 
-`src/chat/create.ts` 的 `createFromProposal` 是把任务提议变成任务的唯一入口。人从命令行触发：`eos chat create <任务提议号> --confirm <确认码> [--repo <仓库>] [--workflow <工作流>] [--request "<需求>"]`，操作人记 `cli`；建好之后和 `eos run` 一样在本进程里运行。`--repo`、`--workflow`、`--request`、`--confirm` 用在别的 `chat` 子命令上时报错。
+`src/chat/create.ts` 的 `createFromProposal` 是把任务提议变成任务的唯一入口。人从两处触发它：命令行 `eos chat create <任务提议号> --confirm <确认码> [--repo <仓库>] [--workflow <工作流>] [--request "<需求>"]`，操作人记 `cli`，建好之后和 `eos run` 一样在本进程里运行；网页接口 `POST /api/chats/tasks/<n>/create`，操作人记 `web`，建好之后和「新建任务」页一样开始运行（见「网页」）。`--repo`、`--workflow`、`--request`、`--confirm` 用在别的 `chat` 子命令上时报错；同样，`--allow-permissions`、`--note` 只用于 `eos chat save`。
 
 | 情形 | 结果 |
 |---|---|
 | 提议作废了，或者已经创建过任务 | 拒绝 |
 | 提议所在的那一轮还没有回复 | 拒绝：那一轮之后可能被作废 |
+| 提议已经放弃了 | 拒绝 |
 | 没有带确认码，或者确认码和这条提议对不上 | 拒绝，请人先用 `eos chat show` 看这条提议 |
 | 另一个进程正在按这条提议建任务（锁 `chat-task-<号>`） | 拒绝 |
 | 最终用的需求里有已知凭据值 | 拒绝 |
@@ -245,21 +250,44 @@ stateDiagram-v2
 
 **为什么要加锁**：建任务要更新镜像、建 worktree，耗时较长。没有锁的话，两处同时确认会按同一条提议建出两个任务。
 
+### 放弃
+
+人对一条提议说「不保存」、对一条任务提议说「不创建」：命令行 `eos chat drop <提议号>`、`eos chat drop-task <任务提议号>`，或网页接口。放弃只记下操作人和时间（`dropped_at`、`dropped_actor`），不改约定、不建任务。
+
+| 情形 | 结果 |
+|---|---|
+| 约定提议：已保存、已作废、已经有新的一版、已经放弃过 | 拒绝 |
+| 约定提议：所在那一轮还没有回复，或者正在重提它 | 拒绝：等那一轮结束，免得之后又被作废或代替 |
+| 任务提议：已创建、已作废、已经放弃过 | 拒绝 |
+| 任务提议：所在那一轮还没有回复 | 拒绝（任务提议不能重提） |
+| 任务提议正在被别的进程创建（锁 `chat-task-<号>`） | 拒绝 |
+| 都通过 | 记下放弃。之后保存、创建、重提都拒绝；`show` 显示「已放弃」，不再给命令 |
+
+- `dropProposal` 在 `save.ts`，`dropTaskProposal` 在 `create.ts`：都是人才能触发的模块，agent 能触发的模块不引用它们。
+- 记下放弃、保存、代替、创建时都要求另外几种都还没发生（SQL 的条件）。作废只发生在没有回复的那一轮，放弃和保存都要求那一轮已经有回复，所以一条提议只会落到其中一种。
+- 约定提议：「没有正在重提它」在记下放弃的同一个事务里再核对一次，和开始重提时追加用户的话排得上先后。任务提议：放弃和创建用同一把锁。
+
+**为什么要记下放弃**：卡片要显示用户处理过了。只在页面上藏起来的话，换一台电脑、刷新页面，卡片又变回待确认。
+
 ### 网页
 
 | 接口 | 做什么 |
 |---|---|
 | `GET /api/chats` | 对话列表 |
-| `GET /api/chats/<id>` | 对话记录（每条回复带读了哪些数据）、提议（`viewProposal` 的结果，内容经过遮蔽）、用量 |
-| `POST /api/chats` | 新建对话（不带 `chat`）或接着说；响应是 `application/x-ndjson`，按行推送进度，最后一行是结果 |
+| `GET /api/chats/<id>` | 对话记录（每条回复带读了哪些数据，重提的话带 `revises`）、提议（`viewProposal` 的结果）、任务提议（`viewTaskProposal` 的结果，可以创建时带确认码）、任务用过的仓库（改仓库时选）、用量；整个视图经过遮蔽 |
+| `POST /api/chats` | 新建对话（不带 `chat`）、接着说，或者重提（带 `revises` 提议号；这时带 `chat` 会被拒绝，对话由提议决定）；响应是 `application/x-ndjson`，按行推送进度，最后一行是结果 |
 | `POST /api/chats/proposals/<n>/save` | 保存一条提议，`confirm` 是确认码 |
+| `POST /api/chats/proposals/<n>/drop` | 放弃一条提议 |
+| `POST /api/chats/tasks/<n>/create` | 按任务提议建任务并开始运行；`confirm` 是确认码，`repo`、`workflow`、`request` 是人改过的项。建好了但没能开始运行时，仍返回任务 id，带上原因（`warning`），在任务页续跑 |
+| `POST /api/chats/tasks/<n>/drop` | 放弃一条任务提议 |
 
 - 写接口和别的写接口一样，要求同源的 Origin 和 JSON 请求体。
 - 推送的进度来自执行器的 trace 事件：agent 开始读一次数据（工具名和参数），读取出错，某一步写出的文字。工具返回的内容不推。最后一步的文字就是回复。
 - 浏览器断开时这一轮照样做完，回复记进对话。
 - 涉及权限改动的提议显示红框警告和确认码，要先勾「我看过上面的权限改动」，「保存」按钮才可用；点保存时带上确认码，等于命令行的 `--allow-permissions`。确认码变了（清单变了），勾选清掉，要重新勾。
 - 推送的进度在这一轮结束、做「失败就关」的检查之前就发出去了：被作废的那一轮，它每一步的文字已经在页面上出现过；重新读出记录后显示「没有回复」。
-- 页面在 `web/src/Chat.tsx`：`#/chat` 是新建和历史对话，`#/chat/<id>` 是一个对话。
+- 任务提议的确认码在网页的视图里。对话 agent 读不到网页接口的响应，和约定提议的确认码一样。
+- 页面在 `web/src/Chat.tsx`：`#/chat` 是新建和历史对话，`#/chat/<id>` 是一个对话。页面只用到列表、查看、发话和保存，没有用到重提、任务提议和放弃的接口。
 
 **为什么按步推送，不逐字推送**：dsh 只在一步做完时推送这一步的完整结果，实时通知里没有逐字的片段。所以页面上读了什么、每一步的文字一到就显示，回复整段出现。
 
@@ -326,8 +354,7 @@ Claude Code 经 SDK 的控制通道拿到 MCP 的配置，令牌不在它的命�
 | 任务提议的仓库只能是用过的 | 平台上还没有任务用过的仓库，agent 提议不了；人在确认时改仓库。`list_repos` 会把本机仓库的路径交给 agent |
 | 建好任务、记到提议上之前进程死了 | 任务已经建了，提议仍是待确认，再确认一次会再建一个任务 |
 | 重提的那一轮中途平台重启 | 被重提的提议不能保存，要等下一次说话时认领回复（认领到代替它的一版，它就被代替）或记下「没有回复」 |
-| 网页上不能重提 | 只有命令行 `eos chat revise`。网页上的提议在重提之后显示「已有新的一版」，但不显示被哪一版代替，用户那句话也没有「重提提议 #n」的标注 |
-| 网页不显示任务提议，也不能确认 | 网页上的对话也能提议任务，只能在命令行 `eos chat show`、`eos chat create` 看和确认 |
+| 对话页没有用到重提、任务提议和放弃的接口 | 页面上不能重提、不显示任务提议，也不能放弃，只能用命令行。被重提的提议显示「已有新的一版」、放弃的显示「已放弃」，但不显示被哪一版代替，用户那句话也没有「重提提议 #n」的标注 |
 | 已部署的平台上 `assistant` 模板不会自动更新 | 内置模板只在平台上没有时写入。旧的提示词里没有提任务提议，agent 靠工具说明知道它 |
 | 没有登录 | 对话和保存的 actor 只记 `cli`、`web`，和任务事件的写法一样。能打开平台的人都能保存提议、按任务提议建任务 |
 | 回复不逐字显示 | dsh 不推送逐字的片段，见「网页」 |
@@ -345,7 +372,7 @@ Claude Code 经 SDK 的控制通道拿到 MCP 的配置，令牌不在它的命�
 | 模板 | `src/workflow/agents/assistant.yaml` |
 | 命令行接线 | `src/cli.ts` |
 | 测试 | `tests/chat.test.ts`、`tests/chat-proposals.test.ts`、`tests/chat-save.test.ts`、`tests/chat-tasks.test.ts`、`tests/chat-revise.test.ts`、`tests/web-chat.test.ts`、`tests/mcp-executor.ts`（不调模型、按标准 MCP 连端点的假执行器）、`tests/executor.test.ts` |
-| 验证脚本 | `scripts/chat-e2e.ts`、`scripts/chat-task-e2e.ts`、`scripts/chat-revise-e2e.ts`、`scripts/chat-propose-e2e.ts`、`scripts/chat-save-e2e.ts`、`scripts/chat-web-e2e.ts`、`scripts/chat-docker-probe.ts`、`scripts/chat-revise-shots.ts`（截图） |
+| 验证脚本 | `scripts/chat-e2e.ts`、`scripts/chat-task-e2e.ts`、`scripts/chat-revise-e2e.ts`、`scripts/chat-propose-e2e.ts`、`scripts/chat-save-e2e.ts`、`scripts/chat-web-e2e.ts`、`scripts/chat-docker-probe.ts`、`scripts/chat-revise-shots.ts`（截图）、`scripts/chat-web-api-e2e.ts` |
 
 ## 证据
 
@@ -360,11 +387,13 @@ Claude Code 经 SDK 的控制通道拿到 MCP 的配置，令牌不在它的命�
 | 真实模型提议、人确认保存：不带确认参数被拒，带上后保存，操作人和来源写进新版本 | `docs/e2e/chat-c2/report.json` |
 | 保存时的重新检查、版本核对、权限确认；agent 的全部工具跑一遍约定表不变 | `tests/chat-save.test.ts` |
 | 真实模型在网页上：回复完成前页面已显示读了什么；提议显示差异和权限警告，勾选确认后保存，操作人 `web`；390 宽不横向滚动 | `docs/e2e/chat-b/report.json`、`docs/e2e/chat-b/chat-1440-proposal.png`、`docs/e2e/chat-b/chat-1440.png`、`docs/e2e/chat-b/chat-390-proposal.png`、`docs/e2e/chat-b/chat-390-chat.png`、`docs/e2e/chat-b/chat-390-list.png` |
-| 网页接口：按行推送、保存要确认码、操作人 `web`、和约定表同一个连接、这一轮没结束不能保存、内容遮蔽、同源检查 | `tests/web-chat.test.ts` |
+| 网页接口：按行推送、保存要确认码、操作人 `web`、和约定表同一个连接、这一轮没结束不能保存、内容遮蔽、同源检查；任务提议带确认码、建任务要确认码、可改三项、建好就开始运行；从网页重提；放弃之后不能保存、创建、重提 | `tests/web-chat.test.ts` |
+| 放弃：命令行 `chat drop`、`chat drop-task` | `tests/chat-revise.test.ts`、`tests/chat-tasks.test.ts` |
 | `src/chat/` 不经过 dsh 也能跑通 | `tests/chat.test.ts`、`tests/mcp-executor.ts` |
 | 重提：提示词里有那句话和旧提议的全文；有了新的一版才代替旧的，被代替的不能保存；没提、提了别的、失败时旧的照旧；不能重提的情形；正在重提时不能保存，别的一轮没有回复时照常；旧提议遮蔽后才进提示词；一轮提几版时前面的也被代替 | `tests/chat-revise.test.ts` |
 | 任务提议的检查、退回、上限、作废；创建要确认码、可改三项、重新检查、只建一次（含加锁）、记下来源；agent 能触发的代码不建任务 | `tests/chat-tasks.test.ts` |
 | 真实模型按一句话重提：新的一版符合那句话，旧的保存被拒 | `docs/e2e/chat-d2/report.json` |
+| 真实模型只经网页接口：视图里的任务提议带确认码、有用过的仓库；带 `revises` 重提后旧的被代替；放弃后保存被拒；别的来源和不带确认码的建任务请求被拒；带确认码、改了需求后建成，操作人 `web`，meta 记下来源；约定表不变 | `docs/e2e/chat-d3/report.json` |
 | 网页上被代替的提议显示「已有新的一版」，1440 和 390 宽、亮色和暗色，390 宽不横向滚动 | `docs/e2e/chat-d2/chat-replaced-1440-light.png`、`chat-replaced-1440-dark.png`、`chat-replaced-390-light.png`、`chat-replaced-390-dark.png`、`shots.json` |
 | 真实模型提议一个任务：只用列出的仓库，任务表不变；不带确认码创建被拒，确认码不在对话记录和 trace 里；人改了需求、带确认码后创建 | `docs/e2e/chat-d1/report.json` |
 | 配置的权限和组、删除、崩溃后清理；任务角色的指纹不变 | `tests/executor.test.ts` |

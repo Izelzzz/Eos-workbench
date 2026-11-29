@@ -133,7 +133,7 @@ if (positionals[0] === 'doctor' && !values.help) {
   // ⚠ 只是提示，有 ✗ 时退出码才不为 0。
   process.exit(items.some(i => i.status === 'fail') ? 1 : 0)
 }
-// chat 只有新建、接着说、重提（调用模型）和按提议建任务（运行任务）要检查环境；list、show、save 只读写数据库。
+// chat 只有新建、接着说、重提（调用模型）和按提议建任务（运行任务）要检查环境；list、show、save、drop、drop-task 只读写数据库。
 if (!values.help && (NEEDS_ENV.has(positionals[0] ?? '') || (positionals[0] === 'chat' && ['new', 'send', 'revise', 'create'].includes(positionals[1] ?? '')))) {
   const items = startupChecks()
   const bad = items.filter(i => i.status === 'fail')
@@ -392,7 +392,18 @@ const commands: Record<string, () => Promise<void> | void> = {
       staticDir: join(import.meta.dirname, '..', 'web', 'dist'),
       credentials,
       improve: { executor: ex, dataDir },
-      chat: new WebChats({ store, conventions: sup.conventions, executor: ex, checkExecutor, dataDir, redact, changes: id => committedChanges(store.meta(id)), now: Date.now }),
+      chat: new WebChats({
+        store,
+        conventions: sup.conventions,
+        executor: ex,
+        checkExecutor,
+        dataDir,
+        redact,
+        changes: id => committedChanges(store.meta(id)),
+        now: Date.now,
+        createTask: input => sup.create(input),
+        startTask: id => sup.start(id),
+      }),
       ...(publicUrl === undefined ? {} : { publicUrl }),
     })
     const plan = listenPlan(values.host, port, publicUrl)

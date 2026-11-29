@@ -71,6 +71,8 @@ const DECIDE = /^\/api\/improve\/proposals\/(\d{1,15})\/(approve|reject)$/
 /** 对话：/api/chats/<id>；保存对话里的提议：/api/chats/proposals/<提议号>/save。 */
 const CHAT = /^\/api\/chats\/(c[0-9a-z]{1,40})$/
 const CHAT_SAVE = /^\/api\/chats\/proposals\/(\d{1,15})\/save$/
+/** 放弃提议、按任务提议建任务或放弃：/api/chats/proposals/<提议号>/drop、/api/chats/tasks/<任务提议号>/(create|drop)。 */
+const CHAT_ACT = /^\/api\/chats\/(?:(proposals)\/(\d{1,15})\/(drop)|(tasks)\/(\d{1,15})\/(create|drop))$/
 
 const decodeName = (raw: string): string | undefined => {
   try {
@@ -787,13 +789,36 @@ export const createWebServer = (o: {
         const userAction = url.pathname === '/api/forge-apps/authorize' ? 'authorize' : url.pathname === '/api/forge-apps/revoke' ? 'revoke' : undefined
         const chatSend = url.pathname === '/api/chats'
         const chatSave = CHAT_SAVE.exec(url.pathname)
-        if (url.pathname !== '/api/tasks' && action === null && conv === null && dec === null && !gen && cred === undefined && !reg && userAction === undefined && !chatSend && chatSave === null)
+        const chatAct = CHAT_ACT.exec(url.pathname)
+        if (
+          url.pathname !== '/api/tasks' &&
+          action === null &&
+          conv === null &&
+          dec === null &&
+          !gen &&
+          cred === undefined &&
+          !reg &&
+          userAction === undefined &&
+          !chatSend &&
+          chatSave === null &&
+          chatAct === null
+        )
           return json(res, 404, { error: '没有这个接口' })
         const g = await guarded(req)
         if (Array.isArray(g)) return json(res, ...g)
-        if (chatSend || chatSave !== null) {
+        if (chatSend || chatSave !== null || chatAct !== null) {
           if (o.chat === undefined) return json(res, 503, { ok: false, error: '这个服务没有配置对话 agent' })
           if (chatSave !== null) return json(res, 200, saveResponse(o.chat.save(Number(chatSave[1]), g.body)))
+          if (chatAct !== null)
+            return json(
+              res,
+              200,
+              chatAct[1] !== undefined
+                ? o.chat.drop('proposal', Number(chatAct[2]))
+                : chatAct[6] === 'create'
+                  ? await o.chat.createTask(Number(chatAct[5]), g.body)
+                  : o.chat.drop('task', Number(chatAct[5])),
+            )
           // 按行推送这一轮的进度，最后一行是结果。浏览器断开时这一轮照样做完（记录在对话里）。
           res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' })
           const write = (line: unknown) => {
