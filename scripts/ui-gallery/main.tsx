@@ -56,6 +56,7 @@ import {
   SegmentedItem,
   SegmentedList,
   SegmentedPanel,
+  StageBar,
   Steps,
   TaskList,
   TaskRow,
@@ -157,6 +158,18 @@ function Gallery() {
             </Note>
           </SegmentedPanel>
         </Segmented>
+      </Section>
+
+      <Section title="阶段条">
+        <StageBar
+          stages={[
+            { key: 'plan', label: '规格', state: 'done' },
+            { key: 'build', label: '开发', state: 'done' },
+            { key: 'test', label: '测试', state: 'current' },
+            { key: 'review', label: '评审', state: 'todo' },
+            { key: 'ship', label: '交付', state: 'todo' },
+          ]}
+        />
       </Section>
 
       <Section title="进行中的任务">
