@@ -13,12 +13,13 @@ export const CHAT_HELP = `  eos chat new "<话>"                                
   eos chat list                                           列出历史对话
   eos chat show <对话>                                    查看对话记录、用量，和 agent 的提议（与当前版本的差异）
   eos chat save <提议号> [--allow-permissions <确认码>] [--note "<备注>"]  确认保存一条提议，成为约定的新版本（涉及权限的要带 show 显示的确认码）
+  eos chat revise <提议号> "<话>"                          请 agent 按这句话重新提一版这条提议，旧的那条不能再保存
   eos chat create <任务提议号> --confirm <确认码> [--repo <仓库>] [--workflow <工作流>] [--request "<需求>"]  按任务提议创建任务并运行（确认码见 show；可以改这三项）`
 
 const time = (at: number) => new Date(at).toISOString().replace('T', ' ').slice(0, 19)
 
 const line = (m: ChatMessage): string => {
-  if (m.role === 'user') return `\n── ${time(m.at)} 你\n${m.text}`
+  if (m.role === 'user') return `\n── ${time(m.at)} 你${m.revises === undefined ? '' : `（请 agent 按这句话重提提议 #${m.revises}）`}\n${m.text}`
   if (m.role === 'error') return `\n── ${time(m.at)} 没有回复\n${m.text}`
   const reads = m.call.reads.length === 0 ? '' : `\n（用了工具：${m.call.reads.map(r => `${r.tool}${r.isError ? '✗' : ''}`).join('、')}）`
   return `\n── ${time(m.at)} 助手 · ${(m.call.ms / 1000).toFixed(1)}s · 输入 ${m.call.usage.input} 输出 ${m.call.usage.output}${reads}\n${m.text}`
@@ -33,7 +34,8 @@ const proposalText = (v: ProposalView): string => {
   const state = {
     saved: () => `已保存为第 ${p.saved!.version} 版（${p.saved!.actor}，${time(p.saved!.at)}）`,
     voided: () => `已作废：${p.voided!}`,
-    unanswered: () => '这一轮还没有回复（还在进行，或者没做完），现在不能保存',
+    replaced: () => `已经有新的一版 #${p.replacedBy!}，不能保存`,
+    unanswered: () => '所在的那一轮还没有回复，或者正在重提它（还在进行，或者没做完），现在不能保存',
     stale: () => `已过期：「${p.name}」现在是第 ${v.current?.version ?? '?'} 版，保存会被拒绝，请让 agent 重新提议`,
     pending: () => '待确认，还没有保存',
   }[v.state]()
@@ -46,6 +48,7 @@ const proposalText = (v: ProposalView): string => {
     for (const l of lines) out.push(l.kind === 'skip' ? `        … 省略 ${l.count} 行` : `        ${l.kind === 'add' ? '+' : l.kind === 'del' ? '-' : ' '} ${l.text}`)
   }
   if (v.state === 'pending') out.push(`      保存：npm run eos -- chat save ${p.id}${v.code === undefined ? '' : ` --allow-permissions ${v.code}`}`)
+  if (v.state === 'pending' || v.state === 'stale') out.push(`      重提：npm run eos -- chat revise ${p.id} "<要怎么改>"`)
   return out.join('\n')
 }
 
@@ -156,14 +159,15 @@ export const chatCommand = async (
       return r.taskId
     })
   }
-  if (sub !== 'new' && sub !== 'send') return o.fail(usage)
-  const id = sub === 'send' ? (rest[0] ?? o.fail(usage)) : undefined
-  const text = (sub === 'send' ? rest.slice(1) : rest).join(' ')
+  if (sub !== 'new' && sub !== 'send' && sub !== 'revise') return o.fail(usage)
+  const id = sub === 'new' ? undefined : (rest[0] ?? o.fail(usage))
+  if (sub === 'revise' && !/^\d{1,15}$/.test(id ?? '')) return o.fail(`需要提议号（数字），见 eos chat show <对话>\n${usage}`)
+  const text = (sub === 'new' ? rest : rest.slice(1)).join(' ')
   const ex = o.executor()
   let r
   try {
     const chats = new Chats({ ...o, executor: ex, onEvent: progress(o.say) })
-    r = id === undefined ? await chats.start(text, 'cli') : await chats.send(id, text, 'cli')
+    r = id === undefined ? await chats.start(text, 'cli') : sub === 'revise' ? await chats.revise(Number(id), text, 'cli') : await chats.send(id, text, 'cli')
   } finally {
     await ex.close()
   }

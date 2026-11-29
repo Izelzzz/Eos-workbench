@@ -13,7 +13,7 @@
 import { createHash } from 'node:crypto'
 import type { Conventions } from '../conventions/conventions.ts'
 import type { Store } from '../store/store.ts'
-import { turnOf } from './chat.ts'
+import { settled } from './chat.ts'
 import { permissionsOf } from './proposals.ts'
 import type { ChatStore } from './store.ts'
 import type { ChatActor, ChatProposal, ProposalState, ProposalView } from './types.ts'
@@ -32,13 +32,6 @@ export const confirmationCode = (salt: string, p: ChatProposal, permissions: str
     .digest('hex')
     .slice(0, 8)
 
-/** 提议（约定或任务）所在的那一轮已经做完、得到了回复：这一句用户的话之后的第一条记录是助手的回复。 */
-export const turnAnswered = (p: Pick<ChatProposal, 'call' | 'chatId'>, chats: ChatStore): boolean => {
-  const turn = turnOf(p.call)
-  if (turn === undefined || turn.chat !== p.chatId) return false
-  return chats.log(p.chatId).find(m => m.seq > turn.seq)?.role === 'assistant'
-}
-
 /** 按现在的平台状态，这条提议涉及的权限改动（eos chat show 和保存用同一个算法、同一个时刻的状态）。 */
 export const currentPermissions = (p: ChatProposal, store: Store, conventions: Conventions): string[] =>
   permissionsOf(p.kind, p.name, store.convention(p.kind, p.name)?.content, p.content, conventions.lookup())
@@ -47,7 +40,18 @@ export const currentPermissions = (p: ChatProposal, store: Store, conventions: C
 export const viewProposal = (p: ChatProposal, store: Store, conventions: Conventions, chats: ChatStore): ProposalView => {
   const row = store.convention(p.kind, p.name)
   const current = row === undefined ? {} : { current: { version: row.version, content: row.content } }
-  const state: ProposalState = p.saved !== undefined ? 'saved' : p.voided !== undefined ? 'voided' : !turnAnswered(p, chats) ? 'unanswered' : row?.version !== p.baseVersion ? 'stale' : 'pending'
+  const state: ProposalState =
+    p.saved !== undefined
+      ? 'saved'
+      : p.replacedBy !== undefined
+        ? 'replaced'
+        : p.voided !== undefined
+          ? 'voided'
+          : !settled(p, chats, p.id)
+            ? 'unanswered'
+            : row?.version !== p.baseVersion
+              ? 'stale'
+              : 'pending'
   if (state !== 'pending' && state !== 'stale') return { proposal: p, state, ...current, permissions: [] }
   const permissions = currentPermissions(p, store, conventions)
   if (state === 'stale') return { proposal: p, state, ...current, permissions }
@@ -71,7 +75,8 @@ export const saveProposal = (o: {
   const what = `${KIND_NAMES[p.kind]}「${p.name}」`
   if (p.voided !== undefined) return { ok: false, error: `提议 #${p.id} 已作废，不能保存：${p.voided}` }
   if (p.saved !== undefined) return { ok: false, error: `提议 #${p.id} 已经保存过（${what}第 ${p.saved.version} 版）` }
-  if (!turnAnswered(p, o.chats)) return { ok: false, error: `提议 #${p.id} 所在的那一轮还没有回复（还在进行，或者没做完），不能保存：等这一轮结束再看` }
+  if (p.replacedBy !== undefined) return { ok: false, error: `提议 #${p.id} 已经有新的一版 #${p.replacedBy}，不能保存：请看新的一版` }
+  if (!settled(p, o.chats, p.id)) return { ok: false, error: `提议 #${p.id} 所在的那一轮还没有回复，或者正在重提它（还在进行，或者没做完），不能保存：等这一轮结束再看` }
   const current = o.store.convention(p.kind, p.name)
   if (current?.version !== p.baseVersion) return { ok: false, error: stale(p, current?.version) }
   if (current?.content === p.content) return { ok: false, error: `${what}的当前版本已经和这条提议一样，不需要保存` }
@@ -93,11 +98,13 @@ export const saveProposal = (o: {
   let row
   try {
     row = o.store.saveConventionIfLatest({ kind: p.kind, name: p.name, content: p.content, note, actor: o.actor }, p.baseVersion, at, saved => {
-      // 同一个事务里记下提议已保存；没记上（被别的进程抢先保存了）就整个回滚。
+      // 同一个事务里记下提议已保存；没记上（被别的进程抢先保存了、作废了、被代替了）就整个回滚。
+      // 刚开始了一轮重提这条也回滚：事务里核对，和追加用户的话（也是 BEGIN IMMEDIATE）排上先后。
+      if (!settled(p, o.chats, p.id)) throw new AlreadySaved()
       if (!o.chats.markSaved(p.id, { version: saved.version, actor: o.actor, at })) throw new AlreadySaved()
     })
   } catch (e) {
-    if (e instanceof AlreadySaved) return { ok: false, error: `提议 #${p.id} 刚刚被别处保存过或作废了，没有保存` }
+    if (e instanceof AlreadySaved) return { ok: false, error: `提议 #${p.id} 刚刚被别处保存过、作废了，或者刚开始重提它，没有保存` }
     throw e
   }
   if ('stale' in row) return { ok: false, error: stale(p, row.latest) }

@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import type { CreateInput, Created } from '../runner/supervisor.ts'
 import { acquire } from '../runner/lock.ts'
-import { turnAnswered } from './save.ts'
+import { settled } from './chat.ts'
 import type { ChatStore } from './store.ts'
 import type { ChatActor, TaskInput, TaskProposal, TaskProposalView } from './types.ts'
 
@@ -24,7 +24,7 @@ export const taskConfirmationCode = (salt: string, p: TaskProposal): string =>
 
 /** 一条任务提议现在的状态（命令行和网页共用）。可以创建时带上确认码（第一次会写库：生成随机值）。 */
 export const viewTaskProposal = (p: TaskProposal, chats: ChatStore): TaskProposalView => {
-  const state = p.created !== undefined ? 'created' : p.voided !== undefined ? 'voided' : !turnAnswered(p, chats) ? 'unanswered' : 'pending'
+  const state = p.created !== undefined ? 'created' : p.voided !== undefined ? 'voided' : !settled(p, chats) ? 'unanswered' : 'pending'
   return { proposal: p, state, ...(state === 'pending' ? { code: taskConfirmationCode(chats.taskConfirmSalt(p.id), p) } : {}) }
 }
 
