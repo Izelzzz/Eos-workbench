@@ -176,6 +176,33 @@ test('answering an agent question from the page records it as a web answer and t
   }
 })
 
+test('a group of agent questions is answered from the page with one answer per question; a short or blank group is refused', async () => {
+  const s = await serve()
+  try {
+    const items = [
+      { header: '范围', text: '导出哪些任务？', options: [{ label: '全部', description: '包括已中止的' }, { label: '只要进行中的' }] },
+      { header: '编码', text: '文件用什么编码？' },
+    ]
+    s.store.dispatch('t1', { kind: 'asked', call: 'c2' as never, question: { id: 'n', text: '导出哪些任务？', items } }, 1250, 'executor')
+    const d = (await (await fetch(`${s.base}/api/tasks/t1`)).json()) as TaskDetail
+    assert.deepEqual(d.question?.items, items)
+    for (const [answers, error] of [
+      [['全部'], '要回答全部 2 个问题'],
+      [['全部', '  '], '每个问题的回答都不能为空'],
+    ] as const) {
+      const r = await post(s.base, { questionId: 'q1', answers })
+      assert.equal(r.status, 409)
+      assert.equal((await r.json()).error, error)
+    }
+    const res = await post(s.base, { questionId: 'q1', answers: ['全部', 'UTF-8'] })
+    assert.equal(res.status, 200)
+    const answer = s.store.get('t1')!.log.at(-1)
+    assert.deepEqual(answer, { type: 'answer', at: answer!.at, questionId: 'q1', text: '范围：全部\n编码：UTF-8', answers: ['全部', 'UTF-8'] })
+  } finally {
+    await s.close()
+  }
+})
+
 test('cross-site, non-JSON, malformed and empty answers are refused without changing the task', async () => {
   const s = await serve()
   try {
@@ -184,7 +211,8 @@ test('cross-site, non-JSON, malformed and empty answers are refused without chan
       [post(s.base, { questionId: 'q1', text: 'x' }, { 'content-type': 'application/json' }), 403, '只接受来自本页面的请求'],
       [post(s.base, { questionId: 'q1', text: 'x' }, { 'content-type': 'application/json', origin: 'https://evil.example' }), 403, '只接受来自本页面的请求'],
       [post(s.base, 'questionId=q1&text=x', { 'content-type': 'text/plain', origin: s.base }), 415, '请求体必须是 JSON'],
-      [post(s.base, { questionId: 'q1' }), 400, '需要 questionId 和 text'],
+      [post(s.base, { questionId: 'q1' }), 400, '需要 questionId，以及 text 或 answers（每个问题一个回答）'],
+      [post(s.base, { questionId: 'q1', answers: ['a', 1] }), 400, '需要 questionId，以及 text 或 answers（每个问题一个回答）'],
       [post(s.base, { questionId: 'q9', text: 'x' }), 409, '没有待回答的这个问题'],
       [post(s.base, { questionId: 'q1', text: '   ' }), 409, '回答不能为空'],
     ]

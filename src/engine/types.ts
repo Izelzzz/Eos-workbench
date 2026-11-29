@@ -110,9 +110,15 @@ export type Question = {
   /** 提问时所在的节点。 */
   node?: NodeId
   call?: CallId
+  /** 问题的文字。agent 一次问了几个问题时，是几个问题合在一起的说明（命令行、日志、旧页面用） */
   text: string
   options?: string[]
+  /** agent 一次问的几个问题（执行器整组交来的）。只有一个问题时也在这里；对话循环的提问没有 */
+  items?: QuestionItem[]
 }
+
+/** agent 一组提问里的一个问题：header 是很短的标签，options 是选项（label 和选了会怎样） */
+export type QuestionItem = { header?: string; text: string; options?: { label: string; description?: string }[] }
 
 /** waiting_user：等用户回答问题；waiting_accept：停在卡点上等人验收。 */
 export type TaskStatus = 'running' | 'waiting_user' | 'waiting_accept' | 'done' | 'failed' | 'aborted'
@@ -136,7 +142,8 @@ export type Entry =
     }
   | { type: 'check'; at: number; call: CallId; node: NodeId; round?: number; results: CheckResult[]; ms: number }
   | { type: 'question'; at: number; question: Question }
-  | { type: 'answer'; at: number; questionId: string; text: string }
+  /** answers：一组提问时每个问题的回答（和问题的 items 一一对应）；text 是合在一起的说明 */
+  | { type: 'answer'; at: number; questionId: string; text: string; answers?: string[] }
   | { type: 'note'; at: number; node?: NodeId; text: string }
   /** 用户在已完成的任务上提交的一次修正：第几次、交给哪个节点、内容。 */
   | { type: 'correction'; at: number; round: number; node: NodeId; text: string }
@@ -182,8 +189,9 @@ export type Event =
   | { kind: 'replied'; call: CallId; sessionId: string; text: string; usage: Usage; ms: number; model?: string; reverted?: string[] }
   | { kind: 'checked'; call: CallId; results: CheckResult[]; ms: number }
   | { kind: 'call_failed'; call: CallId; error: string }
-  | { kind: 'asked'; call: CallId; question: { id: string; text: string; options?: string[] } }
-  | { kind: 'answered'; questionId: string; text: string }
+  | { kind: 'asked'; call: CallId; question: { id: string; text: string; options?: string[]; items?: QuestionItem[] } }
+  /** 回答：只有一个问题时给 text；一组提问时给 answers（每个问题一个，顺序和 items 一样），text 可以不给 */
+  | { kind: 'answered'; questionId: string; text: string; answers?: string[] }
   /** 人在卡点上给出结论。gate、round 指明验收的是哪一次，过期的结论（已经有人决定过）被拒绝；打回时 comment 不能为空。 */
   | { kind: 'decided'; gate: NodeId; round: number; pass: boolean; comment: string }
   /** 用户在已完成的任务上提交一条改正或补充，交给 node（agent 节点）在它原来的会话里做；text 不能为空。 */

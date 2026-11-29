@@ -35,7 +35,7 @@ const HELP = `用法：
   eos run --repo <仓库路径或 GitHub 地址> [--workflow standard] "<需求>"   创建任务并运行
   eos resume <任务>                                       续跑（进程中断后）
   eos retry <任务>                                        重试失败的任务
-  eos answer <任务> "<回答>"                              回答 agent 的提问或对话尽头的问题
+  eos answer <任务> "<回答>" …                            回答 agent 的提问或对话尽头的问题（agent 一次问了几个时，每个问题一个回答）
   eos gates                                               列出停在卡点上、等人验收的任务
   eos correct <任务> --node <节点> "<改正或补充>"          已完成的任务：交给这个 agent 节点在原来的会话里修改，改完重跑检查
   eos accept <任务> ["<备注>"]                             验收通过
@@ -161,6 +161,12 @@ const taskOf = (id: string | undefined): Task => {
 
 const showQuestion = (t: Task) => {
   if (t.question === undefined) return
+  const items = t.question.items ?? []
+  if (items.length > 1) {
+    say(`\n待回答（${t.question.id}），一共 ${items.length} 个问题：`)
+    items.forEach((it, i) => say(`${i + 1}. ${it.header === undefined ? '' : `【${it.header}】`}${it.text}${it.options ? `\n   选项：${it.options.map(o => o.label).join(' / ')}` : ''}`))
+    return say(`回答：npm run eos -- answer ${t.id} ${items.map((_, i) => `"<回答 ${i + 1}>"`).join(' ')}`)
+  }
   say(`\n待回答（${t.question.id}）：${t.question.text}${t.question.options ? `\n选项：${t.question.options.join(' / ')}` : ''}`)
   say(`回答：npm run eos -- answer ${t.id} "<回答>"`)
 }
@@ -251,9 +257,16 @@ const commands: Record<string, () => Promise<void> | void> = {
   },
   answer() {
     const t = taskOf(positionals[1])
-    const text = positionals.slice(2).join(' ')
     if (t.question === undefined) fail(`任务 ${t.id} 没有待回答的问题`)
-    const step = store.dispatch(t.id, { kind: 'answered', questionId: t.question!.id, text }, Date.now(), 'cli')
+    // agent 一次问了几个问题：每个问题一个参数，按顺序；只有一个问题时照旧，几个词合成一句回答
+    const group = (t.question!.items?.length ?? 0) > 1
+    const args = positionals.slice(2)
+    const step = store.dispatch(
+      t.id,
+      group ? { kind: 'answered', questionId: t.question!.id, text: '', answers: args } : { kind: 'answered', questionId: t.question!.id, text: args.join(' ') },
+      Date.now(),
+      'cli',
+    )
     if (!step.accepted) fail(step.reason!)
     say(`已回答 ${t.question!.id}。${t.question!.source === 'loop' ? `如果 runner 已经退出，用 npm run eos -- resume ${t.id} 继续。` : '运行中的 agent 会接着做。'}`)
   },

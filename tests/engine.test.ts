@@ -115,6 +115,37 @@ test('an agent can ask mid-call; the call stays pending and continues after the 
   assert.equal(d.task.outputs.plan, '方案：绿色')
 })
 
+test('an agent can ask several questions at once: every one needs a non-blank answer, and the answer is recorded per question', () => {
+  const d = new Driver(workflow({ maxRounds: 1, escalate: true }))
+  const items = [{ header: '范围', text: '导出哪些任务？', options: [{ label: '全部' }] }, { text: '文件用什么编码？' }]
+  d.send({ kind: 'asked', call: d.pending.id, question: { id: 'a+b', text: '导出哪些任务？', items } })
+  assert.deepEqual(d.task.question?.items, items)
+  const id = d.task.question!.id
+  for (const [answers, reason] of [
+    [undefined, '要回答全部 2 个问题'],
+    [['全部'], '要回答全部 2 个问题'],
+    [['全部', ' '], '每个问题的回答都不能为空'],
+  ] as const) {
+    const r = reduce(d.task, { kind: 'answered', questionId: id, text: '全部', ...(answers === undefined ? {} : { answers: [...answers] }) }, 2)
+    assert.equal(r.accepted, false)
+    assert.equal(r.reason, reason)
+  }
+  d.send({ kind: 'answered', questionId: id, text: '', answers: ['全部', ' UTF-8 '] })
+  assert.equal(d.task.status, 'running')
+  const last = d.task.log.at(-1)
+  assert.ok(last?.type === 'answer')
+  assert.deepEqual([last.text, last.answers], ['范围：全部\n文件用什么编码？：UTF-8', ['全部', 'UTF-8']])
+})
+
+test('a single question records its answer as a one-item list when it came as a group of one', () => {
+  const d = new Driver(workflow({ maxRounds: 1, escalate: true }))
+  d.send({ kind: 'asked', call: d.pending.id, question: { id: 'a', text: '颜色？', items: [{ text: '颜色？' }] } })
+  d.send({ kind: 'answered', questionId: d.task.question!.id, text: ' 绿色 ' })
+  const last = d.task.log.at(-1)
+  assert.ok(last?.type === 'answer')
+  assert.deepEqual([last.text, last.answers], ['绿色', ['绿色']])
+})
+
 test('an unparseable verdict is asked again, then the task fails with a ready call to retry', () => {
   const d = new Driver(workflow({ maxRounds: 2, escalate: true }))
   toReview(d)

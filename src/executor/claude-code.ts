@@ -623,17 +623,20 @@ export const gate =
     return {}
   }
 
-/** 需要许可的调用：AskUserQuestion 转给平台问用户；别的放行（工具已经由 gate 过滤，写入范围由 Landlock 限制）。 */
+/** 需要许可的调用：AskUserQuestion 转给平台问用户（一次问的几个问题整组交给平台）；别的放行（工具已经由 gate 过滤，写入范围由 Landlock 限制）。 */
 export const answer =
   (ask: AskHandler): CanUseTool =>
   async (name, input, { signal, toolUseID }) => {
     if (name !== 'AskUserQuestion') return { behavior: 'allow', updatedInput: input }
-    const qs = ((input as { questions?: unknown }).questions ?? []) as { question: string; options?: { label: string }[] }[]
+    const qs = ((input as { questions?: unknown }).questions ?? []) as { question: string; header?: string; options?: { label: string; description?: string }[] }[]
+    const items = qs.map(q => ({
+      text: q.question,
+      ...(q.header === undefined || q.header.trim() === '' ? {} : { header: q.header }),
+      ...(q.options === undefined ? {} : { options: q.options.map(o => ({ label: o.label, ...(o.description === undefined ? {} : { description: o.description }) })) }),
+    }))
+    const texts = await ask({ id: toolUseID ?? 'q', items }, signal)
     const answers: Record<string, string> = {}
-    for (const [i, q] of qs.entries()) {
-      const options = q.options?.map(o => o.label)
-      answers[q.question] = await ask({ id: `${toolUseID ?? 'q'}-${i}`, text: q.question, ...(options === undefined ? {} : { options }) }, signal)
-    }
+    for (const [i, q] of qs.entries()) answers[q.question] = texts[i] ?? ''
     return { behavior: 'allow', updatedInput: { ...input, answers } }
   }
 

@@ -27,7 +27,7 @@ import {
   traceAfter,
   turnOutcome,
 } from '../src/executor/dsh.ts'
-import type { AgentProfile } from '../src/executor/types.ts'
+import type { AgentProfile, AgentQuestion } from '../src/executor/types.ts'
 
 const user = (text: string, time: number) => ({ type: 'user/message', time, data: { content: [{ type: 'text', text }] } })
 const assistant = (text: string, time: number, usage = { inputTokens: 5, outputTokens: 2, cacheReadTokens: 100, cacheWriteTokens: 0 }) => ({
@@ -307,7 +307,8 @@ test('after the model key changes, the next call closes every idle dsh process h
   const { created, createHarness } = fakeHarnesses()
   let key = 'sk-old-key-000000'
   const ex = new DshExecutor({ dshHome: tmpHome(), dshBin: 'dsh', modelKey: () => key, createHarness })
-  const send = (cwd: string, nonce: string) => ex.send({ key: `${cwd}/build`, nonce, prompt: '做事', spec: { model: 'deepseek-flash', write: 'worktree', cwd, profile: bare }, ask: async () => '' })
+  const send = (cwd: string, nonce: string) =>
+    ex.send({ key: `${cwd}/build`, nonce, prompt: '做事', spec: { model: 'deepseek-flash', write: 'worktree', cwd, profile: bare }, ask: async q => q.items.map(() => '') })
   await send('/data/worktrees/t1', 'c1')
   await send('/data/worktrees/t2', 'c1')
   await send('/data/worktrees/t1', 'c2')
@@ -337,7 +338,8 @@ test('a key change does not close a process with a call still running; that work
   const { created, createHarness } = fakeHarnesses(0, cwd => (cwd === '/data/worktrees/t2' ? gate : undefined))
   let key = 'sk-old-key-000000'
   const ex = new DshExecutor({ dshHome: tmpHome(), dshBin: 'dsh', modelKey: () => key, createHarness })
-  const send = (cwd: string, nonce: string) => ex.send({ key: `${cwd}/build`, nonce, prompt: '做事', spec: { model: 'deepseek-flash', write: 'worktree', cwd, profile: bare }, ask: async () => '' })
+  const send = (cwd: string, nonce: string) =>
+    ex.send({ key: `${cwd}/build`, nonce, prompt: '做事', spec: { model: 'deepseek-flash', write: 'worktree', cwd, profile: bare }, ask: async q => q.items.map(() => '') })
   const waiting = send('/data/worktrees/t2', 'c1')
   await new Promise(r => setTimeout(r, 10))
   key = 'sk-new-key-111111'
@@ -363,7 +365,8 @@ test('when the model key is deleted (no fallback), idle dsh processes are closed
       return key
     },
   })
-  const send = (cwd: string, nonce: string) => ex.send({ key: `${cwd}/build`, nonce, prompt: '做事', spec: { model: 'deepseek-flash', write: 'worktree', cwd, profile: bare }, ask: async () => '' })
+  const send = (cwd: string, nonce: string) =>
+    ex.send({ key: `${cwd}/build`, nonce, prompt: '做事', spec: { model: 'deepseek-flash', write: 'worktree', cwd, profile: bare }, ask: async q => q.items.map(() => '') })
   await send('/data/worktrees/t1', 'c1')
   await send('/data/worktrees/t2', 'c1')
   key = undefined
@@ -398,7 +401,7 @@ test('each worktree gets its own dsh process whose workspace is that worktree; r
   const home = tmpHome()
   const ex = new DshExecutor({ dshHome: home, dshBin: 'dsh', modelKey: () => 'k', createHarness })
   const send = (key: string, cwd: string, write: 'none' | 'worktree' = 'worktree') =>
-    ex.send({ key, nonce: `${key}/c1`, prompt: '做事', spec: { model: 'deepseek-flash', write, cwd, profile: bare }, ask: async () => '' })
+    ex.send({ key, nonce: `${key}/c1`, prompt: '做事', spec: { model: 'deepseek-flash', write, cwd, profile: bare }, ask: async q => q.items.map(() => '') })
   await send('t1/build', '/data/worktrees/t1')
   await send('t1/review', '/data/worktrees/t1', 'none')
   await send('t2/build', '/data/worktrees/t2')
@@ -435,7 +438,7 @@ test('a session whose recorded workspace is not the task worktree is refused, no
   const { created, createHarness } = fakeHarnesses()
   const old = new DshExecutor({ dshHome: homeWithSession('t1/build', '/home/user/Eos-workbench'), dshBin: 'dsh', modelKey: () => 'k', createHarness })
   const call = (ex: DshExecutor) =>
-    ex.send({ key: 't1/build', nonce: 't1/c9', prompt: '继续', spec: { model: 'deepseek-flash', write: 'worktree', cwd: '/data/worktrees/t1', profile: bare }, ask: async () => '' })
+    ex.send({ key: 't1/build', nonce: 't1/c9', prompt: '继续', spec: { model: 'deepseek-flash', write: 'worktree', cwd: '/data/worktrees/t1', profile: bare }, ask: async q => q.items.map(() => '') })
   await assert.rejects(call(old), /可写范围是 \/home\/user\/Eos-workbench，不是任务的 worktree \/data\/worktrees\/t1[\s\S]*请中止这个任务后重新发起/)
   assert.deepEqual(
     created.flatMap(c => c.resumed),
@@ -450,7 +453,8 @@ test('a session whose recorded workspace is not the task worktree is refused, no
 test('a worktree’s next process starts only after its released process has exited (its session lock is free)', async () => {
   const { created, createHarness } = fakeHarnesses(50)
   const ex = new DshExecutor({ dshHome: tmpHome(), dshBin: 'dsh', modelKey: () => 'k', createHarness })
-  const send = () => ex.send({ key: 't1/build', nonce: 't1/c1', prompt: '做事', spec: { model: 'deepseek-flash', write: 'worktree', cwd: '/data/worktrees/t1', profile: bare }, ask: async () => '' })
+  const send = () =>
+    ex.send({ key: 't1/build', nonce: 't1/c1', prompt: '做事', spec: { model: 'deepseek-flash', write: 'worktree', cwd: '/data/worktrees/t1', profile: bare }, ask: async q => q.items.map(() => '') })
   await send()
   const releasing = ex.release('/data/worktrees/t1')
   const again = send()
@@ -464,7 +468,13 @@ test('a worktree’s next process starts only after its released process has exi
 test('close waits for processes that are still being released', async () => {
   const { created, createHarness } = fakeHarnesses(50)
   const ex = new DshExecutor({ dshHome: tmpHome(), dshBin: 'dsh', modelKey: () => 'k', createHarness })
-  await ex.send({ key: 't1/build', nonce: 't1/c1', prompt: '做事', spec: { model: 'deepseek-flash', write: 'worktree', cwd: '/data/worktrees/t1', profile: bare }, ask: async () => '' })
+  await ex.send({
+    key: 't1/build',
+    nonce: 't1/c1',
+    prompt: '做事',
+    spec: { model: 'deepseek-flash', write: 'worktree', cwd: '/data/worktrees/t1', profile: bare },
+    ask: async q => q.items.map(() => ''),
+  })
   void ex.release('/data/worktrees/t1')
   await ex.close()
   assert.equal(created[0]!.closed, true)
@@ -484,7 +494,7 @@ const skillOf = (name: string, body: string) => ({ name, content: `---\nname: ${
 
 /** 一次调用，返回这次新起的 dsh 进程拿到的补丁文件路径。 */
 const launch = async (ex: DshExecutor, created: { patches?: string[] }[], key: string, profile: AgentProfile, cwd = '/data/worktrees/t1') => {
-  await ex.send({ key, nonce: `${key}/c1`, prompt: '做事', ask: async () => '', spec: { model: 'deepseek-flash', write: 'none', cwd, profile } })
+  await ex.send({ key, nonce: `${key}/c1`, prompt: '做事', ask: async q => q.items.map(() => ''), spec: { model: 'deepseek-flash', write: 'none', cwd, profile } })
   return created.at(-1)!.patches![0]!
 }
 
@@ -801,7 +811,7 @@ test('a failed dsh start removes the token-bearing profile right away; standard 
     },
   })
   const profile: AgentProfile = { builtinTools: 'none', denyTools: [], skills: [], mcp: [{ name: 'eos', url: 'http://127.0.0.1:1/mcp', headers: { Authorization: 'Bearer t' } }], background: false }
-  await assert.rejects(ex.send({ key: 'chat/c3', nonce: 'n', prompt: 'x', ask: async () => '', spec: { model: 'm', write: 'none', cwd: '/w', profile } }), /起不来/)
+  await assert.rejects(ex.send({ key: 'chat/c3', nonce: 'n', prompt: 'x', ask: async q => q.items.map(() => ''), spec: { model: 'm', write: 'none', cwd: '/w', profile } }), /起不来/)
   assert.ok(!existsSync(ex.profileDir(profile)))
   // 任务角色的指纹和加 builtinTools 之前一样（同样的内容算出同样的哈希）：升级后不留下旧的配置目录。
   const legacy = createHash('sha256')
@@ -814,11 +824,58 @@ test('a failed dsh start removes the token-bearing profile right away; standard 
 test('角色没写模型时 dsh 用自己的默认模型；写了就用写的', async () => {
   const { created, createHarness } = fakeHarnesses()
   const ex = new DshExecutor({ dshHome: tmpHome(), dshBin: 'dsh', modelKey: () => 'k', createHarness })
-  await ex.send({ key: 'm/a', nonce: 'n1', prompt: '做事', spec: { write: 'none', cwd: '/data/worktrees/m1', profile: bare }, ask: async () => '' })
-  await ex.send({ key: 'm/b', nonce: 'n1', prompt: '做事', spec: { model: 'deepseek-pro', write: 'none', cwd: '/data/worktrees/m2', profile: bare }, ask: async () => '' })
+  await ex.send({ key: 'm/a', nonce: 'n1', prompt: '做事', spec: { write: 'none', cwd: '/data/worktrees/m1', profile: bare }, ask: async q => q.items.map(() => '') })
+  await ex.send({ key: 'm/b', nonce: 'n1', prompt: '做事', spec: { model: 'deepseek-pro', write: 'none', cwd: '/data/worktrees/m2', profile: bare }, ask: async q => q.items.map(() => '') })
   assert.deepEqual(
     created.map(c => c.model),
     [DEFAULT_MODEL, 'deepseek-pro'],
   )
+  await ex.close()
+})
+
+test('dsh 一次问几个问题：整组交给平台；回答是某个选项时按选中交回，否则按自己写的交回', async () => {
+  let reply: unknown
+  const createHarness = (o: { onUserQuestion: (req: unknown, x: { signal: AbortSignal }) => Promise<unknown> }) => {
+    const session = (id: string) => ({
+      id,
+      setWorkingDirectory: async () => {},
+      run: async (input: string) => {
+        if (!input.startsWith('/'))
+          reply = await o.onUserQuestion(
+            {
+              sessionId: id,
+              questions: [
+                { id: 'a', header: '范围', question: '导出哪些任务？', detail: '已中止的也算', options: [{ label: '全部', description: '包括已中止的' }, { label: '只要进行中的' }] },
+                { id: 'b', question: '文件用什么编码？' },
+              ],
+            },
+            { signal: new AbortController().signal },
+          )
+        return { finishReason: 'stop', finalResponse: '完成', events: [{ type: 'turn/end', time: 1, data: { reason: { kind: 'completed' } } }] }
+      },
+    })
+    return { session, resumeSession: async (id: string) => session(id), close: async () => {} } as never
+  }
+  const ex = new DshExecutor({ dshHome: tmpHome(), dshBin: 'dsh', modelKey: () => 'sk-test-key-000000', createHarness: createHarness as never })
+  const asked: AgentQuestion[] = []
+  await ex.send({
+    key: '/data/worktrees/t1/build',
+    nonce: 'c1',
+    prompt: '做事',
+    spec: { model: 'deepseek-flash', write: 'worktree', cwd: '/data/worktrees/t1', profile: bare },
+    ask: async q => (asked.push(q), ['全部', ' UTF-8 ']),
+  })
+  assert.deepEqual(asked, [
+    {
+      id: 'a+b',
+      items: [{ text: '导出哪些任务？\n已中止的也算', header: '范围', options: [{ label: '全部', description: '包括已中止的' }, { label: '只要进行中的' }] }, { text: '文件用什么编码？' }],
+    },
+  ])
+  assert.deepEqual(reply, {
+    answers: [
+      { id: 'a', selected: ['全部'] },
+      { id: 'b', selected: [], custom: 'UTF-8' },
+    ],
+  })
   await ex.close()
 })

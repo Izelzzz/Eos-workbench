@@ -45,7 +45,7 @@ const ex = new DshExecutor({
 const run = async (key: string, profile: AgentProfile, prompt: string) => {
   const nonce = `${key}/c1`
   try {
-    const reply = await ex.send({ key, nonce, prompt, spec: { model: 'deepseek-flash', write: 'none', cwd: wt, profile }, ask: async () => '不需要，继续' })
+    const reply = await ex.send({ key, nonce, prompt, spec: { model: 'deepseek-flash', write: 'none', cwd: wt, profile }, ask: async q => q.items.map(() => '不需要，继续') })
     const trace = await ex.traceOf(key, nonce)
     return {
       started: true,

@@ -246,13 +246,48 @@ for (const scheme of ['light', 'dark'] as const)
   check('提问卡片：回答后卡片淡出、少一张；任务收到回答「不包含」、接着跑', t.status === 'running' && JSON.stringify(t.trace).includes('不包含'))
   check('回答后焦点交给补上来的那张卡片的标题，不掉到页面开头', await page.evaluate(() => document.activeElement?.tagName === 'H3' && document.activeElement.closest('[data-card]') !== null))
   check('回答后导航的件数跟着变', (await page.getByRole('navigation', { name: '主导航' }).locator('a').first().getAttribute('aria-label')) === '工作台，4 件等你处理')
-  // 没有选项的提问：直接写
+  // 任务页上的同一组提问（旧的任务页样式）：每个问题一块，都选了或写了才能提交；截图四种（亮暗 × 1440/390），不提交
+  {
+    const tp = await page.context().newPage()
+    await tp.goto(`${base}/#/tasks/t-0146`)
+    const form = tp.getByRole('form', { name: '回答提问' })
+    await form.waitFor()
+    check(
+      '任务页：一组提问每个问题一块，选项的说明在提示里，没答完不能提交',
+      (await form.locator('fieldset.question-item').count()) === 2 &&
+        (await form.getByRole('button', { name: '收进菜单' }).getAttribute('title')) === '每行一个「更多」按钮' &&
+        (await form.getByRole('button', { name: '回答' }).isDisabled()),
+    )
+    await form.getByRole('button', { name: '行尾' }).click()
+    await form.getByRole('textbox', { name: '第 1 个问题的回答' }).fill('横向滚动')
+    check(
+      '任务页：选了选项、写了回答后可以提交，选中的选项标成按下',
+      (await form.getByRole('button', { name: '行尾' }).getAttribute('aria-pressed')) === 'true' && !(await form.getByRole('button', { name: '回答' }).isDisabled()),
+    )
+    for (const scheme of ['light', 'dark'] as const)
+      for (const width of [1440, 390]) {
+        await tp.emulateMedia({ colorScheme: scheme })
+        await tp.setViewportSize({ width, height: 900 })
+        await form.scrollIntoViewIfNeeded()
+        const name = `task-group-${scheme}-${width}.png`
+        await tp.screenshot({ path: join(out, name) })
+        shots.push(name)
+      }
+    await tp.close()
+  }
+  // agent 一次问了两个问题：一个直接写，一个有选项（带说明）；都回答了才能提交
   const narrow = pending(page).locator('[data-card]').filter({ hasText: '修复凭据页在窄屏下溢出' })
-  await narrow.getByRole('textbox').fill('横向滚动')
+  check(
+    '一组提问：两个问题都在卡片上，选项带说明',
+    (await narrow.locator('fieldset[data-slot=option-group]').count()) === 1 && (await narrow.getByText('每行一个「更多」按钮').count()) === 1 && (await narrow.locator('textarea').count()) === 1,
+  )
+  await narrow.locator('textarea').fill('横向滚动')
+  check('一组提问：只回答了一个时「回答」不能点', await narrow.getByRole('button', { name: '回答' }).isDisabled())
+  await narrow.getByText('收进菜单').click()
   await narrow.getByRole('button', { name: '回答' }).click()
   await page.waitForFunction(() => document.querySelectorAll('[aria-labelledby=wb-pending] [data-card]').length === 3, null, { timeout: 10_000 })
   const t2 = await (await fetch(`${base}/api/tasks/t-0146`)).json()
-  check('没有选项的提问：写了回答后卡片淡出，任务接着跑', t2.status === 'running')
+  check('一组提问：都回答后卡片淡出，任务接着跑，回答按问题逐个记下', t2.status === 'running' && JSON.stringify(t2).includes('表格：横向滚动\\n按钮：收进菜单'))
   // 流程的提问（评审轮数用完）：没有程序在跑这个任务，回答后工作台让它接着跑
   check('流程的提问：回答前没有程序在跑这个任务', (await (await fetch(`${base}/api/tasks/t-0149`)).json()).runnerAlive === false)
   const loop = pending(page).locator('[data-card]').filter({ hasText: '任务日志下载改成流式' })

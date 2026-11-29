@@ -135,7 +135,7 @@ const callAndStore = async (
         cwd,
         profile: { builtinTools: 'standard', denyTools: [...TOOL_GROUPS], skills: [], mcp: [], background: false },
       },
-      ask: async () => '不回答提问：请只根据消息里的证据和约定内容给出提案。',
+      ask: async q => q.items.map(() => '不回答提问：请只根据消息里的证据和约定内容给出提案。'),
     })
   } catch (e) {
     return { ok: false, cause: 'upstream', error: `调用 ${IMPROVER} 失败：${(e as Error).message}` }

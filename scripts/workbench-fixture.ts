@@ -70,7 +70,31 @@ task('t-0145', '统计页增加按仓库筛选', plain, ['方案', '实现'], mi
   git(wt, 'commit', '-q', '-m', 'eos: build produce (c2)')
 }
 task('t-0146', '修复凭据页在窄屏下溢出', plain, ['方案'], min(20))
-store.dispatch('t-0146', { kind: 'asked', call: 'c2' as never, question: { id: 'q1', text: '窄屏下表格要横向滚动，还是把列折成两行？' } }, min(8), 'executor')
+// agent 一次问了两个问题（一组）：一个直接写，一个有选项和选项的说明
+store.dispatch(
+  't-0146',
+  {
+    kind: 'asked',
+    call: 'c2' as never,
+    question: {
+      id: 'q1',
+      text: '1. 【表格】窄屏下表格要横向滚动，还是把列折成两行？\n2. 【按钮】每行的操作按钮放在哪？',
+      items: [
+        { header: '表格', text: '窄屏下表格要横向滚动，还是把列折成两行？' },
+        {
+          header: '按钮',
+          text: '每行的操作按钮放在哪？',
+          options: [
+            { label: '行尾', description: '和宽屏一样' },
+            { label: '收进菜单', description: '每行一个「更多」按钮' },
+          ],
+        },
+      ],
+    },
+  },
+  min(8),
+  'executor',
+)
 task('t-0144', 'doctor 的输出支持 JSON', gated, ['方案', '实现'], min(40))
 task('t-0148', '凭据页支持批量删除', plain, [], min(3))
 // 评审轮数用完、要人指示（流程的提问，不是 agent 的）：回答后要有程序接着跑，工作台会自动让它继续

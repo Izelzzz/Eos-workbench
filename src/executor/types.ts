@@ -91,10 +91,21 @@ export type FailureHint = { test: RegExp; fix: string }
 
 export type Reply = { sessionId: string; text: string; usage: Usage; ms: number; model?: string }
 
-export type AgentQuestion = { id: string; text: string; options?: string[] }
+/** 提问里的一个选项：label 是回答时用的文字，description 是选了会怎样（可以没有） */
+export type AskOption = { label: string; description?: string }
+/** 一组提问里的一个问题。header 是很短的标签（例如「范围」），网页上分步时做步骤名 */
+export type AskItem = { header?: string; text: string; options?: AskOption[] }
+/**
+ * agent 一次提的问题：一组，至少一个。执行器把 agent 一次问的几个问题整组交给平台，不拆开一个一个问，
+ * 人在一个地方看完、答完再一起交回。
+ */
+export type AgentQuestion = { id: string; items: AskItem[] }
 
-/** agent 在调用中途提问：返回用户的回答；被取消时 signal 触发。 */
-export type AskHandler = (q: AgentQuestion, signal: AbortSignal) => Promise<string>
+/**
+ * agent 在调用中途提问：返回用户对每个问题的回答，和 items 一一对应。
+ * 选了选项时回答就是那个选项的 label，否则是用户写的文字。被取消时 signal 触发。
+ */
+export type AskHandler = (q: AgentQuestion, signal: AbortSignal) => Promise<string[]>
 
 export interface Executor {
   /**

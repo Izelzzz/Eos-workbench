@@ -108,7 +108,7 @@ test('redacting executor masks the reply, live trace events, replayed trace, age
   const inner: Executor = {
     send: async p => {
       p.onEvent?.({ kind: 'tool_start', t: 1, step: 1, id: 'a', name: 'shell', args: `echo ${KEY}` })
-      await p.ask({ id: 'q', text: `用 ${KEY} 吗？` }, new AbortController().signal)
+      await p.ask({ id: 'q', items: [{ text: `用 ${KEY} 吗？` }] }, new AbortController().signal)
       return { sessionId: 's', text: `key is ${KEY}`, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, ms: 1 }
     },
     findReply: async () => ({ sessionId: 's', text: KEY, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, ms: 1 }),
@@ -123,8 +123,8 @@ test('redacting executor masks the reply, live trace events, replayed trace, age
     prompt: 'p',
     spec: { model: 'm', write: 'none', cwd: '/w', profile: { builtinTools: 'standard', denyTools: [], skills: [], mcp: [], background: false } } as never,
     ask: async q => {
-      seen.questions.push(q.text)
-      return 'ok'
+      seen.questions.push(...q.items.map(i => i.text))
+      return q.items.map(() => 'ok')
     },
     onEvent: e => seen.events.push(e),
   })
@@ -143,7 +143,10 @@ test('redacting executor masks the reply, live trace events, replayed trace, age
     },
     s => redactText(s, [KEY]),
   )
-  await assert.rejects(failing.send({ key: 'k', nonce: 'n', prompt: 'p', spec: {} as never, ask: async () => '' }), (e: Error) => !e.message.includes(KEY) && !(e.stack ?? '').includes(KEY))
+  await assert.rejects(
+    failing.send({ key: 'k', nonce: 'n', prompt: 'p', spec: {} as never, ask: async q => q.items.map(() => '') }),
+    (e: Error) => !e.message.includes(KEY) && !(e.stack ?? '').includes(KEY),
+  )
 })
 
 test('knownSecrets: all decryptable credentials plus extra values; picks up changes made after startup', () => {

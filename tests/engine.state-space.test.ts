@@ -51,6 +51,19 @@ const eventsFor = (t: Task): Event[] => {
     out.push({ kind: 'call_failed', call: call.id, error: 'boom' })
     out.push({ kind: 'asked', call: call.id, question: { id: 'n', text: '问一下' } })
     out.push({ kind: 'asked', call: call.id, question: { id: 'n2', text: '换个问题' } })
+    // agent 一次问一组（两个问题）：要按问题逐个回答
+    out.push({
+      kind: 'asked',
+      call: call.id,
+      question: {
+        id: 'n3',
+        text: '范围？',
+        items: [
+          { header: '范围', text: '范围？' },
+          { text: '编码？', options: [{ label: 'UTF-8' }] },
+        ],
+      },
+    })
     out.push({ kind: 'call_failed', call: 'c0' as never, error: '过期的失败' })
     out.push({ kind: 'asked', call: 'c0' as never, question: { id: 'x', text: '过期的提问' } })
   }
@@ -69,6 +82,10 @@ const eventsFor = (t: Task): Event[] => {
   if (t.question !== undefined) {
     out.push({ kind: 'answered', questionId: t.question.id, text: '用户的回答' })
     out.push({ kind: 'answered', questionId: t.question.id, text: ' ' })
+    // 一组提问的回答：齐全的、少一个的、有一个是空白的（对单个问题，answers 的第一个就是回答）
+    out.push({ kind: 'answered', questionId: t.question.id, text: '', answers: ['全部', 'UTF-8'] })
+    out.push({ kind: 'answered', questionId: t.question.id, text: '', answers: ['全部'] })
+    out.push({ kind: 'answered', questionId: t.question.id, text: '', answers: ['全部', '  '] })
   }
   return out
 }
@@ -87,6 +104,8 @@ const key = (t: Task): string =>
     g: t.gate && { ...t.gate, lastComment: undefined, round: undefined, cycle: gateOf(t.workflow, t.gate.node).by.kind === 'human' ? undefined : t.gate.cycle },
     p: t.pending && { u: t.pending.purpose, s: isCheck(t.pending) ? undefined : t.pending.session, n: t.pending.node },
     q: t.question?.source,
+    // 一组提问要几个回答，决定哪些回答会被接受
+    qn: t.question?.items?.length,
     sessions: Object.keys(t.sessions).sort(),
     // 有没有待通知的越界撤销会改变下一次调用的提示词，所以算不同的状态。
     notices: Object.keys(t.scopeNotices).sort(),
@@ -278,7 +297,18 @@ const INVARIANTS: Record<string, Check> = {
   '卡点打回之后不再请评审 agent': (_b, _e, a) => (a.pending?.purpose === 'critique' && a.log.some(x => x.type === 'decision' && !x.pass) ? 'critique after a gate send-back' : undefined),
   被拒绝的事件不改变任务: (b, _e, a, accepted) => (!accepted && a !== b ? 'rejected event changed the task' : undefined),
   日志只追加: (b, _e, a) => (a.log.length < b.log.length || b.log.some((e, i) => a.log[i] !== e) ? 'log rewritten' : undefined),
-  空回答被拒绝: (_b, e, _a, accepted) => (e.kind === 'answered' && e.text.trim() === '' && accepted ? 'empty answer accepted' : undefined),
+  空回答被拒绝: (b, e, _a, accepted) => {
+    if (e.kind !== 'answered' || !accepted) return undefined
+    const n = b.question?.items?.length ?? 0
+    if (n > 1) return e.answers?.length !== n || e.answers.some(x => x.trim() === '') ? 'incomplete group answer accepted' : undefined
+    return (e.answers?.[0] ?? e.text).trim() === '' ? 'empty answer accepted' : undefined
+  },
+  一组提问的回答逐个记下: (b, e, a, accepted) => {
+    const n = b.question?.items?.length ?? 0
+    if (e.kind !== 'answered' || !accepted || n < 2) return undefined
+    const last = a.log.at(-1)
+    return last?.type === 'answer' && last.answers?.length === n && last.text.split('\n').length === n ? undefined : 'group answer not recorded per question'
+  },
   '过期事件被拒绝：指向别的调用或不存在的问题': (b, e, _a, accepted) => {
     if (!accepted) return undefined
     if ((e.kind === 'replied' || e.kind === 'call_failed' || e.kind === 'asked' || e.kind === 'checked') && e.call !== b.pending?.id) return `stale ${e.kind} accepted`

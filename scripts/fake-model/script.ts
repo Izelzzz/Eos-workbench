@@ -97,7 +97,15 @@ function turnFor(role: Role, isFirstTurn: boolean, prompt: string): Turn {
   switch (role) {
     case 'planner':
       return {
-        tools: [tool('ask_user_question', { questions: [{ id: 'name', question: '函数名用 sum 还是 total？', options: [{ label: 'sum' }, { label: 'total' }] }] })],
+        // 一次问两个问题（一组）：平台要整组交给用户、按问题逐个交回（真实模型通常只问一个，这条路径靠假模型覆盖）
+        tools: [
+          tool('ask_user_question', {
+            questions: [
+              { id: 'name', header: '函数名', question: '函数名用 sum 还是 total？', options: [{ label: 'sum' }, { label: 'total' }] },
+              { id: 'empty', header: '空数组', question: '空数组返回什么？', options: [{ label: '0' }, { label: '抛错' }] },
+            ],
+          }),
+        ],
         final: [
           '## 方案',
           '- 在 src/math.js 导出求和函数（名字按用户的回答），接收数字数组返回总和；空数组返回 0；有非数字时抛 TypeError。',
@@ -159,9 +167,9 @@ export function toolFor(req: Request, r: Extract<Reply, { kind: 'tool' }>): Repl
     case 'bash':
       return tool('Bash', r.input)
     case 'ask_user_question': {
-      const qs = r.input.questions as { question: string; options: { label: string }[] }[]
+      const qs = r.input.questions as { question: string; header?: string; options: { label: string }[] }[]
       return tool('AskUserQuestion', {
-        questions: qs.map(q => ({ question: q.question, header: '问题', multiSelect: false, options: q.options.map(o => ({ label: o.label, description: o.label })) })),
+        questions: qs.map(q => ({ question: q.question, header: q.header ?? '问题', multiSelect: false, options: q.options.map(o => ({ label: o.label, description: o.label })) })),
       })
     }
     default:

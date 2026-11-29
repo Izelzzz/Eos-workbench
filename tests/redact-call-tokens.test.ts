@@ -56,7 +56,7 @@ test('Claude Code 的一次性令牌：agent 把环境打印出来时，实时 t
       spec: { write: 'worktree', cwd: ws, profile: { builtinTools: 'standard', denyTools: [], skills: [], mcp: [], background: false } },
       prompt: '打印环境',
       nonce: 'n1',
-      ask: async () => '',
+      ask: async q => q.items.map(() => ''),
       onEvent: e => events.push(e),
     })
     const token = /sk-ant-eos-[0-9a-f]+/.exec(printed)?.[0]

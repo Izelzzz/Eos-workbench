@@ -1,5 +1,6 @@
 // runner：反复读取任务状态，执行 pending 的工作（agent 调用或检查），把结果作为事件写回存储。
 // 状态只在存储里；runner 自己只记"哪个调用正在本进程里执行"。
+import type { AgentQuestion } from '../executor/types.ts'
 import type { Call, CheckResult, CheckRun, Task } from '../engine/types.ts'
 import { isCheck } from '../engine/types.ts'
 import type { AgentProfile, Executor } from '../executor/types.ts'
@@ -74,21 +75,28 @@ export const runTask = async (id: string, o: RunnerOptions): Promise<Task> => {
     dispatch({ kind: 'call_failed', call: callId, error: explain({ where, error: first, task: id, ...(fix === undefined ? {} : { fix }) }) })
   }
 
-  /** agent 中途提问：记成问题，等 `eos answer` 写入回答。崩溃前已经提过的同一个问题直接复用。 */
-  const waitForAnswer = async (call: Call, q: { id: string; text: string; options?: string[] }, signal: AbortSignal): Promise<string> => {
+  /** 一组提问合在一起的说明：命令行、日志和旧页面看这一段（一个问题时就是问题本身） */
+  const summaryOf = (items: AgentQuestion['items']) =>
+    items.length === 1 ? items[0]!.text : items.map((it, i) => `${i + 1}. ${it.header === undefined ? '' : `【${it.header}】`}${it.text}`).join('\n')
+
+  /** agent 中途提问（一次可以是一组）：记成问题，等页面或 `eos answer` 写入回答，按问题的顺序交回。崩溃前已经提过的同一个问题直接复用。 */
+  const waitForAnswer = async (call: Call, q: AgentQuestion, signal: AbortSignal): Promise<string[]> => {
     // 排在队里时已经被取消的提问，不再提给用户。
     if (signal.aborted) throw new Error('提问被取消')
-    const step = dispatch({ kind: 'asked', call: call.id, question: q })
+    const only = q.items.length === 1 ? q.items[0] : undefined
+    const options = only?.options?.map(o => o.label)
+    const step = dispatch({ kind: 'asked', call: call.id, question: { id: q.id, text: summaryOf(q.items), ...(options === undefined ? {} : { options }), items: q.items } })
     const current = step.task.question
     // 被接受：新问题（可能替换了上一次运行留下的旧问题）；被拒绝但同一调用的问题还开着：就是同一个问题，接着等它的回答。
     const qid = step.accepted ? current!.id : current?.call === call.id ? current.id : undefined
     if (qid === undefined) throw new Error(`无法记录提问：${step.reason}`)
-    log(`？ agent 提问（${qid}）：${q.text}${q.options ? `（选项：${q.options.join(' / ')}）` : ''}\n  在任务页面上回答，或用 eos answer ${id} "<回答>"`)
+    const how = q.items.length > 1 ? `eos answer ${id} "<回答 1>" "<回答 2>" …（按顺序，每个问题一个）` : `eos answer ${id} "<回答>"`
+    log(`？ agent 提问（${qid}）：${summaryOf(q.items)}${options ? `（选项：${options.join(' / ')}）` : ''}\n  在任务页面上回答，或用 ${how}`)
     for (;;) {
       if (signal.aborted) throw new Error('提问被取消')
       const t = o.store.get(id)!
       const answer = t.log.find(e => e.type === 'answer' && e.questionId === qid)
-      if (answer?.type === 'answer') return answer.text
+      if (answer?.type === 'answer') return answer.answers ?? [answer.text]
       if (t.status === 'aborted') throw new Error('任务已中止')
       await sleep(pollMs)
     }

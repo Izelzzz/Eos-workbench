@@ -87,7 +87,8 @@ export type TaskDetail = {
 
 export type { FileChange, FileDiff, TaskChanges } from '../runner/changes.ts'
 
-export type AnswerRequest = { questionId: string; text: string }
+/** 回答：只有一个问题时给 text；agent 一次问了几个问题时给 answers（每个问题一个，按顺序） */
+export type AnswerRequest = { questionId: string; text?: string; answers?: string[] }
 export type AnswerResponse = { ok: true; resumeNeeded: boolean } | { ok: false; error: string }
 
 /** 人在卡点上的结论：gate、round 指明验收的是哪一次（页面上看到的那一次），过期的被拒绝；打回时 comment 不能为空。 */
