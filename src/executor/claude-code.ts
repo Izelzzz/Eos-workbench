@@ -634,6 +634,8 @@ export const answer =
       ...(q.header === undefined || q.header.trim() === '' ? {} : { header: q.header }),
       ...(q.options === undefined ? {} : { options: q.options.map(o => ({ label: o.label, ...(o.description === undefined ? {} : { description: o.description }) })) }),
     }))
+    // 没有问题（模型给了空的 questions）：不交给平台，否则任务会停在一个没有内容的提问上
+    if (items.length === 0) return { behavior: 'allow', updatedInput: { ...input, answers: {} } }
     const texts = await ask({ id: toolUseID ?? 'q', items }, signal)
     const answers: Record<string, string> = {}
     for (const [i, q] of qs.entries()) answers[q.question] = texts[i] ?? ''

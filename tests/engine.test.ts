@@ -134,7 +134,16 @@ test('an agent can ask several questions at once: every one needs a non-blank an
   assert.equal(d.task.status, 'running')
   const last = d.task.log.at(-1)
   assert.ok(last?.type === 'answer')
-  assert.deepEqual([last.text, last.answers], ['范围：全部\n文件用什么编码？：UTF-8', ['全部', 'UTF-8']])
+  assert.deepEqual([last.text, last.answers], ['1. 【范围】导出哪些任务？：全部\n2. 文件用什么编码？：UTF-8', ['全部', 'UTF-8']])
+})
+
+test('after a crash, the same group asked again keeps the open question; a group with different options replaces it', () => {
+  const d = new Driver(workflow({ maxRounds: 1, escalate: true }))
+  const items = [{ text: '颜色？', options: [{ label: '红' }] }, { text: '尺寸？' }]
+  const ask = (its: typeof items) => reduce(d.task, { kind: 'asked', call: d.pending.id, question: { id: 'a+b', text: '1. 颜色？\n2. 尺寸？', items: its } }, 2)
+  d.send({ kind: 'asked', call: d.pending.id, question: { id: 'a+b', text: '1. 颜色？\n2. 尺寸？', items } })
+  assert.equal(ask(items).accepted, false)
+  assert.equal(ask([{ text: '颜色？', options: [{ label: '蓝' }] }, { text: '尺寸？' }]).accepted, true)
 })
 
 test('a single question records its answer as a one-item list when it came as a group of one', () => {

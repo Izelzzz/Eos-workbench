@@ -834,6 +834,8 @@ export class DshExecutor implements Executor {
       ...(q.header === undefined || q.header.trim() === '' ? {} : { header: q.header }),
       ...(q.options === undefined ? {} : { options: q.options.map(o => ({ label: o.label, ...(o.description === undefined ? {} : { description: o.description }) })) }),
     }))
+    // 没有问题：不交给平台，否则任务会停在一个没有内容的提问上
+    if (items.length === 0) return { answers: [] }
     const texts = await ask({ id: questions.map(q => q.id).join('+'), items } satisfies AgentQuestion, signal)
     return {
       answers: questions.map((q, i) => {

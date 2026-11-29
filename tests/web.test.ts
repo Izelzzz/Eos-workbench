@@ -197,7 +197,7 @@ test('a group of agent questions is answered from the page with one answer per q
     const res = await post(s.base, { questionId: 'q1', answers: ['全部', 'UTF-8'] })
     assert.equal(res.status, 200)
     const answer = s.store.get('t1')!.log.at(-1)
-    assert.deepEqual(answer, { type: 'answer', at: answer!.at, questionId: 'q1', text: '范围：全部\n编码：UTF-8', answers: ['全部', 'UTF-8'] })
+    assert.deepEqual(answer, { type: 'answer', at: answer!.at, questionId: 'q1', text: '1. 【范围】导出哪些任务？：全部\n2. 【编码】文件用什么编码？：UTF-8', answers: ['全部', 'UTF-8'] })
   } finally {
     await s.close()
   }

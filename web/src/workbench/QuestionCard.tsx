@@ -2,21 +2,11 @@ import { useState } from 'react'
 import type { WorkbenchItem } from '../api.ts'
 import { answerQuestion, answerQuestions } from '../api.ts'
 import { ago } from '../format.ts'
-import { Alert, Button, Card, CardDescription, CardFooter, CardHeader, CardTitle, Field, FieldLabel, Option, OptionGroup, OptionOther, Textarea, type OptionAnswer } from '../ui/index.ts'
+import { Alert, Button, Card, CardDescription, CardFooter, CardHeader, CardTitle } from '../ui/index.ts'
 import { CardMeta } from './CardMeta.tsx'
+import { partsOf, QuestionFields, replyText, type Reply } from './QuestionFields.tsx'
 
 type Question = Extract<WorkbenchItem, { kind: 'question' }>
-
-type Part = { header?: string; text: string; options: { label: string; description?: string }[] }
-
-/** 卡片上要回答的几个问题：agent 一次问的一组（items），或者只有一个问题（旧记录、对话循环的提问） */
-export const partsOf = (q: Question['question']): Part[] =>
-  q.items !== undefined && q.items.length > 0
-    ? q.items.map(it => ({ ...(it.header === undefined ? {} : { header: it.header }), text: it.text, options: it.options ?? [] }))
-    : [{ text: q.text, options: (q.options ?? []).map(label => ({ label })) }]
-
-/** 一个问题的回答：选了选项时是选项的 label，写了「其他」或直接写的是那段文字 */
-const valueOf = (a: OptionAnswer | string | undefined) => (typeof a === 'string' ? a : a?.kind === 'option' ? a.value : a?.kind === 'other' ? a.text : '').trim()
 
 /**
  * 提问卡片：agent 或流程在等你回答。每个问题有选项时选一个或写「其他」，没有时直接写；
@@ -25,12 +15,12 @@ const valueOf = (a: OptionAnswer | string | undefined) => (typeof a === 'string'
 export function QuestionCard({ item, onDone }: { item: Question; onDone: (notice?: string) => void }) {
   const q = item.question
   const parts = partsOf(q)
-  const [answers, setAnswers] = useState<(OptionAnswer | string | undefined)[]>(parts.map(() => undefined))
+  const [answers, setAnswers] = useState<Reply[]>(parts.map(() => undefined))
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string>()
-  const replies = answers.map(valueOf)
+  const replies = answers.map(replyText)
   const ready = replies.every(r => r !== '')
-  const set = (i: number, a: OptionAnswer | string | undefined) => setAnswers(prev => prev.map((x, j) => (j === i ? a : x)))
+  const set = (i: number, a: Reply) => setAnswers(prev => prev.map((x, j) => (j === i ? a : x)))
   const send = async () => {
     setSending(true)
     setError(undefined)
@@ -44,7 +34,6 @@ export function QuestionCard({ item, onDone }: { item: Question; onDone: (notice
     if (r.resumeNeeded) return onDone(`已回答「${item.title || item.taskId}」，但没有程序接着跑这个任务：到任务页点「继续」。`)
     onDone()
   }
-  const id = (i: number) => `q-${item.taskId}-${i}`
   return (
     <Card aria-labelledby={`q-${item.taskId}`}>
       <CardHeader>
@@ -54,30 +43,7 @@ export function QuestionCard({ item, onDone }: { item: Question; onDone: (notice
         </CardTitle>
         {parts.length > 1 && <CardDescription>一共 {parts.length} 个问题，都回答了再提交。</CardDescription>}
       </CardHeader>
-      {parts.map((p, i) =>
-        p.options.length > 0 ? (
-          <OptionGroup
-            key={i}
-            legend={`${p.header === undefined ? '' : `${p.header}：`}${p.text}`}
-            className="whitespace-pre-wrap wrap-anywhere"
-            value={typeof answers[i] === 'string' ? undefined : (answers[i] as OptionAnswer | undefined)}
-            onValueChange={a => set(i, a)}
-          >
-            {p.options.map(o => (
-              <Option key={o.label} value={o.label} title={o.label} {...(o.description === undefined ? {} : { description: o.description })} />
-            ))}
-            <OptionOther placeholder="其他…" />
-          </OptionGroup>
-        ) : (
-          <Field key={i}>
-            <FieldLabel htmlFor={id(i)} className="whitespace-pre-wrap wrap-anywhere">
-              {p.header === undefined ? '' : `${p.header}：`}
-              {p.text}
-            </FieldLabel>
-            <Textarea id={id(i)} value={typeof answers[i] === 'string' ? (answers[i] as string) : ''} onChange={e => set(i, e.target.value)} rows={3} />
-          </Field>
-        ),
-      )}
+      <QuestionFields parts={parts} answers={answers} set={set} idPrefix={`q-${item.taskId}`} />
       {error !== undefined && (
         <Alert variant="destructive" role="alert">
           {error}

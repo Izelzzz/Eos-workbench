@@ -444,3 +444,11 @@ describe('真的启动 Claude Code', () => {
     await off.close()
   })
 })
+
+test('提问：AskUserQuestion 没有问题时不交给平台，直接放行', async () => {
+  let asked = 0
+  const can = answer(async q => (asked++, q.items.map(() => '')))
+  const r = await can('AskUserQuestion', { questions: [] }, { signal: new AbortController().signal, toolUseID: 't3' } as never)
+  assert.deepEqual(r, { behavior: 'allow', updatedInput: { questions: [], answers: {} } })
+  assert.equal(asked, 0)
+})

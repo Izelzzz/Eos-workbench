@@ -476,8 +476,8 @@ export const reduce = (task: Task, event: Event, at: number): Step => {
     case 'asked': {
       if (task.pending === undefined || isCheck(task.pending) || task.pending.id !== event.call) return ignore(task, '不是当前这次调用')
       const open = task.status === 'waiting_user' && task.question?.call === event.call ? task.question : undefined
-      // 崩溃后重发这次调用：agent 问的还是同一个问题，就继续等原来的回答；问了别的，就换成新问题，旧问题作废。
-      if (open !== undefined && open.text === event.question.text) return ignore(task, '同一个问题已经在等回答')
+      // 崩溃后重发这次调用：agent 问的还是同一个问题（一组时每个问题、选项都一样），就继续等原来的回答；问了别的，就换成新问题，旧问题作废。
+      if (open !== undefined && open.text === event.question.text && JSON.stringify(open.items) === JSON.stringify(event.question.items)) return ignore(task, '同一个问题已经在等回答')
       if (open === undefined && task.status !== 'running') return ignore(task, '不是当前这次调用')
       const q = event.question
       return ok(
@@ -498,7 +498,7 @@ export const reduce = (task: Task, event: Event, at: number): Step => {
         const answers = (event.answers ?? []).map(a => a.trim())
         if (answers.length !== items.length) return ignore(task, `要回答全部 ${items.length} 个问题`)
         if (answers.some(a => a === '')) return ignore(task, '每个问题的回答都不能为空')
-        const text = items.map((it, i) => `${it.header ?? it.text}：${answers[i]}`).join('\n')
+        const text = items.map((it, i) => `${i + 1}. ${it.header === undefined ? '' : `【${it.header}】`}${it.text}：${answers[i]}`).join('\n')
         return ok(append({ ...task, question: undefined, status: 'running' }, { type: 'answer', at, questionId: q.id, text, answers }))
       }
       const text = (event.answers?.[0] ?? event.text).trim()

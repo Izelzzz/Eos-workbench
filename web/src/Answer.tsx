@@ -2,6 +2,8 @@
 import { useState } from 'react'
 import type { TaskDetail } from './api.ts'
 import { answerQuestion, answerQuestions } from './api.ts'
+import { Button } from './ui/index.ts'
+import { partsOf, QuestionFields, replyText, type Reply } from './workbench/QuestionFields.tsx'
 
 type Props = { task: TaskDetail; onAnswered: (resumeNeeded: boolean) => void }
 
@@ -81,21 +83,22 @@ function SingleAnswer(props: Props) {
   )
 }
 
-/** 一组提问：每个问题一块（标签、问题、选项按钮、自己写），都有回答了才能提交 */
+/** 一组提问：每个问题有选项时选一个或写「其他」，没有时直接写；都有回答了才能提交。输入和工作台的提问卡片是同一个组件 */
 function GroupAnswer(props: Props) {
   const q = props.task.question!
-  const items = q.items!
-  const [answers, setAnswers] = useState<string[]>(items.map(() => ''))
+  const parts = partsOf(q)
+  const [answers, setAnswers] = useState<Reply[]>(parts.map(() => undefined))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
-  const set = (i: number, v: string) => setAnswers(prev => prev.map((a, j) => (j === i ? v : a)))
-  const ready = answers.every(a => a.trim() !== '')
+  const set = (i: number, a: Reply) => setAnswers(prev => prev.map((x, j) => (j === i ? a : x)))
+  const replies = answers.map(replyText)
+  const ready = replies.every(r => r !== '')
   const send = async () => {
     if (!ready) return setError('每个问题都要回答')
     setBusy(true)
     setError(undefined)
     try {
-      const r = await answerQuestions(props.task.id, q.id, answers)
+      const r = await answerQuestions(props.task.id, q.id, replies)
       if (r.ok) props.onAnswered(r.resumeNeeded)
       else setError(r.error)
     } catch (e) {
@@ -114,47 +117,15 @@ function GroupAnswer(props: Props) {
       }}
     >
       <div className="question-head">
-        <b>agent 在等你回答 {items.length} 个问题</b>
+        <b>agent 在等你回答 {parts.length} 个问题</b>
         <span className="muted">（{q.id}）</span>
       </div>
-      {items.map((it, i) => (
-        <fieldset key={i} className="question-item">
-          <legend className="question-text">
-            {i + 1}. {it.header !== undefined && <b>{it.header}：</b>}
-            {it.text}
-          </legend>
-          {it.options && it.options.length > 0 && (
-            <div className="options">
-              {it.options.map(o => (
-                <button
-                  key={o.label}
-                  type="button"
-                  disabled={busy}
-                  aria-pressed={answers[i] === o.label}
-                  className={answers[i] === o.label ? 'active' : ''}
-                  title={o.description}
-                  onClick={() => set(i, o.label)}
-                >
-                  {o.label}
-                </button>
-              ))}
-            </div>
-          )}
-          <textarea
-            aria-label={`第 ${i + 1} 个问题的回答`}
-            value={it.options?.some(o => o.label === answers[i]) ? '' : answers[i]}
-            disabled={busy}
-            rows={1}
-            placeholder={it.options ? '或者输入你自己的回答…' : '输入你的回答…'}
-            onChange={e => set(i, e.target.value)}
-          />
-        </fieldset>
-      ))}
-      <div className="free">
-        <button type="submit" className="primary" disabled={busy || !ready}>
-          {busy ? '提交中…' : '回答'}
-        </button>
+      <div className="question-fields">
+        <QuestionFields parts={parts} answers={answers} set={set} idPrefix={`answer-${q.id}`} disabled={busy} />
       </div>
+      <Button type="submit" disabled={busy || !ready}>
+        {busy ? '提交中…' : '回答'}
+      </Button>
       {error && (
         <p className="error" role="alert">
           {error}

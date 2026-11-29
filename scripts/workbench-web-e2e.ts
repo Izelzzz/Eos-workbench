@@ -253,17 +253,15 @@ for (const scheme of ['light', 'dark'] as const)
     const form = tp.getByRole('form', { name: '回答提问' })
     await form.waitFor()
     check(
-      '任务页：一组提问每个问题一块，选项的说明在提示里，没答完不能提交',
-      (await form.locator('fieldset.question-item').count()) === 2 &&
-        (await form.getByRole('button', { name: '收进菜单' }).getAttribute('title')) === '每行一个「更多」按钮' &&
+      '任务页：一组提问每个问题一块（和工作台卡片同样的组件），选项的说明直接显示，没答完不能提交',
+      (await form.locator('fieldset[data-slot=option-group]').count()) === 1 &&
+        (await form.locator('textarea').count()) === 1 &&
+        (await form.getByText('每行一个「更多」按钮').isVisible()) &&
         (await form.getByRole('button', { name: '回答' }).isDisabled()),
     )
-    await form.getByRole('button', { name: '行尾' }).click()
-    await form.getByRole('textbox', { name: '第 1 个问题的回答' }).fill('横向滚动')
-    check(
-      '任务页：选了选项、写了回答后可以提交，选中的选项标成按下',
-      (await form.getByRole('button', { name: '行尾' }).getAttribute('aria-pressed')) === 'true' && !(await form.getByRole('button', { name: '回答' }).isDisabled()),
-    )
+    await form.getByText('行尾', { exact: true }).click()
+    await form.locator('textarea').fill('横向滚动')
+    check('任务页：选了选项、写了回答后可以提交', (await form.locator('input[type=radio]:checked').count()) === 1 && !(await form.getByRole('button', { name: '回答' }).isDisabled()))
     for (const scheme of ['light', 'dark'] as const)
       for (const width of [1440, 390]) {
         await tp.emulateMedia({ colorScheme: scheme })
@@ -287,7 +285,10 @@ for (const scheme of ['light', 'dark'] as const)
   await narrow.getByRole('button', { name: '回答' }).click()
   await page.waitForFunction(() => document.querySelectorAll('[aria-labelledby=wb-pending] [data-card]').length === 3, null, { timeout: 10_000 })
   const t2 = await (await fetch(`${base}/api/tasks/t-0146`)).json()
-  check('一组提问：都回答后卡片淡出，任务接着跑，回答按问题逐个记下', t2.status === 'running' && JSON.stringify(t2).includes('表格：横向滚动\\n按钮：收进菜单'))
+  check(
+    '一组提问：都回答后卡片淡出，任务接着跑，回答按问题逐个记下',
+    t2.status === 'running' && JSON.stringify(t2).includes('窄屏下表格要横向滚动，还是把列折成两行？：横向滚动\\n2. 【按钮】每行的操作按钮放在哪？：收进菜单'),
+  )
   // 流程的提问（评审轮数用完）：没有程序在跑这个任务，回答后工作台让它接着跑
   check('流程的提问：回答前没有程序在跑这个任务', (await (await fetch(`${base}/api/tasks/t-0149`)).json()).runnerAlive === false)
   const loop = pending(page).locator('[data-card]').filter({ hasText: '任务日志下载改成流式' })

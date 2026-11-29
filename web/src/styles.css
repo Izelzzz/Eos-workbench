@@ -34,11 +34,8 @@ button:hover { background: var(--fill); }
 .question-text { margin: 6px 0 10px; white-space: pre-wrap; }
 .options { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .options button { padding: 6px 12px; border-color: color-mix(in srgb, var(--waiting) 55%, transparent); }
-.options button.active { border-color: var(--ink); font-weight: var(--font-weight-semibold); }
-/* 一组提问：每个问题一块 */
-.question-item { border: 0; margin: 0 0 10px; padding: 0; min-width: 0; }
-.question-item legend { padding: 0; }
-.question-item textarea { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 6px 8px; }
+/* 一组提问：每个问题一块（输入是 ui 的组件），之间留出间距 */
+.question-fields { display: flex; flex-direction: column; gap: 20px; margin: 10px 0 14px; }
 .free { display: flex; gap: 8px; align-items: flex-end; }
 .free textarea { flex: 1; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 6px 8px; resize: vertical; }
 button.primary { background: var(--ink); border-color: var(--ink); color: var(--surface); padding: 6px 16px; }
