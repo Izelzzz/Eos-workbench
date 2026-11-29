@@ -1,0 +1,138 @@
+{
+  "mode": "real-model",
+  "commit": "a88722a1ec6389756171c9374b48a3046dd43f79",
+  "uncommitted": [],
+  "commitAtEnd": "a88722a1ec6389756171c9374b48a3046dd43f79",
+  "checks": [
+    {
+      "name": "第一句：按行推送了读取，最后一行成功",
+      "ok": true,
+      "detail": [
+        "read",
+        "read",
+        "read",
+        "read",
+        "ping",
+        "text",
+        "done"
+      ]
+    },
+    {
+      "name": "视图里有待确认的任务提议（带确认码、仓库是 demo）和用过的仓库",
+      "ok": true,
+      "detail": {
+        "taskProposals": [
+          {
+            "state": "pending",
+            "input": {
+              "repo": "/home/user/eos-revise/.eos/chat-web-api-e2e/demo",
+              "workflow": "standard",
+              "request": "在 demo 仓库的 README.md 中新增一节「安装」，说明如何从零把本项目安装起来。\n\n要求：\n1) 先读仓库现有的 README.md、package.json（或等价的依赖/构建配置文件），以仓库的实际情况为准写安装步骤，不要凭空编造命令或版本号。\n2) 新增的「安装」一节内容至少包含：环境前提（运行时及其版本要求，以仓库配置为准）、获取代码（clone）、安装依赖的确切命令、安装完成后如何验证安装成功（例如运行现有的构建、测试或启动命令）。\n3) 章节位置合理：放在标题/简介之后、「使用」或「开发」等章节之前；标题层级与 README 现有章节保持一致。\n4) 不删除、不改写 README 里已有的内容，只做新增（必要的目录/锚点调整除外）。\n5) 按工作流要求把改动说明写到 docs/changes.md，包含「改动」和「验证」两节；「验证」要写清楚实际执行了哪些命令、结果如何。若仓库里没有可运行的测试命令（例如没有 npm test），在「验证」中说明这一点以及你实际做了哪些替代验证。\n\n验收标准：\n- README.md 中存在「安装」一节，且其中出现的命令与仓库里实际使用的依赖管理/构建方式一致，可以被照着执行。\n- README.md 原有内容保持不变（除新增章节外无删改）。\n- docs/changes.md 揭示了改动和验证情况，「验证」一节的说法与实际执行一致，不虚报。\n- 评审阶段按 docs/spec.md 的验收标准逐条核对通过。"
+            }
+          }
+        ],
+        "repos": [
+          "/home/user/eos-revise/.eos/chat-web-api-e2e/demo"
+        ]
+      }
+    },
+    {
+      "name": "视图里有待确认的 standard 修改，评审 3 轮",
+      "ok": true,
+      "detail": [
+        {
+          "id": 1,
+          "state": "pending",
+          "rounds": 3
+        }
+      ]
+    },
+    {
+      "name": "带 revises 重提：旧的变成已有新的一版，新的记下代替的是哪条、评审 2 轮",
+      "ok": true,
+      "detail": [
+        {
+          "id": 1,
+          "state": "replaced",
+          "rounds": 3
+        },
+        {
+          "id": 2,
+          "state": "pending",
+          "revises": 1,
+          "rounds": 2
+        }
+      ]
+    },
+    {
+      "name": "放弃新的一版：状态是已放弃（web），保存被拒",
+      "ok": true,
+      "detail": {
+        "dropped": {
+          "ok": true
+        },
+        "saveDropped": {
+          "ok": false,
+          "error": "提议 #2 已经放弃了，不能保存"
+        }
+      }
+    },
+    {
+      "name": "别的来源的建任务请求被拒；不带确认码被拒",
+      "ok": true,
+      "detail": {
+        "foreign": 403,
+        "noCode": {
+          "ok": false,
+          "error": "需要 confirm（页面上的确认码）"
+        }
+      }
+    },
+    {
+      "name": "带确认码、改了需求后建成，提议记下建成的任务、操作人 web",
+      "ok": true,
+      "detail": {
+        "created": {
+          "ok": true,
+          "task": "t261129030633gkx"
+        },
+        "after": {
+          "taskId": "t261129030633gkx",
+          "actor": "web",
+          "at": 1795921593979,
+          "input": {
+            "repo": "/home/user/eos-revise/.eos/chat-web-api-e2e/demo",
+            "workflow": "standard",
+            "request": "在 README.md 里加一节「安装」，写清楚怎么安装依赖。"
+          }
+        }
+      }
+    },
+    {
+      "name": "中止了刚建的任务",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "text": "{\"ok\":true}"
+      }
+    },
+    {
+      "name": "任务用的是改过的需求，meta 记下来源",
+      "ok": true,
+      "detail": {
+        "request": "在 README.md 里加一节「安装」，写清楚怎么安装依赖。",
+        "origin": "来自对话 cmx19bxk8b9f5badb 的任务提议 #1",
+        "status": "aborted"
+      }
+    },
+    {
+      "name": "约定表一行都没变",
+      "ok": true
+    },
+    {
+      "name": "模型 key 不在任何接口响应和对话的表里",
+      "ok": true
+    }
+  ],
+  "serverOutput": "(node:17224) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.\n(Use `node --trace-warnings ...` to show where the warning was created)\n启动前检查有提示（照常启动）：\n⚠ Node：22.23.5，低于 Eos 要求的 >=24.9.0（package.json 的 engines，和 dsh 声明的要求一致）；照常启动，但可能遇到兼容问题\n  怎么修：安装 Node 24.9.0 或更新的版本，再用它启动平台\n\n(node:17224) ExperimentalWarning: SQLite is an experimental feature and might change at any time\nEos Web：http://127.0.0.1:43931（监听 127.0.0.1:43931，数据目录 /home/user/eos-revise/.eos/chat-web-api-e2e/data，日志 /home/user/eos-revise/.eos/chat-web-api-e2e/data/logs/eos.log，Ctrl+C 退出）\n接着运行上次没跑完的任务：t-old\n[t-old] → [spec] spec-writer · produce\n[t-old] ✗ [spec] spec-writer · produce（调用 c1）：working-directory: directory does not exist: \"/w\"\n[t261129030633gkx] → [spec] spec-writer · produce\n"
+}
