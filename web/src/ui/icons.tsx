@@ -31,3 +31,20 @@ export const CheckIcon = (props: ComponentProps<'svg'>) => (
     <path d="M20 6 9 17l-5-5" />
   </Icon>
 )
+
+export const ArrowLeftIcon = (props: ComponentProps<'svg'>) => (
+  <Icon {...props}>
+    <path d="m12 19-7-7 7-7" />
+    <path d="M19 12H5" />
+  </Icon>
+)
+
+/** 展开到完整页面 */
+export const ExpandIcon = (props: ComponentProps<'svg'>) => (
+  <Icon {...props}>
+    <path d="M15 3h6v6" />
+    <path d="M9 21H3v-6" />
+    <path d="M21 3l-7 7" />
+    <path d="M3 21l7-7" />
+  </Icon>
+)
