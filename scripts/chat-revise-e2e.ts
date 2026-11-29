@@ -119,8 +119,16 @@ const checks: [string, boolean, unknown][] = [
   ['第一句有回复，记下一条修改 standard 的提议，评审最多 3 轮', first.code === 0 && roundsOf(old?.content) === 3, { out: first.out.slice(-800), rounds: roundsOf(old?.content) }],
   ['eos chat show 给出重提命令', old !== undefined && show.out.includes(`chat revise ${old.id}`), undefined],
   ['eos chat revise 有回复，记下的话标明重提的是哪条', revise.code === 0 && messages.some(m => m.role === 'user' && m.text === REVISE && m.revises === old?.id), revise.out.slice(-800)],
-  ['新的一版代替旧的：新提议记下代替的是哪条，评审最多 2 轮', fresh !== undefined && fresh.revises === old?.id && fresh.voided === null && roundsOf(fresh.content) === 2, after.map(p => ({ ...p, content: undefined, rounds: roundsOf(p.content) }))],
-  ['show 里旧的显示「已经有新的一版」，新的给出保存命令', oldAfter !== undefined && showAfter.out.includes(`已经有新的一版 #${fresh?.id}`) && showAfter.out.includes(`chat save ${fresh?.id}`), undefined],
+  [
+    '新的一版代替旧的：新提议记下代替的是哪条，评审最多 2 轮',
+    fresh !== undefined && fresh.revises === old?.id && fresh.voided === null && roundsOf(fresh.content) === 2,
+    after.map(p => ({ ...p, content: undefined, rounds: roundsOf(p.content) })),
+  ],
+  [
+    'show 里旧的显示「已经有新的一版」，新的给出保存命令',
+    oldAfter !== undefined && showAfter.out.includes(`已经有新的一版 #${fresh?.id}`) && showAfter.out.includes(`chat save ${fresh?.id}`),
+    undefined,
+  ],
   ['保存旧的那条被拒绝', saveOld.code !== 0 && saveOld.out.includes('已经有新的一版'), saveOld.out.slice(-300)],
   ['约定表一行都没变', conventionsDump() === before, undefined],
   ['平台持有的模型 key 不在对话记录、提议、对话 trace 和命令输出里', !JSON.stringify([messages, after, chatTrace]).includes(KEY) && !outputs.join('\n').includes(KEY), undefined],

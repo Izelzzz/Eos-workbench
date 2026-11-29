@@ -222,7 +222,13 @@ export class Chats {
       check: {
         repos: () => usedRepos(store).map(r => r.repo),
         workflow: name => {
-          if (store.convention('workflow', name) === undefined) return `平台上没有这个工作流。现有：${store.conventions('workflow').map(w => w.name).join('、') || '（无）'}`
+          if (store.convention('workflow', name) === undefined)
+            return `平台上没有这个工作流。现有：${
+              store
+                .conventions('workflow')
+                .map(w => w.name)
+                .join('、') || '（无）'
+            }`
           const resolved = conventions.resolve(name)
           return resolved.ok ? workflowProblem(resolved.workflow, this.o.checkExecutor) : resolved.error
         },

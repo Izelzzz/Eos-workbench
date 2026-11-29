@@ -785,7 +785,19 @@ export const createWebServer = (o: {
         const chatSend = url.pathname === '/api/chats'
         const chatSave = CHAT_SAVE.exec(url.pathname)
         const chatAct = CHAT_ACT.exec(url.pathname)
-        if (url.pathname !== '/api/tasks' && action === null && conv === null && dec === null && !gen && cred === undefined && !reg && userAction === undefined && !chatSend && chatSave === null && chatAct === null)
+        if (
+          url.pathname !== '/api/tasks' &&
+          action === null &&
+          conv === null &&
+          dec === null &&
+          !gen &&
+          cred === undefined &&
+          !reg &&
+          userAction === undefined &&
+          !chatSend &&
+          chatSave === null &&
+          chatAct === null
+        )
           return json(res, 404, { error: '没有这个接口' })
         const g = await guarded(req)
         if (Array.isArray(g)) return json(res, ...g)
@@ -793,7 +805,15 @@ export const createWebServer = (o: {
           if (o.chat === undefined) return json(res, 503, { ok: false, error: '这个服务没有配置对话 agent' })
           if (chatSave !== null) return json(res, 200, saveResponse(o.chat.save(Number(chatSave[1]), g.body)))
           if (chatAct !== null)
-            return json(res, 200, chatAct[1] !== undefined ? o.chat.drop('proposal', Number(chatAct[2])) : chatAct[6] === 'create' ? await o.chat.createTask(Number(chatAct[5]), g.body) : o.chat.drop('task', Number(chatAct[5])))
+            return json(
+              res,
+              200,
+              chatAct[1] !== undefined
+                ? o.chat.drop('proposal', Number(chatAct[2]))
+                : chatAct[6] === 'create'
+                  ? await o.chat.createTask(Number(chatAct[5]), g.body)
+                  : o.chat.drop('task', Number(chatAct[5])),
+            )
           // 按行推送这一轮的进度，最后一行是结果。浏览器断开时这一轮照样做完（记录在对话里）。
           res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' })
           const write = (line: unknown) => {

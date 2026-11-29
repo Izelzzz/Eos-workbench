@@ -377,7 +377,8 @@ test('revising from the page streams like any turn; the old proposal shows as re
   let revising = false
   const s = await serve(std => ({ results, prompt }) => {
     if (/重新提一版/.test(prompt)) revising = true
-    if (results.length === 0) return { tool: propose, args: { kind: 'workflow', name: 'standard', content: std().replace(/^description: .*$/m, `description: ${revising ? '第二版' : '第一版'}`), rationale: '改说明' } }
+    if (results.length === 0)
+      return { tool: propose, args: { kind: 'workflow', name: 'standard', content: std().replace(/^description: .*$/m, `description: ${revising ? '第二版' : '第一版'}`), rationale: '改说明' } }
     return { reply: '提了' }
   })
   try {
@@ -408,7 +409,8 @@ test('dropping from the page: a dropped proposal cannot be saved or revised, a d
   const s = await serve(std => {
     let n = 0
     return ({ results }) => {
-      if (results.length === 0 && n++ === 0) return { tool: propose, args: { kind: 'workflow', name: 'standard', content: std().replace(/^description: .*$/m, 'description: 新说明'), rationale: '改说明' } }
+      if (results.length === 0 && n++ === 0)
+        return { tool: propose, args: { kind: 'workflow', name: 'standard', content: std().replace(/^description: .*$/m, 'description: 新说明'), rationale: '改说明' } }
       if (results.length === 1 && n === 1) return { tool: `mcp__${MCP_NAME}__${PROPOSE_TASK_TOOL}`, args: { title: '加安装说明', repo, workflow: 'standard', request: '加一节安装' } }
       return { reply: '提了' }
     }

@@ -76,7 +76,12 @@ export class WebChats {
     })
     let r
     try {
-      r = body.revises !== undefined ? await flow.revise(body.revises as number, body.text, 'web') : body.chat === undefined ? await flow.start(body.text, 'web') : await flow.send(body.chat, body.text, 'web')
+      r =
+        body.revises !== undefined
+          ? await flow.revise(body.revises as number, body.text, 'web')
+          : body.chat === undefined
+            ? await flow.start(body.text, 'web')
+            : await flow.send(body.chat, body.text, 'web')
     } catch (e) {
       // 推送已经开始（响应头发出去了），出错也只能作为最后一行告诉页面。
       return emit({ type: 'done', ok: false, error: `这一轮出错了：${this.o.redact((e as Error).message)}` })
@@ -115,7 +120,17 @@ export class WebChats {
       if (typeof v !== 'string') return { ok: false, error: `${k} 必须是文字` }
       edits[k] = v
     }
-    const r = await createFromProposal({ chats: this.chats, create: this.o.createTask, dataDir: this.o.dataDir, redact: this.o.redact, id, actor: 'web', edits, confirm: body.confirm, now: this.o.now })
+    const r = await createFromProposal({
+      chats: this.chats,
+      create: this.o.createTask,
+      dataDir: this.o.dataDir,
+      redact: this.o.redact,
+      id,
+      actor: 'web',
+      edits,
+      confirm: body.confirm,
+      now: this.o.now,
+    })
     if (!r.ok) return redactDeep(r, this.o.redact)
     // 和「新建任务」页一样：建好就开始运行。开始不了时任务已经建了，告诉页面原因，任务页上可以续跑。
     const started = this.o.startTask(r.taskId)
@@ -124,7 +139,8 @@ export class WebChats {
 
   /** 放弃一条提议（kind 'proposal'）或任务提议（kind 'task'），操作人记成 web。 */
   drop(kind: 'proposal' | 'task', id: number): DropChatProposalResponse {
-    const r = kind === 'proposal' ? dropProposal({ chats: this.chats, id, actor: 'web', now: this.o.now }) : dropTaskProposal({ chats: this.chats, dataDir: this.o.dataDir, id, actor: 'web', now: this.o.now })
+    const r =
+      kind === 'proposal' ? dropProposal({ chats: this.chats, id, actor: 'web', now: this.o.now }) : dropTaskProposal({ chats: this.chats, dataDir: this.o.dataDir, id, actor: 'web', now: this.o.now })
     return r.ok ? { ok: true } : { ok: false, error: this.o.redact(r.error) }
   }
 }

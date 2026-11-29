@@ -379,7 +379,18 @@ const commands: Record<string, () => Promise<void> | void> = {
       staticDir: join(import.meta.dirname, '..', 'web', 'dist'),
       credentials,
       improve: { executor: ex, dataDir },
-      chat: new WebChats({ store, conventions: sup.conventions, executor: ex, checkExecutor, dataDir, redact, changes: id => committedChanges(store.meta(id)), now: Date.now, createTask: input => sup.create(input), startTask: id => sup.start(id) }),
+      chat: new WebChats({
+        store,
+        conventions: sup.conventions,
+        executor: ex,
+        checkExecutor,
+        dataDir,
+        redact,
+        changes: id => committedChanges(store.meta(id)),
+        now: Date.now,
+        createTask: input => sup.create(input),
+        startTask: id => sup.start(id),
+      }),
       ...(publicUrl === undefined ? {} : { publicUrl }),
     })
     const plan = listenPlan(values.host, port, publicUrl)
@@ -421,7 +432,11 @@ const commands: Record<string, () => Promise<void> | void> = {
       ...(values['allow-permissions'] === undefined ? {} : { confirm: values['allow-permissions'] }),
       ...(values.confirm === undefined ? {} : { taskConfirm: values.confirm }),
       ...(values.note === undefined ? {} : { note: values.note }),
-      edits: { ...(values.repo === undefined ? {} : { repo: values.repo }), ...(values.workflow === undefined ? {} : { workflow: values.workflow }), ...(values.request === undefined ? {} : { request: values.request }) },
+      edits: {
+        ...(values.repo === undefined ? {} : { repo: values.repo }),
+        ...(values.workflow === undefined ? {} : { workflow: values.workflow }),
+        ...(values.request === undefined ? {} : { request: values.request }),
+      },
       // 按任务提议建任务之后和 eos run 一样在本进程里运行它。
       runTask: make => run(sup => make(input => sup.create(input))),
       chats: new ChatStore(store.db),

@@ -5,7 +5,22 @@ import { randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { addUsage, zeroUsage } from '../engine/types.ts'
 import type { TraceEvent } from '../trace/types.ts'
-import type { ChatActor, ChatCall, ChatDetail, ChatMessage, ChatMetrics, ChatProposal, ChatSummary, ChatTraceRow, ProposalDropped, ProposalKind, ProposalSaved, TaskCreated, TaskInput, TaskProposal } from './types.ts'
+import type {
+  ChatActor,
+  ChatCall,
+  ChatDetail,
+  ChatMessage,
+  ChatMetrics,
+  ChatProposal,
+  ChatSummary,
+  ChatTraceRow,
+  ProposalDropped,
+  ProposalKind,
+  ProposalSaved,
+  TaskCreated,
+  TaskInput,
+  TaskProposal,
+} from './types.ts'
 import { PROPOSE_TOOL } from './proposals.ts'
 import { PROPOSE_TASK_TOOL } from './tasks.ts'
 import { CHAT_PURPOSE } from './types.ts'
@@ -236,7 +251,9 @@ export class ChatStore {
     return (
       Number(
         this.db
-          .prepare('UPDATE chat_proposals SET saved_version = ?, saved_actor = ?, saved_at = ? WHERE id = ? AND saved_version IS NULL AND voided IS NULL AND replaced_by IS NULL AND dropped_at IS NULL')
+          .prepare(
+            'UPDATE chat_proposals SET saved_version = ?, saved_actor = ?, saved_at = ? WHERE id = ? AND saved_version IS NULL AND voided IS NULL AND replaced_by IS NULL AND dropped_at IS NULL',
+          )
           .run(saved.version, saved.actor, saved.at, id).changes,
       ) === 1
     )
@@ -244,7 +261,11 @@ export class ChatStore {
 
   /** 记下提议被新的一版代替（重提的那一轮做完、记下了新提议时）。已经保存、作废或被代替过的不改，返回 false。 */
   markReplaced(id: number, by: number): boolean {
-    return Number(this.db.prepare('UPDATE chat_proposals SET replaced_by = ? WHERE id = ? AND replaced_by IS NULL AND saved_version IS NULL AND voided IS NULL AND dropped_at IS NULL').run(by, id).changes) === 1
+    return (
+      Number(
+        this.db.prepare('UPDATE chat_proposals SET replaced_by = ? WHERE id = ? AND replaced_by IS NULL AND saved_version IS NULL AND voided IS NULL AND dropped_at IS NULL').run(by, id).changes,
+      ) === 1
+    )
   }
 
   /**
@@ -265,7 +286,11 @@ export class ChatStore {
 
   /** 记下人放弃了一条任务提议（只由 create.ts 用）。已经创建、作废、放弃过的不改，返回 false。 */
   markTaskDropped(id: number, d: ProposalDropped): boolean {
-    return Number(this.db.prepare('UPDATE chat_task_proposals SET dropped_at = ?, dropped_actor = ? WHERE id = ? AND task_id IS NULL AND voided IS NULL AND dropped_at IS NULL').run(d.at, d.actor, id).changes) === 1
+    return (
+      Number(
+        this.db.prepare('UPDATE chat_task_proposals SET dropped_at = ?, dropped_actor = ? WHERE id = ? AND task_id IS NULL AND voided IS NULL AND dropped_at IS NULL').run(d.at, d.actor, id).changes,
+      ) === 1
+    )
   }
 
   /** 这一轮没有得到回复：这一轮记下的提议（约定和任务）都作废。已经保存、创建过的不会是这一轮的（那一轮还没有回复时不能保存、创建）。 */

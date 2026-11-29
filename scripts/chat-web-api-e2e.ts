@@ -127,7 +127,11 @@ try {
   const first = await say({ text: ASK })
   const end = first.at(-1) as { type: 'done'; ok: boolean; chat?: string }
   const chat = end.chat ?? ''
-  check('第一句：按行推送了读取，最后一行成功', end.ok && first.some(l => l.type === 'read'), first.map(l => l.type))
+  check(
+    '第一句：按行推送了读取，最后一行成功',
+    end.ok && first.some(l => l.type === 'read'),
+    first.map(l => l.type),
+  )
   const v1 = await view(chat)
   const t = v1.taskProposals.find(x => x.state === 'pending')
   const p0 = v1.proposals.find(x => x.state === 'pending')
@@ -135,7 +139,11 @@ try {
     taskProposals: v1.taskProposals.map(x => ({ state: x.state, input: x.proposal.input })),
     repos: v1.repos,
   })
-  check('视图里有待确认的 standard 修改，评审 3 轮', p0 !== undefined && roundsOf(p0.proposal.content) === 3, v1.proposals.map(x => ({ id: x.proposal.id, state: x.state, rounds: roundsOf(x.proposal.content) })))
+  check(
+    '视图里有待确认的 standard 修改，评审 3 轮',
+    p0 !== undefined && roundsOf(p0.proposal.content) === 3,
+    v1.proposals.map(x => ({ id: x.proposal.id, state: x.state, rounds: roundsOf(x.proposal.content) })),
+  )
 
   const revised = p0 === undefined ? [] : await say({ text: REVISE, revises: p0.proposal.id })
   const v2 = await view(chat)
@@ -165,7 +173,11 @@ try {
   const aborted = task === undefined ? undefined : await post(`/api/tasks/${task}/abort`, {})
   const v4 = await view(chat)
   const after = v4.taskProposals.find(x => x.proposal.id === t?.proposal.id)
-  check('带确认码、改了需求后建成，提议记下建成的任务、操作人 web', created?.ok === true && after?.state === 'created' && after.proposal.created?.actor === 'web' && after.proposal.created.taskId === task, { created, after: after?.proposal.created })
+  check(
+    '带确认码、改了需求后建成，提议记下建成的任务、操作人 web',
+    created?.ok === true && after?.state === 'created' && after.proposal.created?.actor === 'web' && after.proposal.created.taskId === task,
+    { created, after: after?.proposal.created },
+  )
   check('中止了刚建的任务', aborted?.status === 200, aborted)
 } finally {
   web.kill('SIGTERM')
@@ -176,7 +188,11 @@ try {
 const store = new Store(join(DATA, 'eos.db'))
 const row = task === undefined ? undefined : store.get(task)
 const meta = task === undefined ? undefined : store.meta(task)
-check('任务用的是改过的需求，meta 记下来源', row?.request === EDITED && /^来自对话 c[0-9a-z]+ 的任务提议 #\d+$/.test(meta?.origin ?? ''), { request: row?.request, origin: meta?.origin, status: row?.status })
+check('任务用的是改过的需求，meta 记下来源', row?.request === EDITED && /^来自对话 c[0-9a-z]+ 的任务提议 #\d+$/.test(meta?.origin ?? ''), {
+  request: row?.request,
+  origin: meta?.origin,
+  status: row?.status,
+})
 store.close()
 check('约定表一行都没变', conventionsDump() === before)
 const db = new DatabaseSync(join(DATA, 'eos.db'))

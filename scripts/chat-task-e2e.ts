@@ -120,10 +120,27 @@ const chats = new ChatStore(store.db)
 const proposals = id === undefined ? [] : chats.taskProposals(id)
 const target = proposals.find(p => p.voided === undefined)
 // 人确认：改了需求再创建。和 eos chat create 同一个函数、同一个 Supervisor.create，只是不运行任务（运行要再调模型）。
-const sup = new Supervisor({ store, executor: { send: () => Promise.reject(new Error('不运行')), findReply: async () => undefined, traceOf: async () => [], release: async () => {}, close: async () => {} }, dataDir: DATA })
+const sup = new Supervisor({
+  store,
+  executor: { send: () => Promise.reject(new Error('不运行')), findReply: async () => undefined, traceOf: async () => [], release: async () => {}, close: async () => {} },
+  dataDir: DATA,
+})
 const noCode = target === undefined ? { code: 0, out: '' } : await eos('chat', 'create', String(target.id))
 const afterNoCode = tasksDump()
-const created = target === undefined || code === undefined ? undefined : await createFromProposal({ chats, create: i => sup.create(i), dataDir: DATA, redact: s => s.split(KEY).join('***'), id: target.id, actor: 'cli', edits: { request: EDITED }, confirm: code, now: Date.now })
+const created =
+  target === undefined || code === undefined
+    ? undefined
+    : await createFromProposal({
+        chats,
+        create: i => sup.create(i),
+        dataDir: DATA,
+        redact: s => s.split(KEY).join('***'),
+        id: target.id,
+        actor: 'cli',
+        edits: { request: EDITED },
+        confirm: code,
+        now: Date.now,
+      })
 const again = target === undefined ? { code: 0, out: '' } : await eos('chat', 'create', String(target.id), '--confirm', code ?? '00000000')
 const showAfter = id === undefined ? { code: 1, out: '' } : await eos('chat', 'show', id)
 
@@ -146,7 +163,11 @@ const checks: [string, boolean, unknown][] = [
   ['agent 用了 list_repos 和 propose_task', reads.some(r => r.tool === 'list_repos') && reads.some(r => r.tool === PROPOSE_TASK_TOOL), reads],
   ['记下一条没有作废的任务提议：仓库是 demo，工作流 standard', target?.input.repo === demo && target.input.workflow === 'standard', proposals],
   ['创建之前任务表一行都没多', beforeCreate === before, undefined],
-  ['eos chat show 列出任务提议和带确认码的创建命令', target !== undefined && show.out.includes(`任务提议 #${target.id}`) && code !== undefined, show.out.split('\n').filter(l => l.includes('任务提议') || l.includes('create'))],
+  [
+    'eos chat show 列出任务提议和带确认码的创建命令',
+    target !== undefined && show.out.includes(`任务提议 #${target.id}`) && code !== undefined,
+    show.out.split('\n').filter(l => l.includes('任务提议') || l.includes('create')),
+  ],
   ['不带确认码的 eos chat create 被拒绝，任务表不变', noCode.code !== 0 && noCode.out.includes('要带确认码') && afterNoCode === before, noCode.out.slice(-300)],
   ['确认码不在对话记录和对话 trace 里', code !== undefined && !JSON.stringify([messages, chatTrace]).includes(code), undefined],
   [

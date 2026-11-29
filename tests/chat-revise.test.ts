@@ -162,7 +162,16 @@ test('while a revision of a proposal is running, that proposal cannot be saved; 
   assert.ok(!s.ok)
   assert.match(s.error, /正在重提它/)
   const code = viewTaskProposal(task, p.chats).code
-  const c = await createFromProposal({ chats: p.chats, create: () => Promise.resolve({ ok: false, error: '到了建任务这一步' }), dataDir: p.dir, redact: p.redact, id: task.id, actor: 'cli', ...(code === undefined ? {} : { confirm: code }), now: () => 300 })
+  const c = await createFromProposal({
+    chats: p.chats,
+    create: () => Promise.resolve({ ok: false, error: '到了建任务这一步' }),
+    dataDir: p.dir,
+    redact: p.redact,
+    id: task.id,
+    actor: 'cli',
+    ...(code === undefined ? {} : { confirm: code }),
+    now: () => 300,
+  })
   assert.ok(!c.ok)
   assert.match(c.error, /到了建任务这一步/)
   // 重提的那一轮有了回复之后照常可以保存。
@@ -277,7 +286,10 @@ test('a proposal being revised cannot be dropped; --note and --allow-permissions
   assert.ok(!r.ok)
   assert.match(r.error, /正在重提它/)
   // 事务里的那次核对：先核对时还没有重提、写之前开始了重提，就不改。
-  assert.equal(p.chats.markDropped(prop.id, { actor: 'cli', at: 300 }, () => false), false)
+  assert.equal(
+    p.chats.markDropped(prop.id, { actor: 'cli', at: 300 }, () => false),
+    false,
+  )
   assert.equal(p.chats.proposal(prop.id)!.dropped, undefined)
   const fail = (args: string[], extra: Record<string, string>) =>
     chatCommand(args, {

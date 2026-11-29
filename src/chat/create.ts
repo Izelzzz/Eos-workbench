@@ -17,7 +17,10 @@ export type CreateOutcome = { ok: true; taskId: string; proposal: TaskProposal }
 
 /** 一条任务提议的确认码。salt 来自 ChatStore.taskConfirmSalt。 */
 export const taskConfirmationCode = (salt: string, p: TaskProposal): string =>
-  createHash('sha256').update(JSON.stringify(['task', salt, p.id, p.title, p.input.repo, p.input.workflow, p.input.request])).digest('hex').slice(0, 8)
+  createHash('sha256')
+    .update(JSON.stringify(['task', salt, p.id, p.title, p.input.repo, p.input.workflow, p.input.request]))
+    .digest('hex')
+    .slice(0, 8)
 
 /** 一条任务提议现在的状态（命令行和网页共用）。可以创建时带上确认码（第一次会写库：生成随机值）。 */
 export const viewTaskProposal = (p: TaskProposal, chats: ChatStore): TaskProposalView => {
