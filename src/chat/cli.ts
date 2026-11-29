@@ -96,6 +96,7 @@ export const chatCommand = async (
   const usage = `用法：\n${CHAT_HELP}`
   // 只有 create 用这几个参数：别的子命令带了就报错，不悄悄忽略。
   if (sub !== 'create' && (Object.keys(o.edits ?? {}).length > 0 || o.taskConfirm !== undefined)) return o.fail(`--repo、--workflow、--request、--confirm 只用于 eos chat create\n${usage}`)
+  if (sub !== 'save' && (o.confirm !== undefined || o.note !== undefined)) return o.fail(`--allow-permissions、--note 只用于 eos chat save\n${usage}`)
   if (sub === 'list') {
     const all = o.chats.list()
     if (all.length === 0) return o.say('还没有对话')

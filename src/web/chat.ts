@@ -68,6 +68,8 @@ export class WebChats {
     if (typeof body.text !== 'string') return emit({ type: 'done', ok: false, error: '需要 text（要说的话）' })
     if (body.chat !== undefined && typeof body.chat !== 'string') return emit({ type: 'done', ok: false, error: 'chat 必须是对话 id' })
     if (body.revises !== undefined && !(Number.isSafeInteger(body.revises) && (body.revises as number) > 0)) return emit({ type: 'done', ok: false, error: 'revises 必须是提议号' })
+    // 重提在提议所在的对话里进行：同时给 chat 时可能指向另一个对话，不猜，直接拒绝。
+    if (body.revises !== undefined && body.chat !== undefined) return emit({ type: 'done', ok: false, error: '重提时不用给 chat：对话由提议决定' })
     const flow = this.flow(e => {
       const line = streamLine(e)
       if (line !== undefined) emit(line)
@@ -117,7 +119,7 @@ export class WebChats {
     if (!r.ok) return redactDeep(r, this.o.redact)
     // 和「新建任务」页一样：建好就开始运行。开始不了时任务已经建了，告诉页面原因，任务页上可以续跑。
     const started = this.o.startTask(r.taskId)
-    return started.ok ? { ok: true, task: r.taskId } : { ok: false, error: this.o.redact(`任务 ${r.taskId} 已创建，但没能开始运行：${started.error}`) }
+    return started.ok ? { ok: true, task: r.taskId } : { ok: true, task: r.taskId, warning: this.o.redact(`任务已创建，但没能开始运行：${started.error}`) }
   }
 
   /** 放弃一条提议（kind 'proposal'）或任务提议（kind 'task'），操作人记成 web。 */

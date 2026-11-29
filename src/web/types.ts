@@ -185,10 +185,11 @@ export type SaveChatProposalResponse = { ok: true; version: number; permissions:
  * 接口：POST /api/chats/tasks/<任务提议号>/create。
  */
 export type CreateChatTaskRequest = { confirm: string; repo?: string; workflow?: string; request?: string }
-export type CreateChatTaskResponse = { ok: true; task: string } | { ok: false; error: string }
+/** warning：任务建好了但没能开始运行（原因），页面带着 task 去任务页续跑。 */
+export type CreateChatTaskResponse = { ok: true; task: string; warning?: string } | { ok: false; error: string }
 
 /** 放弃一条提议（「不保存」）或任务提议（「不创建」）：POST /api/chats/proposals/<提议号>/drop、/api/chats/tasks/<任务提议号>/drop，请求体 {}。 */
 export type DropChatProposalResponse = { ok: true } | { ok: false; error: string }
 
-/** 发话的请求体（POST /api/chats）：不给 chat 是新建对话；给 revises（提议号）是请 agent 按这句话重提那条提议，不用给 chat。 */
+/** 发话的请求体（POST /api/chats）：不给 chat 是新建对话；给 revises（提议号）是请 agent 按这句话重提那条提议，这时不能给 chat（对话由提议决定）。 */
 export type ChatSendRequest = { text: string; chat?: string; revises?: number }

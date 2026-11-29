@@ -260,6 +260,7 @@ stateDiagram-v2
 
 - `dropProposal` 在 `save.ts`，`dropTaskProposal` 在 `create.ts`：都是人才能触发的模块，agent 能触发的模块不引用它们。
 - 记下放弃、保存、代替、创建时都要求另外几种都还没发生（SQL 的条件），一条提议只会落到其中一种。
+- 「没有正在重提它」在记下放弃的同一个事务里再核对一次，和开始重提时追加用户的话排得上先后。
 
 **为什么要记下放弃**：卡片要显示用户处理过了。只在页面上藏起来的话，换一台电脑、刷新页面，卡片又变回待确认。
 
@@ -269,10 +270,10 @@ stateDiagram-v2
 |---|---|
 | `GET /api/chats` | 对话列表 |
 | `GET /api/chats/<id>` | 对话记录（每条回复带读了哪些数据，重提的话带 `revises`）、提议（`viewProposal` 的结果）、任务提议（`viewTaskProposal` 的结果，可以创建时带确认码）、任务用过的仓库（改仓库时选）、用量；整个视图经过遮蔽 |
-| `POST /api/chats` | 新建对话（不带 `chat`）、接着说，或者重提（带 `revises` 提议号，不用带 `chat`）；响应是 `application/x-ndjson`，按行推送进度，最后一行是结果 |
+| `POST /api/chats` | 新建对话（不带 `chat`）、接着说，或者重提（带 `revises` 提议号；这时带 `chat` 会被拒绝，对话由提议决定）；响应是 `application/x-ndjson`，按行推送进度，最后一行是结果 |
 | `POST /api/chats/proposals/<n>/save` | 保存一条提议，`confirm` 是确认码 |
 | `POST /api/chats/proposals/<n>/drop` | 放弃一条提议 |
-| `POST /api/chats/tasks/<n>/create` | 按任务提议建任务并开始运行；`confirm` 是确认码，`repo`、`workflow`、`request` 是人改过的项 |
+| `POST /api/chats/tasks/<n>/create` | 按任务提议建任务并开始运行；`confirm` 是确认码，`repo`、`workflow`、`request` 是人改过的项。建好了但没能开始运行时，仍返回任务 id，带上原因（`warning`），在任务页续跑 |
 | `POST /api/chats/tasks/<n>/drop` | 放弃一条任务提议 |
 
 - 写接口和别的写接口一样，要求同源的 Origin 和 JSON 请求体。

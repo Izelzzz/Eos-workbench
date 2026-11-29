@@ -247,14 +247,19 @@ export class ChatStore {
     return Number(this.db.prepare('UPDATE chat_proposals SET replaced_by = ? WHERE id = ? AND replaced_by IS NULL AND saved_version IS NULL AND voided IS NULL AND dropped_at IS NULL').run(by, id).changes) === 1
   }
 
-  /** 记下人放弃了一条提议（只由 save.ts 用）。已经保存、作废、被代替、放弃过的不改，返回 false。 */
-  markDropped(id: number, d: ProposalDropped): boolean {
-    return (
-      Number(
-        this.db
-          .prepare('UPDATE chat_proposals SET dropped_at = ?, dropped_actor = ? WHERE id = ? AND saved_version IS NULL AND voided IS NULL AND replaced_by IS NULL AND dropped_at IS NULL')
-          .run(d.at, d.actor, id).changes,
-      ) === 1
+  /**
+   * 记下人放弃了一条提议（只由 save.ts 用）。已经保存、作废、被代替、放弃过的不改，返回 false。
+   * still：在同一个事务里、写之前再核对一次（例如没有正在重提它）；返回 false 时不改。和开始一轮时追加用户的话（也是 BEGIN IMMEDIATE）排得上先后。
+   */
+  markDropped(id: number, d: ProposalDropped, still: () => boolean = () => true): boolean {
+    return this.tx(
+      () =>
+        still() &&
+        Number(
+          this.db
+            .prepare('UPDATE chat_proposals SET dropped_at = ?, dropped_actor = ? WHERE id = ? AND saved_version IS NULL AND voided IS NULL AND replaced_by IS NULL AND dropped_at IS NULL')
+            .run(d.at, d.actor, id).changes,
+        ) === 1,
     )
   }
 

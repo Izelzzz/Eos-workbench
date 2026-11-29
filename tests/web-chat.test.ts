@@ -386,6 +386,8 @@ test('revising from the page streams like any turn; the old proposal shows as re
     const old = (await s.view(chat)).proposals[0]!.proposal.id
     const bad = await s.say({ text: '改', revises: 'x' })
     assert.deepEqual(bad.at(-1), { type: 'done', ok: false, error: 'revises 必须是提议号' })
+    const both = await s.say({ text: '改', revises: old, chat })
+    assert.deepEqual(both.at(-1), { type: 'done', ok: false, error: '重提时不用给 chat：对话由提议决定' })
     const lines = await s.say({ text: '说明改成第二版', revises: old })
     assert.deepEqual(lines.at(-1), { type: 'done', ok: true, chat })
     const v = await s.view(chat)

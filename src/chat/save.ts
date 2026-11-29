@@ -118,7 +118,8 @@ export const dropProposal = (o: { chats: ChatStore; id: number; actor: ChatActor
   if (p.dropped !== undefined) return { ok: false, error: `提议 #${p.id} 已经放弃了` }
   if (p.voided !== undefined) return { ok: false, error: `提议 #${p.id} 已作废：${p.voided}` }
   if (!settled(p, o.chats, p.id)) return { ok: false, error: `提议 #${p.id} 所在的那一轮还没有回复，或者正在重提它：等这一轮结束再放弃` }
-  if (!o.chats.markDropped(p.id, { actor: o.actor, at: o.now() })) return { ok: false, error: `提议 #${p.id} 刚刚被别处处理过，没有放弃` }
+  if (!o.chats.markDropped(p.id, { actor: o.actor, at: o.now() }, () => settled(p, o.chats, p.id)))
+    return { ok: false, error: `提议 #${p.id} 刚刚被别处处理过，或者刚开始重提它，没有放弃` }
   return { ok: true, proposal: o.chats.proposal(p.id)! }
 }
 
