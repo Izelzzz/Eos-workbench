@@ -77,19 +77,30 @@ const active = (page: any) => page.locator('[aria-labelledby=wb-active]')
   check('首页 #/ 是工作台，导航当前项是「工作台」', (await nav.locator('a[aria-current="page"]').getAttribute('href')) === '#/')
   check(
     '导航「工作台」的读屏名字带上件数，有小圆点',
-    (await nav.locator('a').first().getAttribute('aria-label')) === '工作台，3 件等你处理' && (await nav.locator('[data-slot=waiting-dot]').count()) === 1,
+    (await nav.locator('a').first().getAttribute('aria-label')) === '工作台，4 件等你处理' && (await nav.locator('[data-slot=waiting-dot]').count()) === 1,
   )
   check(
-    '等你处理：3 件，按出现先后（提案、验收、提问）',
-    (await pending(page).locator('h2').innerText()).replace(/\s+/g, '') === '等你处理3' &&
-      JSON.stringify(await pending(page).locator('li a > span:first-child').allInnerTexts()) === JSON.stringify(['提案', '验收', '提问']),
+    '等你处理：4 张卡片，按出现先后（提案、验收、提问、提问）；第一张是当前的，其余淡一些',
+    (await pending(page).locator('#wb-pending').innerText()).replace(/\s+/g, '') === '等你处理4' &&
+      JSON.stringify(await pending(page).locator('[data-card] [data-slot=card] p > span:first-child').allInnerTexts()) === JSON.stringify(['提案', '验收', '提问', '提问']) &&
+      (await pending(page)
+        .locator('[data-card]')
+        .first()
+        .evaluate((e: Element) => getComputedStyle(e).opacity)) === '1' &&
+      (await pending(page)
+        .locator('[data-card]')
+        .nth(1)
+        .evaluate((e: Element) => getComputedStyle(e).opacity)) === '0.5',
   )
   const names = await active(page).locator('[data-slot=task-row]').allInnerTexts()
-  check('进行中的任务：6 个，等你处理的两个在前', names.length === 6 && names[0]!.startsWith('导出任务列表为 CSV') && names[1]!.startsWith('任务列表支持按状态筛选'))
-  check('进行中的任务：等你处理的两行有强调色圆点', (await active(page).locator('[data-slot=task-row][data-waiting]').count()) === 2)
+  check(
+    '进行中的任务：6 个，等你处理的三个在前',
+    names.length === 6 && names[0]!.startsWith('修复凭据页在窄屏下溢出') && names[1]!.startsWith('导出任务列表为 CSV') && names[2]!.startsWith('任务列表支持按状态筛选'),
+  )
+  check('进行中的任务：等你处理的三行有强调色圆点', (await active(page).locator('[data-slot=task-row][data-waiting]').count()) === 3)
   check(
     '进度按工作流节点数分段：带卡点的任务 4 段，其余 3 段',
-    (await active(page).locator('[data-slot=task-row]').nth(1).locator('i').count()) === 4 && (await active(page).locator('[data-slot=task-row]').nth(0).locator('i').count()) === 3,
+    (await active(page).locator('[data-slot=task-row]').nth(2).locator('i').count()) === 4 && (await active(page).locator('[data-slot=task-row]').nth(0).locator('i').count()) === 3,
   )
   const left = await pending(page).boundingBox()
   const right = await page.locator('aside').boundingBox()
@@ -140,12 +151,6 @@ const active = (page: any) => page.locator('[aria-labelledby=wb-active]')
     '「全部」到任务列表 #/tasks，导航当前项是「任务」',
     page.url() === `${base}/#/tasks` && (await page.getByRole('navigation', { name: '主导航' }).locator('a[aria-current="page"]').getAttribute('href')) === '#/tasks',
   )
-  await page.goto(`${base}/#/`)
-  await pending(page)
-    .getByRole('link', { name: /导出任务列表为 CSV/ })
-    .click()
-  await page.waitForTimeout(200)
-  check('等你处理里的提问链到任务详情', page.url() === `${base}/#/tasks/t-0147`)
   await page.context().close()
 }
 
@@ -186,6 +191,55 @@ for (const scheme of ['light', 'dark'] as const)
   await a.screenshot({ path: join(out, 'vs-design-light-1440.png') })
   shots.push('vs-design-light-1440.png')
   await a.context().close()
+}
+// ---- 在卡片上处理（会改数据，放在截图之后） ----
+{
+  const page = await open(1440)
+  const trigger = pending(page).getByRole('button', { name: /^1 \/ 4/ })
+  check('卡片列：标题右边是「1 / 4」和当前那件的标题', (await trigger.innerText()).includes('standard'))
+  await pending(page).getByRole('button', { name: '下一件' }).click()
+  await page.waitForTimeout(600)
+  check(
+    '卡片列：「下一件」翻到第 2 张',
+    (await pending(page)
+      .getByRole('button', { name: /^2 \/ 4/ })
+      .count()) === 1,
+  )
+  await pending(page)
+    .getByRole('button', { name: /^2 \/ 4/ })
+    .click()
+  await page.getByRole('menuitem', { name: /导出任务列表为 CSV/ }).click()
+  await page.waitForTimeout(600)
+  check(
+    '卡片列：下拉里选第 3 件，翻到那张',
+    (await pending(page)
+      .getByRole('button', { name: /^3 \/ 4/ })
+      .count()) === 1,
+  )
+  // 有选项的提问：选一个，回答
+  const csv = pending(page).locator('[data-card]').filter({ hasText: '导出任务列表为 CSV' })
+  const answer = csv.getByRole('button', { name: '回答' })
+  check('提问卡片：没选之前「回答」不能点', await answer.isDisabled())
+  await csv.getByText('不包含').click()
+  await page.getByRole('textbox', { name: '其他' }).first().fill('只导出进行中的')
+  check('提问卡片：在「其他」里写字后选项取消', (await csv.locator('input[type=radio]:checked').count()) === 0)
+  await csv.getByText('不包含').click()
+  await answer.click()
+  await page.waitForFunction(() => document.querySelectorAll('[aria-labelledby=wb-pending] [data-card]').length === 3, null, { timeout: 10_000 })
+  const t = await (await fetch(`${base}/api/tasks/t-0147`)).json()
+  check('提问卡片：回答后卡片淡出、少一张；任务收到回答「不包含」、接着跑', t.status === 'running' && JSON.stringify(t.trace).includes('不包含'))
+  check('回答后导航的件数跟着变', (await page.getByRole('navigation', { name: '主导航' }).locator('a').first().getAttribute('aria-label')) === '工作台，3 件等你处理')
+  // 没有选项的提问：直接写
+  const narrow = pending(page).locator('[data-card]').filter({ hasText: '修复凭据页在窄屏下溢出' })
+  await narrow.getByRole('textbox').fill('横向滚动')
+  await narrow.getByRole('button', { name: '回答' }).click()
+  await page.waitForFunction(() => document.querySelectorAll('[aria-labelledby=wb-pending] [data-card]').length === 2, null, { timeout: 10_000 })
+  const t2 = await (await fetch(`${base}/api/tasks/t-0146`)).json()
+  check('没有选项的提问：写了回答后卡片淡出，任务接着跑', t2.status === 'running')
+  await page.waitForTimeout(400) // 当前那张的不透明度有 250ms 的过渡
+  await page.screenshot({ path: join(out, 'after-answers-light-1440.png') })
+  shots.push('after-answers-light-1440.png')
+  await page.context().close()
 }
 await browser.close()
 

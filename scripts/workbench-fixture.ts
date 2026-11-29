@@ -70,6 +70,7 @@ task('t-0145', '统计页增加按仓库筛选', plain, ['方案', '实现'], mi
   git(wt, 'commit', '-q', '-m', 'eos: build produce (c2)')
 }
 task('t-0146', '修复凭据页在窄屏下溢出', plain, ['方案'], min(20))
+store.dispatch('t-0146', { kind: 'asked', call: 'c2' as never, question: { id: 'q1', text: '窄屏下表格要横向滚动，还是把列折成两行？' } }, min(8), 'executor')
 task('t-0144', 'doctor 的输出支持 JSON', gated, ['方案', '实现'], min(40))
 task('t-0148', '凭据页支持批量删除', plain, [], min(3))
 store.addProposal(
