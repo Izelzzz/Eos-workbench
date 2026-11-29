@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { addUsage, zeroUsage } from '../engine/types.ts'
 import type { TraceEvent } from '../trace/types.ts'
-import type { ChatActor, ChatCall, ChatDetail, ChatMessage, ChatMetrics, ChatProposal, ChatSummary, ChatTraceRow, ProposalKind, ProposalSaved, TaskCreated, TaskInput, TaskProposal } from './types.ts'
+import type { ChatActor, ChatCall, ChatDetail, ChatMessage, ChatMetrics, ChatProposal, ChatSummary, ChatTraceRow, ProposalDropped, ProposalKind, ProposalSaved, TaskCreated, TaskInput, TaskProposal } from './types.ts'
 import { PROPOSE_TOOL } from './proposals.ts'
 import { PROPOSE_TASK_TOOL } from './tasks.ts'
 import { CHAT_PURPOSE } from './types.ts'
@@ -54,7 +54,9 @@ CREATE TABLE IF NOT EXISTS chat_proposals (
   saved_at INTEGER,
   confirm_salt TEXT,
   revises INTEGER,
-  replaced_by INTEGER
+  replaced_by INTEGER,
+  dropped_at INTEGER,
+  dropped_actor TEXT
 );
 CREATE TABLE IF NOT EXISTS chat_task_proposals (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -70,7 +72,9 @@ CREATE TABLE IF NOT EXISTS chat_task_proposals (
   task_actor TEXT,
   task_at INTEGER,
   task_input TEXT,
-  confirm_salt TEXT
+  confirm_salt TEXT,
+  dropped_at INTEGER,
+  dropped_actor TEXT
 );`
 
 /** 标题取第一条消息的开头。 */
@@ -94,6 +98,11 @@ export class ChatStore {
       ['chat_proposals', 'revises', 'INTEGER'],
       ['chat_proposals', 'replaced_by', 'INTEGER'],
       ['chat_messages', 'revises', 'INTEGER'],
+      ['chat_proposals', 'dropped_at', 'INTEGER'],
+      ['chat_proposals', 'dropped_actor', 'TEXT'],
+      ['chat_task_proposals', 'confirm_salt', 'TEXT'],
+      ['chat_task_proposals', 'dropped_at', 'INTEGER'],
+      ['chat_task_proposals', 'dropped_actor', 'TEXT'],
     ] as const) {
       const columns = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map(c => c.name))
       if (!columns.has(name))
@@ -227,7 +236,7 @@ export class ChatStore {
     return (
       Number(
         this.db
-          .prepare('UPDATE chat_proposals SET saved_version = ?, saved_actor = ?, saved_at = ? WHERE id = ? AND saved_version IS NULL AND voided IS NULL AND replaced_by IS NULL')
+          .prepare('UPDATE chat_proposals SET saved_version = ?, saved_actor = ?, saved_at = ? WHERE id = ? AND saved_version IS NULL AND voided IS NULL AND replaced_by IS NULL AND dropped_at IS NULL')
           .run(saved.version, saved.actor, saved.at, id).changes,
       ) === 1
     )
@@ -235,7 +244,23 @@ export class ChatStore {
 
   /** 记下提议被新的一版代替（重提的那一轮做完、记下了新提议时）。已经保存、作废或被代替过的不改，返回 false。 */
   markReplaced(id: number, by: number): boolean {
-    return Number(this.db.prepare('UPDATE chat_proposals SET replaced_by = ? WHERE id = ? AND replaced_by IS NULL AND saved_version IS NULL AND voided IS NULL').run(by, id).changes) === 1
+    return Number(this.db.prepare('UPDATE chat_proposals SET replaced_by = ? WHERE id = ? AND replaced_by IS NULL AND saved_version IS NULL AND voided IS NULL AND dropped_at IS NULL').run(by, id).changes) === 1
+  }
+
+  /** 记下人放弃了一条提议（只由 save.ts 用）。已经保存、作废、被代替、放弃过的不改，返回 false。 */
+  markDropped(id: number, d: ProposalDropped): boolean {
+    return (
+      Number(
+        this.db
+          .prepare('UPDATE chat_proposals SET dropped_at = ?, dropped_actor = ? WHERE id = ? AND saved_version IS NULL AND voided IS NULL AND replaced_by IS NULL AND dropped_at IS NULL')
+          .run(d.at, d.actor, id).changes,
+      ) === 1
+    )
+  }
+
+  /** 记下人放弃了一条任务提议（只由 create.ts 用）。已经创建、作废、放弃过的不改，返回 false。 */
+  markTaskDropped(id: number, d: ProposalDropped): boolean {
+    return Number(this.db.prepare('UPDATE chat_task_proposals SET dropped_at = ?, dropped_actor = ? WHERE id = ? AND task_id IS NULL AND voided IS NULL AND dropped_at IS NULL').run(d.at, d.actor, id).changes) === 1
   }
 
   /** 这一轮没有得到回复：这一轮记下的提议（约定和任务）都作废。已经保存、创建过的不会是这一轮的（那一轮还没有回复时不能保存、创建）。 */
@@ -273,7 +298,7 @@ export class ChatStore {
   /** 记下任务提议已创建（只由 create.ts 用）。已经创建过或者作废了就不记，返回 false。 */
   markTaskCreated(id: number, c: TaskCreated): boolean {
     const r = this.db
-      .prepare('UPDATE chat_task_proposals SET task_id = ?, task_actor = ?, task_at = ?, task_input = ? WHERE id = ? AND task_id IS NULL AND voided IS NULL')
+      .prepare('UPDATE chat_task_proposals SET task_id = ?, task_actor = ?, task_at = ?, task_input = ? WHERE id = ? AND task_id IS NULL AND voided IS NULL AND dropped_at IS NULL')
       .run(c.taskId, c.actor, c.at, JSON.stringify(c.input), id)
     return Number(r.changes) === 1
   }
@@ -318,6 +343,7 @@ const proposalRow = (r: Record<string, unknown>): ChatProposal => ({
   ...(r.saved_version === null ? {} : { saved: { version: Number(r.saved_version), actor: r.saved_actor as ChatActor, at: Number(r.saved_at) } }),
   ...(r.revises === null ? {} : { revises: Number(r.revises) }),
   ...(r.replaced_by === null ? {} : { replacedBy: Number(r.replaced_by) }),
+  ...(r.dropped_at === null ? {} : { dropped: { actor: r.dropped_actor as ChatActor, at: Number(r.dropped_at) } }),
 })
 
 const taskProposalRow = (r: Record<string, unknown>): TaskProposal => ({
@@ -328,5 +354,6 @@ const taskProposalRow = (r: Record<string, unknown>): TaskProposal => ({
   title: String(r.title),
   input: { repo: String(r.repo), workflow: String(r.workflow), request: String(r.request) },
   ...(r.voided === null ? {} : { voided: String(r.voided) }),
+  ...(r.dropped_at === null || r.dropped_at === undefined ? {} : { dropped: { actor: r.dropped_actor as ChatActor, at: Number(r.dropped_at) } }),
   ...(r.task_id === null ? {} : { created: { taskId: String(r.task_id), actor: r.task_actor as ChatActor, at: Number(r.task_at), input: JSON.parse(String(r.task_input)) as TaskInput } }),
 })

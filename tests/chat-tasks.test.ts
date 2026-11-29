@@ -273,6 +273,16 @@ test('eos chat show lists task proposals with the create command; eos chat creat
   assert.match(out.join('\n'), /需求：\n {8}只补测试/, 'show displays what the task was created with')
   await assert.rejects(run(['create', String(id)]), /已经创建过/)
   await assert.rejects(run(['create', 'x']), /需要任务提议号/)
+  // 放弃：只能放弃还没创建的。
+  await assert.rejects(run(['drop-task', String(id)]), /已经创建过/)
+  const r2 = await propose(p, { title: '另一个', repo: p.repo, workflow: 'standard', request: '别的' })
+  const other = p.chats.taskProposals(r2.chat.id)[0]!.id
+  await run(['drop-task', String(other)])
+  assert.match(out.at(-1)!, new RegExp(`已放弃任务提议 #${other}`))
+  assert.equal(viewTaskProposal(p.chats.taskProposal(other)!, p.chats).state, 'dropped')
+  const c = await p.createTask(other, undefined, 'cli', '00000000')
+  assert.ok(!c.ok)
+  assert.match(c.error, /已经放弃了/)
   await assert.rejects(run(['create', String(id), '新的需求']), /要改需求请用 --request/)
 })
 

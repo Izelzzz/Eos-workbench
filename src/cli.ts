@@ -379,7 +379,7 @@ const commands: Record<string, () => Promise<void> | void> = {
       staticDir: join(import.meta.dirname, '..', 'web', 'dist'),
       credentials,
       improve: { executor: ex, dataDir },
-      chat: new WebChats({ store, conventions: sup.conventions, executor: ex, checkExecutor, dataDir, redact, changes: id => committedChanges(store.meta(id)), now: Date.now }),
+      chat: new WebChats({ store, conventions: sup.conventions, executor: ex, checkExecutor, dataDir, redact, changes: id => committedChanges(store.meta(id)), now: Date.now, createTask: input => sup.create(input), startTask: id => sup.start(id) }),
       ...(publicUrl === undefined ? {} : { publicUrl }),
     })
     const plan = listenPlan(values.host, port, publicUrl)

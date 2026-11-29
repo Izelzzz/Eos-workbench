@@ -41,7 +41,7 @@ export const viewProposal = (p: ChatProposal, store: Store, conventions: Convent
   const row = store.convention(p.kind, p.name)
   const current = row === undefined ? {} : { current: { version: row.version, content: row.content } }
   const state: ProposalState =
-    p.saved !== undefined ? 'saved' : p.replacedBy !== undefined ? 'replaced' : p.voided !== undefined ? 'voided' : !settled(p, chats, p.id) ? 'unanswered' : row?.version !== p.baseVersion ? 'stale' : 'pending'
+    p.saved !== undefined ? 'saved' : p.replacedBy !== undefined ? 'replaced' : p.dropped !== undefined ? 'dropped' : p.voided !== undefined ? 'voided' : !settled(p, chats, p.id) ? 'unanswered' : row?.version !== p.baseVersion ? 'stale' : 'pending'
   if (state !== 'pending' && state !== 'stale') return { proposal: p, state, ...current, permissions: [] }
   const permissions = currentPermissions(p, store, conventions)
   if (state === 'stale') return { proposal: p, state, ...current, permissions }
@@ -66,6 +66,7 @@ export const saveProposal = (o: {
   if (p.voided !== undefined) return { ok: false, error: `提议 #${p.id} 已作废，不能保存：${p.voided}` }
   if (p.saved !== undefined) return { ok: false, error: `提议 #${p.id} 已经保存过（${what}第 ${p.saved.version} 版）` }
   if (p.replacedBy !== undefined) return { ok: false, error: `提议 #${p.id} 已经有新的一版 #${p.replacedBy}，不能保存：请看新的一版` }
+  if (p.dropped !== undefined) return { ok: false, error: `提议 #${p.id} 已经放弃了，不能保存` }
   if (!settled(p, o.chats, p.id)) return { ok: false, error: `提议 #${p.id} 所在的那一轮还没有回复，或者正在重提它（还在进行，或者没做完），不能保存：等这一轮结束再看` }
   const current = o.store.convention(p.kind, p.name)
   if (current?.version !== p.baseVersion) return { ok: false, error: stale(p, current?.version) }
@@ -102,6 +103,24 @@ export const saveProposal = (o: {
 }
 
 class AlreadySaved extends Error {}
+
+export type DropOutcome = { ok: true; proposal: ChatProposal } | { ok: false; error: string }
+
+/**
+ * 人放弃一条提议（「不保存」）：只记下放弃了，不改约定。和保存一样只由人触发，agent 能触发的模块不引用这里。
+ * 所在那一轮还没有回复、或者正在重提它时不能放弃：等那一轮结束，免得那一轮之后又把它作废或代替。
+ */
+export const dropProposal = (o: { chats: ChatStore; id: number; actor: ChatActor; now: () => number }): DropOutcome => {
+  const p = o.chats.proposal(o.id)
+  if (p === undefined) return { ok: false, error: `没有提议 #${o.id}` }
+  if (p.saved !== undefined) return { ok: false, error: `提议 #${p.id} 已经保存过，不能放弃` }
+  if (p.replacedBy !== undefined) return { ok: false, error: `提议 #${p.id} 已经有新的一版 #${p.replacedBy}` }
+  if (p.dropped !== undefined) return { ok: false, error: `提议 #${p.id} 已经放弃了` }
+  if (p.voided !== undefined) return { ok: false, error: `提议 #${p.id} 已作废：${p.voided}` }
+  if (!settled(p, o.chats, p.id)) return { ok: false, error: `提议 #${p.id} 所在的那一轮还没有回复，或者正在重提它：等这一轮结束再放弃` }
+  if (!o.chats.markDropped(p.id, { actor: o.actor, at: o.now() })) return { ok: false, error: `提议 #${p.id} 刚刚被别处处理过，没有放弃` }
+  return { ok: true, proposal: o.chats.proposal(p.id)! }
+}
 
 const stale = (p: ChatProposal, latest: number | undefined): string =>
   p.baseVersion === undefined

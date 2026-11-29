@@ -21,7 +21,7 @@ export const taskConfirmationCode = (salt: string, p: TaskProposal): string =>
 
 /** 一条任务提议现在的状态（命令行和网页共用）。可以创建时带上确认码（第一次会写库：生成随机值）。 */
 export const viewTaskProposal = (p: TaskProposal, chats: ChatStore): TaskProposalView => {
-  const state = p.created !== undefined ? 'created' : p.voided !== undefined ? 'voided' : !settled(p, chats) ? 'unanswered' : 'pending'
+  const state = p.created !== undefined ? 'created' : p.dropped !== undefined ? 'dropped' : p.voided !== undefined ? 'voided' : !settled(p, chats) ? 'unanswered' : 'pending'
   return { proposal: p, state, ...(state === 'pending' ? { code: taskConfirmationCode(chats.taskConfirmSalt(p.id), p) } : {}) }
 }
 
@@ -47,6 +47,7 @@ export const createFromProposal = async (o: {
     const v = viewTaskProposal(p, o.chats)
     if (v.state === 'created') return { ok: false, error: `任务提议 #${p.id} 已经创建过任务 ${p.created!.taskId}` }
     if (v.state === 'voided') return { ok: false, error: `任务提议 #${p.id} 已作废，不能创建：${p.voided!}` }
+    if (v.state === 'dropped') return { ok: false, error: `任务提议 #${p.id} 已经放弃了，不能创建` }
     if (v.state === 'unanswered') return { ok: false, error: `任务提议 #${p.id} 所在的那一轮还没有回复（还在进行，或者没做完），不能创建：等这一轮结束再看` }
     if (o.confirm !== v.code)
       return { ok: false, error: `${o.confirm === undefined ? '要带确认码才能创建' : '确认码对不上'}：先用 eos chat show ${p.chatId} 看过任务提议 #${p.id}，再按那里给的命令创建` }
@@ -57,6 +58,26 @@ export const createFromProposal = async (o: {
     // 锁保证没有别处在建；作废只发生在那一轮没有回复时，上面已经核对过那一轮有回复。
     if (!o.chats.markTaskCreated(p.id, { taskId: created.id, actor: o.actor, at: o.now(), input })) throw new Error(`任务 ${created.id} 已创建，但没能记到任务提议 #${p.id} 上`)
     return { ok: true, taskId: created.id, proposal: o.chats.taskProposal(p.id)! }
+  } finally {
+    lock.release()
+  }
+}
+
+export type DropTaskOutcome = { ok: true; proposal: TaskProposal } | { ok: false; error: string }
+
+/** 人放弃一条任务提议（「不创建」）。和创建用同一把锁：正在按它建任务时不能放弃。 */
+export const dropTaskProposal = (o: { chats: ChatStore; dataDir: string; id: number; actor: ChatActor; now: () => number }): DropTaskOutcome => {
+  const lock = acquire(join(o.dataDir, 'locks'), `chat-task-${o.id}`)
+  if ('heldBy' in lock) return { ok: false, error: `任务提议 #${o.id} 正在被进程 ${lock.heldBy} 创建` }
+  try {
+    const p = o.chats.taskProposal(o.id)
+    if (p === undefined) return { ok: false, error: `没有任务提议 #${o.id}` }
+    if (p.created !== undefined) return { ok: false, error: `任务提议 #${p.id} 已经创建过任务 ${p.created.taskId}` }
+    if (p.dropped !== undefined) return { ok: false, error: `任务提议 #${p.id} 已经放弃了` }
+    if (p.voided !== undefined) return { ok: false, error: `任务提议 #${p.id} 已作废：${p.voided}` }
+    if (!settled(p, o.chats)) return { ok: false, error: `任务提议 #${p.id} 所在的那一轮还没有回复：等这一轮结束再放弃` }
+    if (!o.chats.markTaskDropped(p.id, { actor: o.actor, at: o.now() })) return { ok: false, error: `任务提议 #${p.id} 刚刚被别处处理过，没有放弃` }
+    return { ok: true, proposal: o.chats.taskProposal(p.id)! }
   } finally {
     lock.release()
   }

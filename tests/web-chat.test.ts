@@ -15,7 +15,9 @@ import { Supervisor } from '../src/runner/supervisor.ts'
 import { Store } from '../src/store/store.ts'
 import { WebChats } from '../src/web/chat.ts'
 import { createWebServer } from '../src/web/server.ts'
-import type { ChatStreamLine, ChatView, SaveChatProposalResponse } from '../src/web/types.ts'
+import type { ChatStreamLine, ChatView, CreateChatTaskResponse, DropChatProposalResponse, SaveChatProposalResponse } from '../src/web/types.ts'
+import { execFileSync } from 'node:child_process'
+import { PROPOSE_TASK_TOOL } from '../src/chat/tasks.ts'
 import { FakeExecutor } from './fake-executor.ts'
 import { McpExecutor, type McpScript } from './mcp-executor.ts'
 
@@ -38,6 +40,7 @@ const serve = async (make: (std: () => string) => McpScript, withChat = true) =>
   const supervisor = new Supervisor({ store, executor: new FakeExecutor(async () => 'x'), dataDir: dir, pollMs: 5 })
   const credentials = new Credentials(join(dir, 'eos.db'), undefined)
   const redact = (s: string) => redactText(s, [SECRET])
+  const started: string[] = []
   const chat = new WebChats({
     store,
     conventions: supervisor.conventions,
@@ -46,6 +49,9 @@ const serve = async (make: (std: () => string) => McpScript, withChat = true) =>
     redact,
     changes: () => ({ base: 'b', head: 'h', files: [], omitted: 0 }),
     now: Date.now,
+    createTask: input => supervisor.create(input),
+    // 只记下要开始运行的任务，不真的运行（运行由 Supervisor 的测试管）。
+    startTask: id => (started.push(id), { ok: true, done: new Promise(() => {}) }),
   })
   const server = createWebServer({ store, supervisor, replay: { traceOf: async () => [] }, staticDir: join(dir, 'static'), credentials, ...(withChat ? { chat } : {}) })
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
@@ -75,6 +81,8 @@ const serve = async (make: (std: () => string) => McpScript, withChat = true) =>
     view,
     save,
     standard,
+    started,
+    supervisor,
     close: () => new Promise(r => server.close(() => (credentials.close(), r(undefined)))),
   }
 }
@@ -296,6 +304,142 @@ test('a stale proposal still lists its permission changes, but has no code and c
     assert.ok(v.permissions.includes('改了检查命令和平台动作'))
     assert.equal(v.code, undefined)
     assert.equal((await s.save(v.proposal.id, {})).ok, false)
+  } finally {
+    await s.close()
+  }
+})
+
+/** 一个真实的本机 git 仓库，加一个用过它的旧任务：agent 只能提议用过的仓库。 */
+const withRepo = (s: Awaited<ReturnType<typeof serve>>) => {
+  const repo = join(s.dir, 'repo')
+  mkdirSync(repo)
+  writeFileSync(join(repo, 'README.md'), '# demo\n')
+  const git = (...a: string[]) => execFileSync('git', a, { cwd: repo, stdio: 'ignore' })
+  git('init', '-q', '-b', 'main')
+  git('add', '-A')
+  git('-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '-q', '-m', 'init')
+  const wf = s.conventions.resolve('standard')
+  assert.ok(wf.ok)
+  s.store.create({ id: 'old', request: '以前的任务', workflow: wf.workflow, workflowSource: wf.source, meta: { repo, worktree: '/w', branch: 'eos/old', baseSha: '0'.repeat(40) } }, 1)
+  return repo
+}
+
+const proposingTask = (repo: () => string): McpScript => {
+  let done = false
+  return ({ results }) => {
+    if (!done && results.length === 0) {
+      done = true
+      return { tool: `mcp__${MCP_NAME}__${PROPOSE_TASK_TOOL}`, args: { title: '加安装说明', repo: repo(), workflow: 'standard', request: '在 README 里加一节安装' } }
+    }
+    return { reply: '提了一个任务' }
+  }
+}
+
+test('task proposals show on the page with their code and the used repos; creating needs the code, takes the edits, starts the task and records web', async () => {
+  let repo = ''
+  const s = await serve(() => proposingTask(() => repo))
+  try {
+    repo = withRepo(s)
+    const lines = await s.say({ text: '建个任务' })
+    const chat = (lines.at(-1) as { chat: string }).chat
+    const v = await s.view(chat)
+    assert.deepEqual(v.repos, [repo])
+    const [t] = v.taskProposals
+    assert.equal(t!.state, 'pending')
+    assert.match(t!.code ?? '', /^[0-9a-f]{8}$/)
+    const create = async (body: Record<string, unknown>) => (await (await s.post(`/api/chats/tasks/${t!.proposal.id}/create`, body)).json()) as CreateChatTaskResponse
+    const missing = await create({})
+    assert.ok(!missing.ok)
+    assert.match(missing.error, /需要 confirm/)
+    const wrong = await create({ confirm: '00000000' })
+    assert.ok(!wrong.ok)
+    assert.match(wrong.error, /确认码对不上/)
+    const bad = await create({ confirm: t!.code, request: 42 })
+    assert.ok(!bad.ok)
+    assert.equal(s.started.length, 0)
+    const ok = await create({ confirm: t!.code, request: '加一节安装和一节测试' })
+    assert.ok(ok.ok, JSON.stringify(ok))
+    assert.deepEqual(s.started, [ok.task], 'the task is started like one made on the new-task page')
+    assert.equal(s.store.get(ok.task)!.request, '加一节安装和一节测试')
+    const after = (await s.view(chat)).taskProposals[0]!
+    assert.equal(after.state, 'created')
+    assert.equal(after.proposal.created?.actor, 'web')
+    assert.equal(after.code, undefined)
+    const again = await create({ confirm: t!.code })
+    assert.ok(!again.ok)
+    assert.match(again.error, /已经创建过/)
+  } finally {
+    await s.close()
+  }
+})
+
+test('revising from the page streams like any turn; the old proposal shows as replaced and cannot be saved', async () => {
+  let revising = false
+  const s = await serve(std => ({ results, prompt }) => {
+    if (/重新提一版/.test(prompt)) revising = true
+    if (results.length === 0) return { tool: propose, args: { kind: 'workflow', name: 'standard', content: std().replace(/^description: .*$/m, `description: ${revising ? '第二版' : '第一版'}`), rationale: '改说明' } }
+    return { reply: '提了' }
+  })
+  try {
+    const first = await s.say({ text: '改一下说明' })
+    const chat = (first.at(-1) as { chat: string }).chat
+    const old = (await s.view(chat)).proposals[0]!.proposal.id
+    const bad = await s.say({ text: '改', revises: 'x' })
+    assert.deepEqual(bad.at(-1), { type: 'done', ok: false, error: 'revises 必须是提议号' })
+    const lines = await s.say({ text: '说明改成第二版', revises: old })
+    assert.deepEqual(lines.at(-1), { type: 'done', ok: true, chat })
+    const v = await s.view(chat)
+    assert.equal(v.proposals[0]!.state, 'replaced')
+    assert.equal(v.proposals[1]!.proposal.revises, old)
+    const said = v.log.at(-2)
+    assert.equal(said?.role === 'user' ? said.revises : undefined, old)
+    const r = await s.save(old)
+    assert.ok(!r.ok)
+    assert.match(r.error, /已经有新的一版/)
+  } finally {
+    await s.close()
+  }
+})
+
+test('dropping from the page: a dropped proposal cannot be saved or revised, a dropped task proposal cannot be created; the drop is recorded as web', async () => {
+  let repo = ''
+  const s = await serve(std => {
+    let n = 0
+    return ({ results }) => {
+      if (results.length === 0 && n++ === 0) return { tool: propose, args: { kind: 'workflow', name: 'standard', content: std().replace(/^description: .*$/m, 'description: 新说明'), rationale: '改说明' } }
+      if (results.length === 1 && n === 1) return { tool: `mcp__${MCP_NAME}__${PROPOSE_TASK_TOOL}`, args: { title: '加安装说明', repo, workflow: 'standard', request: '加一节安装' } }
+      return { reply: '提了' }
+    }
+  })
+  try {
+    repo = withRepo(s)
+    const lines = await s.say({ text: '改说明，再建个任务' })
+    const chat = (lines.at(-1) as { chat: string }).chat
+    const v = await s.view(chat)
+    const p = v.proposals[0]!.proposal.id
+    const t = v.taskProposals[0]!
+    const drop = async (path: string) => (await (await s.post(path, {})).json()) as DropChatProposalResponse
+    assert.deepEqual(await drop(`/api/chats/proposals/${p}/drop`), { ok: true })
+    assert.deepEqual(await drop(`/api/chats/tasks/${t.proposal.id}/drop`), { ok: true })
+    const again = await drop(`/api/chats/proposals/${p}/drop`)
+    assert.ok(!again.ok)
+    assert.match(again.error, /已经放弃了/)
+    const after = await s.view(chat)
+    assert.equal(after.proposals[0]!.state, 'dropped')
+    assert.equal(after.proposals[0]!.proposal.dropped?.actor, 'web')
+    assert.equal(after.taskProposals[0]!.state, 'dropped')
+    const saved = await s.save(p)
+    assert.ok(!saved.ok)
+    assert.match(saved.error, /已经放弃了/)
+    const created = (await (await s.post(`/api/chats/tasks/${t.proposal.id}/create`, { confirm: t.code })).json()) as CreateChatTaskResponse
+    assert.ok(!created.ok)
+    assert.match(created.error, /已经放弃了/)
+    const revised = await s.say({ text: '再改', revises: p })
+    assert.match((revised.at(-1) as { error: string }).error, /已经放弃了/)
+    // 同源检查和别的写接口一样。
+    const foreign = await s.post(`/api/chats/tasks/${t.proposal.id}/drop`, {}, 'http://evil.example')
+    assert.notEqual(foreign.status, 200)
+    assert.equal((await s.post('/api/chats/tasks/x/drop', {})).status, 404)
   } finally {
     await s.close()
   }

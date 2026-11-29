@@ -10,7 +10,7 @@ import type { Comparison } from '../engine/compare.ts'
 import type { Signal } from '../engine/evidence.ts'
 import type { Usage } from '../engine/types.ts'
 import type { Refused } from '../improve/parse.ts'
-import type { ChatDetail, ChatMetrics, ProposalView } from '../chat/types.ts'
+import type { ChatDetail, ChatMetrics, ProposalView, TaskProposalView } from '../chat/types.ts'
 
 /** 卡点上的一次验收结论。by：human 是人，否则是验收的角色。 */
 export type GateDecision = { round: number; by: string; pass: boolean; comment: string; at: number }
@@ -155,8 +155,11 @@ export type AuthorizeUserResponse = { ok: true; url: string } | { ok: false; err
 export type RevokeUserResponse = { ok: true; warning?: string } | { ok: false; error: string }
 export type RegisterAppResponse = { ok: true; action: string; fields: Record<string, string> } | { ok: false; error: string }
 
-/** 对话页：对话记录、提议（状态和权限按现在的平台状态算，见 src/chat/save.ts 的 viewProposal）和用量。 */
-export type ChatView = ChatDetail & { proposals: ProposalView[]; metrics: ChatMetrics }
+/**
+ * 对话页：对话记录、约定的提议（状态和权限按现在的平台状态算，见 src/chat/save.ts 的 viewProposal）、任务提议（可以创建时带确认码，
+ * 见 src/chat/create.ts 的 viewTaskProposal）、任务用过的仓库（卡片上改仓库时选）和用量。
+ */
+export type ChatView = ChatDetail & { proposals: ProposalView[]; taskProposals: TaskProposalView[]; repos: string[]; metrics: ChatMetrics }
 
 /**
  * 发话接口按行推送（application/x-ndjson），一行一个：
@@ -176,3 +179,16 @@ export type ChatStreamLine =
 /** 保存一条提议。confirm：涉及权限改动时页面上显示的确认码（等于命令行的 --allow-permissions）。 */
 export type SaveChatProposalRequest = { confirm?: string; note?: string }
 export type SaveChatProposalResponse = { ok: true; version: number; permissions: string[] } | { ok: false; error: string; permissions?: string[]; code?: string }
+
+/**
+ * 按一条任务提议创建任务（建好就开始运行）。confirm：页面上的确认码；repo、workflow、request：人在卡片上改过的项，不给的用提议里的。
+ * 接口：POST /api/chats/tasks/<任务提议号>/create。
+ */
+export type CreateChatTaskRequest = { confirm: string; repo?: string; workflow?: string; request?: string }
+export type CreateChatTaskResponse = { ok: true; task: string } | { ok: false; error: string }
+
+/** 放弃一条提议（「不保存」）或任务提议（「不创建」）：POST /api/chats/proposals/<提议号>/drop、/api/chats/tasks/<任务提议号>/drop，请求体 {}。 */
+export type DropChatProposalResponse = { ok: true } | { ok: false; error: string }
+
+/** 发话的请求体（POST /api/chats）：不给 chat 是新建对话；给 revises（提议号）是请 agent 按这句话重提那条提议，不用给 chat。 */
+export type ChatSendRequest = { text: string; chat?: string; revises?: number }

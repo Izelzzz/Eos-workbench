@@ -229,3 +229,39 @@ test('eos chat revise asks the agent again; eos chat show marks the sentence and
   assert.equal((text.match(/chat revise/g) ?? []).length, 1, 'only the new version offers revise')
   await assert.rejects(run(['revise', 'x', '改']), /需要提议号/)
 })
+
+test('eos chat drop marks a proposal as dropped: show says so, and it cannot be saved, revised or dropped again', async () => {
+  const p = platform()
+  const a = agent(p, [])
+  const out: string[] = []
+  const run = (args: string[]) =>
+    chatCommand(args, {
+      chats: p.chats,
+      data: p.data,
+      conventions: p.conventions,
+      executor: () => a.ex,
+      dataDir: p.dir,
+      redact: p.redact,
+      now: () => 100,
+      say: s => void out.push(s),
+      fail: s => {
+        throw new Error(s)
+      },
+    })
+  await run(['new', '改一下 standard 的说明'])
+  const chatId = p.chats.list()[0]!.id
+  out.length = 0
+  await run(['show', chatId])
+  assert.match(out.join('\n'), /放弃：npm run eos -- chat drop 1/)
+  await run(['drop', '1'])
+  assert.match(out.at(-1)!, /已放弃提议 #1/)
+  out.length = 0
+  await run(['show', chatId])
+  assert.match(out.join('\n'), /状态：已放弃（cli，/)
+  assert.ok(!/chat (save|revise|drop) 1/.test(out.join('\n')), 'a dropped proposal offers no commands')
+  assert.equal(p.chats.proposal(1)!.dropped?.actor, 'cli')
+  await assert.rejects(run(['drop', '1']), /已经放弃了/)
+  await assert.rejects(run(['revise', '1', '改']), /已经放弃了/)
+  assert.ok(!p.save(1).ok)
+  await assert.rejects(run(['drop', '1', '多余']), /需要提议号/)
+})
