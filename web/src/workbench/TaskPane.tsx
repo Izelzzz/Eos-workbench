@@ -10,7 +10,7 @@ const POLL_MS = 3000
 
 /**
  * 右栏里的任务详情：阶段、过程和改动；可以返回进行中的任务，或打开完整页面。
- * row 是进行中的任务那一行的数据（节点、进度）：任务结束后它不在列表里了，用打开时最后一次看到的。
+ * row 是进行中的任务那一行的数据（节点、进度）：任务结束后它不在列表里了，用最后一次看到的那一行。
  */
 export function TaskPane({ row, onBack }: { row: WorkbenchTask; onBack: () => void }) {
   const [task, setTask] = useState<TaskDetail>()

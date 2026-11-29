@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { Workbench as Data, WorkbenchTask } from '../api.ts'
 import { ActiveTasks } from './ActiveTasks.tsx'
 import { PendingList } from './PendingList.tsx'
@@ -16,8 +16,12 @@ export function Workbench({ data, error }: { data: Data | undefined; error: stri
   // 右栏里打开的任务：点进行中的一行时原地换成它的详情，返回时回到列表，焦点回到那一行
   const [open, setOpen] = useState<WorkbenchTask>()
   const [returnTo, setReturnTo] = useState<string>()
-  // 打开的任务还在进行中时用最新的一行（进度会变），结束后保留最后一次看到的
-  const row = open === undefined ? undefined : (data?.active.find(t => t.id === open.id) ?? open)
+  // 打开的任务还在进行中时跟着最新的一行（进度会变）；它离开列表（结束）后保留最后一次看到的那一行
+  const live = open === undefined ? undefined : data?.active.find(t => t.id === open.id)
+  useEffect(() => {
+    if (live !== undefined && live !== open) setOpen(live)
+  }, [live, open])
+  const row = live ?? open
   const sections: Record<SectionId, (d: Data) => ReactNode> = {
     pending: d => <PendingList key="pending" items={d.pending} />,
     active: d =>

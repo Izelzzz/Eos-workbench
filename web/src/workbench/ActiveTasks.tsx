@@ -9,7 +9,11 @@ export function ActiveTasks({ tasks, total, onOpen, focus }: { tasks: WorkbenchT
   // 从任务详情返回时，焦点回到刚才打开的那一行
   useEffect(() => {
     const i = focus === undefined ? -1 : tasks.findIndex(t => t.id === focus)
-    if (i >= 0) list.current?.querySelectorAll<HTMLElement>('[data-slot=task-row] button')[i]?.focus()
+    if (focus === undefined) return
+    // 那个任务已经不在列表里（结束了）时，焦点放到第一行，没有行时放到区块标题
+    const rows = list.current?.querySelectorAll<HTMLElement>('[data-slot=task-row] button')
+    const target = rows?.[i >= 0 ? i : 0] ?? document.getElementById('wb-active')
+    target?.focus()
     // 只在返回（focus 变了）时移动焦点，列表刷新时不动
   }, [focus])
   return (
