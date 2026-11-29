@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Button, Field, FieldLabel, Textarea } from '../ui/index.ts'
 
 /**
@@ -29,19 +29,25 @@ export function Decision({
 }) {
   const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState('')
+  // 收起输入框后焦点回到「打回」「拒绝」按钮，不掉到页面开头
+  const opener = useRef<HTMLButtonElement>(null)
+  const close = () => {
+    setAsking(false)
+    requestAnimationFrame(() => opener.current?.focus())
+  }
   return (
     <div className="flex flex-col gap-3">
       {asking && (
         <Field>
           <FieldLabel htmlFor={`reason-${id}`}>{reasonLabel}</FieldLabel>
-          <Textarea id={`reason-${id}`} value={reason} onChange={e => setReason(e.target.value)} rows={3} autoFocus />
+          <Textarea id={`reason-${id}`} aria-required="true" value={reason} onChange={e => setReason(e.target.value)} rows={3} autoFocus />
         </Field>
       )}
       <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
         {extra}
         {asking ? (
           <>
-            <Button variant="ghost" disabled={busy !== undefined} onClick={() => setAsking(false)}>
+            <Button variant="ghost" disabled={busy !== undefined} onClick={close}>
               取消
             </Button>
             <Button variant="destructive" disabled={busy !== undefined || reason.trim() === ''} onClick={() => onSecondary(reason.trim())}>
@@ -50,7 +56,7 @@ export function Decision({
           </>
         ) : (
           <>
-            <Button variant="outline" disabled={busy !== undefined} onClick={() => setAsking(true)}>
+            <Button ref={opener} variant="outline" disabled={busy !== undefined} onClick={() => setAsking(true)}>
               {secondary.label}
             </Button>
             <Button disabled={busy !== undefined || primaryDisabled} onClick={onPrimary}>

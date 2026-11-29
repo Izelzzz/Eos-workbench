@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { TaskChanges, TaskDetail, WorkbenchItem } from '../api.ts'
 import { decideGate, getChanges, getTask } from '../api.ts'
 import { ago } from '../format.ts'
-import { Alert, Card, CardDescription, CardHeader, CardTitle, InfoList, InfoRow, Note } from '../ui/index.ts'
+import { Card, CardDescription, CardHeader, CardTitle, InfoList, InfoRow, Note } from '../ui/index.ts'
 import { CardMeta } from './CardMeta.tsx'
 import { Decision } from './Decision.tsx'
 import { excerpt } from './pane.ts'
@@ -26,12 +26,11 @@ export const historyLine = (decisions: { pass: boolean }[]) => {
 }
 
 /** 验收卡片：看被验收节点的产出和改动，通过，或写意见打回（交回修改，改完回到卡点） */
-export function GateCard({ item, onDone, reload }: { item: Gate; onDone: (notice?: string) => void; reload: () => void }) {
+export function GateCard({ item, onDone, reload, notify }: { item: Gate; onDone: (notice?: string) => void; reload: () => void; notify: (message: string) => void }) {
   const [gate, setGate] = useState<GateInfo>()
   const [changes, setChanges] = useState<TaskChanges | 'error'>()
   const [detailError, setDetailError] = useState(false)
   const [busy, setBusy] = useState<'primary' | 'secondary'>()
-  const [error, setError] = useState<string>()
   useEffect(() => {
     let stopped = false
     getTask(item.taskId).then(
@@ -48,11 +47,11 @@ export function GateCard({ item, onDone, reload }: { item: Gate; onDone: (notice
   }, [item.taskId])
   const decide = async (pass: boolean, comment: string) => {
     setBusy(pass ? 'primary' : 'secondary')
-    setError(undefined)
     const r = await decideGate(item.taskId, { gate: item.node, round: item.round, pass, comment })
     if (!r.ok) {
       setBusy(undefined)
-      setError(r.error)
+      // 错误放到区块顶上：多半是别处已经处理过（或提案过期了），刷新后这张卡片会消失，错误不能跟着卡片一起没了
+      notify(`「${item.title || item.taskId}」没有成功：${r.error}`)
       // 多半是别处（任务页、命令行）已经下了结论：马上刷新，过时的卡片不留着
       return reload()
     }
@@ -78,11 +77,6 @@ export function GateCard({ item, onDone, reload }: { item: Gate; onDone: (notice
           <b>「{gate.with}」的说明：</b>
           <span className="whitespace-pre-wrap wrap-anywhere">{excerpt(gate.output, 400)}</span>
         </Note>
-      )}
-      {error !== undefined && (
-        <Alert variant="destructive" role="alert">
-          {error}
-        </Alert>
       )}
       <Decision
         id={`g-${item.taskId}`}

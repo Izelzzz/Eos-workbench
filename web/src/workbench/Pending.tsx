@@ -24,6 +24,7 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
   // 做完之后还要人知道的事（例如已回答、但任务没能接着跑）：卡片消失后仍留在区块顶上，直到关掉
   const [notices, setNotices] = useState<string[]>([])
   const [current, setCurrent] = useState(0)
+  const notify = (message: string) => setNotices(prev => [...prev, message])
   const track = useRef<HTMLDivElement>(null)
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
   useEffect(() => {
@@ -193,9 +194,9 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
                   {i.kind === 'question' ? (
                     <QuestionCard item={i} onDone={notice => done(key, notice)} />
                   ) : i.kind === 'gate' ? (
-                    <GateCard item={i} onDone={notice => done(key, notice)} reload={reload} />
+                    <GateCard item={i} onDone={notice => done(key, notice)} reload={reload} notify={notify} />
                   ) : (
-                    <ProposalCard item={i} onDone={() => done(key)} reload={reload} />
+                    <ProposalCard item={i} onDone={() => done(key)} reload={reload} notify={notify} />
                   )}
                 </div>
               )
