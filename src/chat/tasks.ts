@@ -23,12 +23,21 @@ const hasControl = (s: string, allowLine: boolean): boolean =>
     if (allowLine && (c === 0x0a || c === 0x09)) return false
     return c < 0x20 || (c >= 0x7f && c <= 0x9f)
   })
-const line = (max: number) => z.string().min(1).max(max).refine(s => !hasControl(s, false), '不能有换行和控制字符')
+const line = (max: number) =>
+  z
+    .string()
+    .min(1)
+    .max(max)
+    .refine(s => !hasControl(s, false), '不能有换行和控制字符')
 const input = z.object({
   title: line(80),
   repo: line(512),
   workflow: line(64),
-  request: z.string().min(1).max(MAX_REQUEST_CHARS).refine(s => !hasControl(s, true), '不能有控制字符（换行、制表符以外）'),
+  request: z
+    .string()
+    .min(1)
+    .max(MAX_REQUEST_CHARS)
+    .refine(s => !hasControl(s, true), '不能有控制字符（换行、制表符以外）'),
 })
 
 export const proposeTaskToolSpec = () => ({
@@ -88,6 +97,9 @@ export const taskProposer = (o: {
     if (problem !== undefined) return fail(`工作流「${p.workflow}」不能用来建任务：${problem}`)
     count++
     const row = o.record({ chatId: o.chatId, call: o.call, title: p.title, input: { repo: p.repo, workflow: p.workflow, request: p.request } }, o.now())
-    return { text: `任务提议 #${row.id} 已记下：「${p.title}」。任务还没有创建：用户要先看过这条提议（可以改仓库、工作流和需求）再确认，才会创建。不要在回答里给出创建的命令，请用户去看这条提议。`, isError: false }
+    return {
+      text: `任务提议 #${row.id} 已记下：「${p.title}」。任务还没有创建：用户要先看过这条提议（可以改仓库、工作流和需求）再确认，才会创建。不要在回答里给出创建的命令，请用户去看这条提议。`,
+      isError: false,
+    }
   }
 }

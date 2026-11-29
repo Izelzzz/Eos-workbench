@@ -49,7 +49,16 @@ const platform = (checkExecutor?: ChatOptions['checkExecutor']) => {
   const source: DataSource = { store, conventions, changes: () => ({ base: 'b', head: 'h', files: [], omitted: 0 }), now: () => 100 }
   const chats = new ChatStore(store.db)
   const redact = (s: string) => redactText(s, [SECRET])
-  const opts = (executor: McpExecutor): ChatOptions => ({ chats, data: source, conventions, executor, dataDir: data, redact, now: () => 100, ...(checkExecutor === undefined ? {} : { checkExecutor }) })
+  const opts = (executor: McpExecutor): ChatOptions => ({
+    chats,
+    data: source,
+    conventions,
+    executor,
+    dataDir: data,
+    redact,
+    now: () => 100,
+    ...(checkExecutor === undefined ? {} : { checkExecutor }),
+  })
   /** 只建任务、不运行：和网页、命令行用的是同一个 Supervisor.create。 */
   const sup = new Supervisor({ store, executor: new FakeExecutor(async () => ''), dataDir: data })
   const created: CreateInput[] = []
@@ -90,7 +99,10 @@ test('list_repos lists the repos earlier tasks used, newest first: a remote repo
   const wf = p.conventions.resolve('standard')
   assert.ok(wf.ok)
   const upper = { forge: 'github', host: 'github.com', owner: 'Acme', name: 'App', cloneUrl: 'https://github.com/Acme/App.git', webUrl: 'https://github.com/Acme/App' }
-  p.store.create({ id: 't3', request: '大写', workflow: wf.workflow, workflowSource: wf.source, meta: { repo: '/mirror', worktree: '/w3', branch: 'eos/t3', baseSha: '0'.repeat(40), remote: upper } }, 3)
+  p.store.create(
+    { id: 't3', request: '大写', workflow: wf.workflow, workflowSource: wf.source, meta: { repo: '/mirror', worktree: '/w3', branch: 'eos/t3', baseSha: '0'.repeat(40), remote: upper } },
+    3,
+  )
   assert.deepEqual(
     usedRepos(p.store).map(r => [r.repo, r.tasks]),
     [
