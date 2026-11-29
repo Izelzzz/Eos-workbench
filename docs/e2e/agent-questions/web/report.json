@@ -1,19 +1,7 @@
 {
  "ok": true,
- "commit": "c41f0421cf91b3795a5aafe78ee5829c5f9b0046",
- "uncommitted": [
-  "scripts/workbench-web-e2e.ts",
-  "src/engine/machine.ts",
-  "src/executor/claude-code.ts",
-  "src/executor/dsh.ts",
-  "tests/claude-code-executor.test.ts",
-  "tests/engine.test.ts",
-  "tests/web.test.ts",
-  "web/src/Answer.tsx",
-  "web/src/styles.css",
-  "web/src/workbench/QuestionCard.tsx",
-  "web/src/workbench/QuestionFields.tsx"
- ],
+ "commit": "4ce831d2f4e5fa340851be5a5f335bc0e4a7cac5",
+ "uncommitted": [],
  "checks": {
   "首页 #/ 是工作台，导航当前项是「工作台」": true,
   "导航「工作台」的读屏名字带上件数，有小圆点": true,
@@ -21,6 +9,7 @@
   "进行中的任务：7 个，等你处理的四个在前": true,
   "进行中的任务：等你处理的四行有强调色圆点": true,
   "进度按工作流节点数分段：带卡点的任务 4 段，其余 3 段": true,
+  "宽屏：页面只有一屏高，卡片在左栏里自己滚（不把页面撑高）": true,
   "宽屏两栏：右栏 600px 宽、在左栏右边、通到页面底": true,
   "点一行任务：右栏原地换成任务详情，地址不变": true,
   "详情：焦点在「进行中的任务」返回按钮上": true,
@@ -52,7 +41,14 @@
   "一组提问：都回答后卡片淡出，任务接着跑，回答按问题逐个记下": true,
   "流程的提问：回答前没有程序在跑这个任务": true,
   "流程的提问：回答后自动继续，有程序在跑这个任务；没有留下提示": true,
-  "验收卡片：「去验收」链到任务页": true
+  "验收卡片：显示改动的文件数和行数、「build」的说明": true,
+  "验收卡片：「查看改动」链到任务页": true,
+  "验收卡片：点「打回」先要写意见，没写不能确认": true,
+  "验收卡片：「取消」收起输入框，焦点回到「打回」": true,
+  "验收卡片：通过后卡片淡出；结论记下，卡点是最后一步，任务完成": true,
+  "提案卡片：过期的提案写明会失败、到改进页重新生成，「批准」不能点": true,
+  "提案卡片：「看全文和证据」链到改进页": true,
+  "提案卡片：别处已经处理过时，错误留在区块顶上，卡片随刷新消失；提案是别处的结论（拒绝），没有等你处理的事时显示空状态": true
  },
  "errors": [],
  "shots": [
