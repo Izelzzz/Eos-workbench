@@ -1,25 +1,30 @@
 import { useState } from 'react'
 import type { WorkbenchItem } from '../api.ts'
-import { answerQuestion } from '../api.ts'
+import { answerQuestion, answerQuestions } from '../api.ts'
 import { ago } from '../format.ts'
-import { Alert, Button, Card, CardDescription, CardFooter, CardHeader, CardTitle, Field, FieldLabel, Option, OptionGroup, OptionOther, Textarea, type OptionAnswer } from '../ui/index.ts'
+import { Alert, Button, Card, CardDescription, CardFooter, CardHeader, CardTitle } from '../ui/index.ts'
 import { CardMeta } from './CardMeta.tsx'
+import { partsOf, QuestionFields, replyText, type Reply } from './QuestionFields.tsx'
 
 type Question = Extract<WorkbenchItem, { kind: 'question' }>
 
-/** 提问卡片：agent 或流程在等你回答。有选项时选一个或写「其他」，没有时直接写。回答后由平台让任务接着跑 */
+/**
+ * 提问卡片：agent 或流程在等你回答。每个问题有选项时选一个或写「其他」，没有时直接写；
+ * agent 一次问了几个问题时都回答了才能提交（分步的界面在下一步）。回答后由平台让任务接着跑
+ */
 export function QuestionCard({ item, onDone }: { item: Question; onDone: (notice?: string) => void }) {
   const q = item.question
-  const options = q.options ?? []
-  const [answer, setAnswer] = useState<OptionAnswer>()
-  const [text, setText] = useState('')
+  const parts = partsOf(q)
+  const [answers, setAnswers] = useState<Reply[]>(parts.map(() => undefined))
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string>()
-  const reply = (options.length > 0 ? (answer?.kind === 'option' ? answer.value : answer?.kind === 'other' ? answer.text : '') : text).trim()
+  const replies = answers.map(replyText)
+  const ready = replies.every(r => r !== '')
+  const set = (i: number, a: Reply) => setAnswers(prev => prev.map((x, j) => (j === i ? a : x)))
   const send = async () => {
     setSending(true)
     setError(undefined)
-    const r = await answerQuestion(item.taskId, q.id, reply)
+    const r = parts.length > 1 ? await answerQuestions(item.taskId, q.id, replies) : await answerQuestion(item.taskId, q.id, replies[0]!)
     if (!r.ok) {
       setSending(false)
       return setError(r.error)
@@ -36,27 +41,9 @@ export function QuestionCard({ item, onDone }: { item: Question; onDone: (notice
         <CardTitle level={3} tabIndex={-1} className="outline-hidden" id={`q-${item.taskId}`}>
           {item.title || item.taskId}
         </CardTitle>
-        {options.length > 0 && (
-          <CardDescription id={`qt-${item.taskId}`} className="whitespace-pre-wrap wrap-anywhere">
-            {q.text}
-          </CardDescription>
-        )}
+        {parts.length > 1 && <CardDescription>一共 {parts.length} 个问题，都回答了再提交。</CardDescription>}
       </CardHeader>
-      {options.length > 0 ? (
-        <OptionGroup legend="你的回答" aria-describedby={`qt-${item.taskId}`} className="[&>legend]:sr-only" value={answer} onValueChange={setAnswer}>
-          {options.map(o => (
-            <Option key={o} value={o} title={o} />
-          ))}
-          <OptionOther placeholder="其他…" />
-        </OptionGroup>
-      ) : (
-        <Field>
-          <FieldLabel htmlFor={`answer-${item.taskId}`} className="whitespace-pre-wrap wrap-anywhere">
-            {q.text}
-          </FieldLabel>
-          <Textarea id={`answer-${item.taskId}`} value={text} onChange={e => setText(e.target.value)} rows={3} />
-        </Field>
-      )}
+      <QuestionFields parts={parts} answers={answers} set={set} idPrefix={`q-${item.taskId}`} />
       {error !== undefined && (
         <Alert variant="destructive" role="alert">
           {error}
@@ -69,7 +56,7 @@ export function QuestionCard({ item, onDone }: { item: Question; onDone: (notice
         >
           看任务
         </a>
-        <Button disabled={reply === '' || sending} onClick={() => void send()}>
+        <Button disabled={!ready || sending} onClick={() => void send()}>
           {sending ? '正在回答…' : '回答'}
         </Button>
       </CardFooter>

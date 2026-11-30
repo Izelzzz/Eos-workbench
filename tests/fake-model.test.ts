@@ -140,18 +140,27 @@ const ccReq = (write: 'none' | 'worktree', ...messages: Message[]): Request => (
   system: [{ type: 'text', text: 'Environment:\n - Primary working directory: /data/my worktrees/t1\n - Is a git repository: true' }],
 })
 
-test('Claude Code：规划（只读，工具表里没有 Write）也认得出；提问换成 AskUserQuestion，带 header 和选项说明', () => {
+test('Claude Code：规划（只读，工具表里没有 Write）也认得出；提问换成 AskUserQuestion（一次两个问题），带 header 和选项说明', () => {
   const ask = decide(ccReq('none', prompt(ROLE.planner)))
   assert.equal(ask.kind === 'tool' && ask.name, 'AskUserQuestion')
   assert.deepEqual(ask.kind === 'tool' && ask.input, {
     questions: [
       {
         question: '函数名用 sum 还是 total？',
-        header: '问题',
+        header: '函数名',
         multiSelect: false,
         options: [
           { label: 'sum', description: 'sum' },
           { label: 'total', description: 'total' },
+        ],
+      },
+      {
+        question: '空数组返回什么？',
+        header: '空数组',
+        multiSelect: false,
+        options: [
+          { label: '0', description: '0' },
+          { label: '抛错', description: '抛错' },
         ],
       },
     ],

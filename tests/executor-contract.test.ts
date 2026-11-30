@@ -10,6 +10,7 @@ import { zstdCompressSync } from 'node:zlib'
 import { ClaudeCodeExecutor } from '../src/executor/claude-code.ts'
 import { DshExecutor } from '../src/executor/dsh.ts'
 import { checkExecutor, EXECUTORS, Executors, healthOf, modelKeySpecs } from '../src/executor/registry.ts'
+import type { AskHandler } from '../src/executor/types.ts'
 import type { AgentSpec, Capabilities, Executor, ExecutorContext, ExecutorKind } from '../src/executor/types.ts'
 import { needsOf } from '../src/executor/types.ts'
 import type { TraceEvent } from '../src/trace/types.ts'
@@ -93,7 +94,7 @@ test('每个登记的执行器都有接口测试的构造', () => {
 })
 
 const spec = (cwd: string): AgentSpec => ({ model: 'm', write: 'worktree', cwd, profile: { builtinTools: 'standard', denyTools: [], skills: [], mcp: [], background: false } })
-const ask = async () => ''
+const ask: AskHandler = async q => q.items.map(() => '')
 
 /** 每个执行器都要做到的。 */
 const contract = (make: () => Executor) => {

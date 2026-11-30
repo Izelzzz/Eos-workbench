@@ -58,6 +58,7 @@ flowchart TB
 - `send` 在 key 对应的会话里发一条消息，等它完成。同一个 key 总是同一个会话；消息里带 nonce。
 - `findReply`、`traceOf` 按 key 和 nonce 从执行器自己的会话日志里找回回复、回放 trace：平台崩溃后续跑时用。调用方传那次调用用的执行器名字，注册表只问那个执行器。
 - `release` 结束这个 worktree 占用的进程；`close` 结束全部。
+- `send` 带一个 `ask`：agent 中途提问时执行器调用它。一次提问是一组（`AgentQuestion.items`，每个问题有可选的标题、选项和选项的说明），`ask` 按问题的顺序交回同样多的回答。两个执行器的提问工具都能一次问几个问题，接口按组定，执行器不用把一组拆开或合并。平台把整组记成一个问题：每个问题都回答了才接受，记下的回答按问题逐个保存（`answers`），agent 一次问了几个问题时，另有一段合并文字（一行一个「序号. 【标题】问题：回答」）给只认一段文字的地方看；只有一个问题时这段文字就是回答本身。
 - 注册表本身实现 `Executor`。每种执行器第一次用到时才建：没用到的执行器装没装好，不影响别的执行器。
 - 平台给 runner 和对话的执行器是注册表外面包一层 `redacting()`（`src/credentials/redact.ts`）：回复、trace、提问、报错、失败的修法都先遮蔽凭据再交出去。
 
@@ -103,7 +104,7 @@ flowchart TB
 | 能力面 | profile 补丁，按指纹分进程 | 按调用给：`tools` 白名单、插件、`mcpServers`；`settingSources: []`，不读仓库和用户目录的设置、指令文件 |
 | 沙箱 | dsh 自己的 bwrap，用不了时 Landlock | 平台的 Landlock 启动器（`landlock.ts`）套住整个 Claude Code 进程，用不了时拒绝调用。可写的范围见「agent 在哪里运行」 |
 | 模型 key | 经环境变量交给 dsh 进程 | 不交给 Claude Code，见下一节 |
-| 提问 | `ask_user_question`，可以长时间挂起 | `AskUserQuestion` 经 `canUseTool` 交给平台，等待期间进程一直挂着 |
+| 提问 | `ask_user_question`，可以长时间挂起；回答是某个选项时按选中交回，否则按自己写的交回 | `AskUserQuestion` 经 `canUseTool` 交给平台，回答按问题写进 `answers`，等待期间进程一直挂着 |
 | 会话日志 | zstd 多帧的 jsonl，在 dsh 的数据目录 | 普通 jsonl，在 `<数据目录>/claude-code/sessions/<会话 id>/` 下 |
 | 部署 | 以 `eos-agent` 运行（`deploy/dsh-launch.mjs`） | 平台用 `setpriv` 切换到 `eos-agent`、清掉能力，再套 Landlock |
 | 默认模型 | `deepseek-flash` | `claude-sonnet-5-5` |
@@ -209,5 +210,6 @@ flowchart TB
 | 内置模板改成和执行器无关的提问说法后，dsh 照常提问（真实模型） | `docs/e2e/claude-code-executor/dsh-real/` |
 | 部署镜像里 Claude Code 的沙箱、用户、令牌：别的任务的 agent 和检查命令用不了上游 | `docs/e2e/claude-code-executor/docker-probe.log` |
 | 两个执行器跑同一个确定性 E2E | `docs/e2e/executor-ci/` |
+| 一次问一组问题：两个执行器都整组交给平台、按问题逐个交回（假模型一次问两个） | `tests/executor.test.ts`、`tests/claude-code-executor.test.ts`、`docs/e2e/agent-questions/` |
 | key 不进 Claude Code 和 agent；MCP 的令牌不在命令行和环境里；上游只认登记过的令牌 | `tests/claude-code-executor.test.ts` |
 | 交给 Claude Code 的 key，agent 能读到 | `poc/claude-code/README.md` 的「环境隔离」 |

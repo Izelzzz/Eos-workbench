@@ -825,17 +825,25 @@ export class DshExecutor implements Executor {
     return [...(block ?? '').matchAll(/^\s*-\s*`([^`]+)`/gm)].map(m => m[1]!).sort()
   }
 
-  private async answer(sessionId: string, questions: { id: string; question: string; options?: { label: string }[] }[], signal: AbortSignal) {
+  /** dsh 的 ask_user_question 一次可以问几个问题：整组交给平台，回答按问题 id 交回 */
+  private async answer(sessionId: string, questions: { id: string; question: string; detail?: string; header?: string; options?: { label: string; description?: string }[] }[], signal: AbortSignal) {
     const ask = this.asks.get(sessionId)
     if (ask === undefined) return { cancelled: true as const }
-    const answers = []
-    for (const q of questions) {
-      const options = q.options?.map(o => o.label)
-      const text = await ask({ id: q.id, text: q.question, ...(options === undefined ? {} : { options }) } satisfies AgentQuestion, signal)
-      const picked = options?.find(o => o === text.trim())
-      answers.push(picked === undefined ? { id: q.id, selected: [], custom: text } : { id: q.id, selected: [picked] })
+    const items = questions.map(q => ({
+      text: q.detail === undefined || q.detail.trim() === '' ? q.question : `${q.question}\n${q.detail}`,
+      ...(q.header === undefined || q.header.trim() === '' ? {} : { header: q.header }),
+      ...(q.options === undefined ? {} : { options: q.options.map(o => ({ label: o.label, ...(o.description === undefined ? {} : { description: o.description }) })) }),
+    }))
+    // 没有问题：不交给平台，否则任务会停在一个没有内容的提问上
+    if (items.length === 0) return { answers: [] }
+    const texts = await ask({ id: questions.map(q => q.id).join('+'), items } satisfies AgentQuestion, signal)
+    return {
+      answers: questions.map((q, i) => {
+        const text = (texts[i] ?? '').trim()
+        const picked = q.options?.find(o => o.label === text)?.label
+        return picked === undefined ? { id: q.id, selected: [], custom: text } : { id: q.id, selected: [picked] }
+      }),
     }
-    return { answers }
   }
 
   private rawLog(sessionId: string): Buffer | undefined {

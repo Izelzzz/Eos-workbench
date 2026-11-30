@@ -83,7 +83,7 @@ npm run eos -- run --repo <仓库路径或 GitHub 地址> "<需求>"
 | `run` | 创建任务并运行 |
 | `status [任务]` | 列出任务，或查看一个任务 |
 | `log <任务>` | 完整的对话记录、耗时和 token |
-| `answer <任务> "<回答>"` | 回答 agent 的提问 |
+| `answer <任务> "<回答>" …` | 回答 agent 的提问；agent 一次问了几个问题时，每个问题一个回答，按顺序 |
 | `resume <任务>`、`retry <任务>`、`abort <任务>` | 续跑、重试、中止 |
 | `workflows` | 列出内置的工作流 |
 | `doctor` | 检查运行环境 |

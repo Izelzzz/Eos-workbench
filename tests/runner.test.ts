@@ -25,6 +25,10 @@ const reviewOnce: Script = async ({ key }) => {
   return `回复 ${key}`
 }
 
+/** 只问一个问题、要一个回答：执行器接口的提问是一组，这里包成一个 */
+const one = (ask: AskHandler, id: string, text: string, signal: AbortSignal, options?: string[]) =>
+  ask({ id, items: [{ text, ...(options === undefined ? {} : { options: options.map(label => ({ label })) }) }] }, signal).then(a => a[0]!)
+
 test('runs the workflow to done, committing after every developer turn', async () => {
   ;(reviewOnce as any).n = 0
   const { store } = setup()
@@ -77,7 +81,7 @@ test('an agent question pauses the call until another process answers it', async
   const { store, path } = setup()
   const other = new Store(path)
   const ex = new FakeExecutor(async ({ key, ask }) => {
-    if (key.endsWith('/plan')) return `方案：${await ask({ id: 'n1', text: '红色还是绿色？', options: ['红色', '绿色'] }, new AbortController().signal)}`
+    if (key.endsWith('/plan')) return `方案：${await one(ask, 'n1', '红色还是绿色？', new AbortController().signal, ['红色', '绿色'])}`
     return key.endsWith('/review') ? PASS : '实现'
   })
   const answering = (async () => {
@@ -97,13 +101,40 @@ test('an agent question pauses the call until another process answers it', async
   )
 })
 
+test('a group of questions from one call is put to the user as one question; the agent gets one answer per question', async () => {
+  const { store, path } = setup()
+  const other = new Store(path)
+  const items = [{ header: '范围', text: '导出哪些任务？', options: [{ label: '全部' }, { label: '只要进行中的' }] }, { text: '文件用什么编码？' }]
+  let got: string[] = []
+  const ex = new FakeExecutor(async ({ key, ask }) => {
+    if (key.endsWith('/plan')) return ((got = await ask({ id: 'a+b', items }, new AbortController().signal)), '方案')
+    return key.endsWith('/review') ? PASS : '实现'
+  })
+  const answering = (async () => {
+    for (;;) {
+      const t = other.get('t')!
+      if (t.question !== undefined) {
+        assert.deepEqual(t.question.items, items)
+        assert.match(t.question.text, /【范围】导出哪些任务？[\s\S]*文件用什么编码？/)
+        return other.dispatch('t', { kind: 'answered', questionId: t.question.id, text: '', answers: ['全部', 'UTF-8'] }, 1, 'cli')
+      }
+      await new Promise(r => setTimeout(r, 2))
+    }
+  })()
+  const task = await runTask('t', { store, executor: ex, pollMs: 2 })
+  await answering
+  assert.equal(task.status, 'done')
+  assert.deepEqual(got, ['全部', 'UTF-8'])
+})
+
+// 也是升级的兼容：上一个进程记下的问题没有 items（旧格式），用一段文字回答（没有 answers），agent 照样拿到回答
 test('after a crash while waiting for an answer, the resent call reuses the open question', async () => {
   const { store, path } = setup()
   const first = store.get('t')!.pending as Call
   store.dispatch('t', { kind: 'asked', call: first.id, question: { id: 'n1', text: '红色还是绿色？' } }, 1, 'executor') // 上一个进程问到一半就退出了
   const other = new Store(path)
   const ex = new FakeExecutor(async ({ key, ask }) => {
-    if (key.endsWith('/plan')) return `方案：${await ask({ id: 'n1', text: '红色还是绿色？' }, new AbortController().signal)}`
+    if (key.endsWith('/plan')) return `方案：${await one(ask, 'n1', '红色还是绿色？', new AbortController().signal)}`
     return key.endsWith('/review') ? PASS : '实现'
   })
   setTimeout(() => other.dispatch('t', { kind: 'answered', questionId: 'q1', text: '红色' }, 2, 'cli'), 20)
@@ -199,7 +230,7 @@ test('after a crash, a resent call that asks something different replaces the st
   store.dispatch('t', { kind: 'asked', call: first.id, question: { id: 'n1', text: '红色还是绿色？' } }, 1, 'executor') // 上一个进程问的
   const other = new Store(path)
   const ex = new FakeExecutor(async ({ key, ask }) => {
-    if (key.endsWith('/plan')) return `方案：${await ask({ id: 'n1', text: '圆形还是方形？' }, new AbortController().signal)}`
+    if (key.endsWith('/plan')) return `方案：${await one(ask, 'n1', '圆形还是方形？', new AbortController().signal)}`
     return key.endsWith('/review') ? PASS : '实现'
   })
   // 另一个进程回答当前显示的问题
@@ -222,7 +253,7 @@ test('two questions asked at once in the same call are put to the user one after
   const ex = new FakeExecutor(async ({ key, ask }) => {
     if (!key.endsWith('/plan')) return key.endsWith('/review') ? PASS : '实现'
     const signal = new AbortController().signal
-    const [color, shape] = await Promise.all([ask({ id: 'a', text: '红色还是绿色？' }, signal), ask({ id: 'b', text: '圆形还是方形？' }, signal)])
+    const [color, shape] = await Promise.all([one(ask, 'a', '红色还是绿色？', signal), one(ask, 'b', '圆形还是方形？', signal)])
     return `${color}/${shape}`
   })
   const answers: Record<string, string> = { '红色还是绿色？': '绿色', '圆形还是方形？': '方形' }
@@ -251,8 +282,8 @@ test('a queued question that was cancelled before its turn is never put to the u
   const outcome: Record<string, string> = {}
   const ex = new FakeExecutor(async ({ key, ask }) => {
     if (!key.endsWith('/plan')) return key.endsWith('/review') ? PASS : '实现'
-    const a = ask({ id: 'a', text: 'A？' }, new AbortController().signal).then(x => (outcome.a = x))
-    const b = ask({ id: 'b', text: 'B？' }, cancelB.signal).then(
+    const a = one(ask, 'a', 'A？', new AbortController().signal).then(x => (outcome.a = x))
+    const b = one(ask, 'b', 'B？', cancelB.signal).then(
       x => (outcome.b = x),
       e => (outcome.b = `失败：${(e as Error).message}`),
     )

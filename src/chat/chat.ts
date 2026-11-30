@@ -258,7 +258,7 @@ export class Chats {
           cwd,
           profile: { ...CHAT_PROFILE, denyTools: [...CHAT_PROFILE.denyTools], skills: [], mcp: [endpoint.mcp] },
         },
-        ask: async () => '不能向用户提问：请直接回答，信息不够时在回答里说明还需要什么。',
+        ask: async q => q.items.map(() => '不能向用户提问：请直接回答，信息不够时在回答里说明还需要什么。'),
         onEvent: raw => {
           const e = redactDeep(raw, redact)
           events.push(e)

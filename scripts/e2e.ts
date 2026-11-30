@@ -84,7 +84,20 @@ const setupRepo = () => {
 const cli = (args: string[]) => spawn(process.execPath, ['--import', 'tsx', join(ROOT, 'src', 'cli.ts'), ...args, '--data', DATA], { cwd: ROOT, env })
 
 const cliSync = (...args: string[]) => execFileSync(process.execPath, ['--import', 'tsx', join(ROOT, 'src', 'cli.ts'), ...args, '--data', DATA], { cwd: ROOT, env, encoding: 'utf8' })
-const answer = (id: string, text: string) => cliSync('answer', id, text)
+const answer = (id: string, ...texts: string[]) => cliSync('answer', id, ...texts)
+
+/** agent 一次问了几个问题时，eos status 列出的每个问题的选项（没有选项的是 undefined）；只有一个问题时返回 undefined */
+const groupOptions = (id: string): (string[] | undefined)[] | undefined => {
+  const out = cliSync('status', id)
+  if (!/一共 \d+ 个问题/.test(out)) return undefined
+  const items: (string[] | undefined)[] = []
+  for (const line of out.split('\n')) {
+    if (/^\d+\. /.test(line)) items.push(undefined)
+    const opts = /^\s+选项：(.+)$/.exec(line)?.[1]
+    if (opts !== undefined && items.length > 0) items[items.length - 1] = opts.split(' / ')
+  }
+  return items
+}
 
 /** 任务完成后提交的修正（路线图 5c）：交给开发，在原来的会话和 worktree 里补一段 README。 */
 const CORRECTION = '补充：在仓库根目录的 README.md 里写一段 sum 函数的用法示例（中文说明，带代码块）。'
@@ -109,10 +122,11 @@ const drive = (args: string[], opts: { killAfter?: RegExp; killAtGate?: boolean 
       if (created) id = created[1]!
       if (line.startsWith('？ agent 提问')) {
         // 有选项就选第一个（原文照抄，执行器才会按"选中选项"回传），没有选项才回答 sum。
-        const options = /（选项：(.+)）$/.exec(line)?.[1]?.split(' / ')
-        const reply = options?.[0] ?? 'sum'
-        const out = answer(id, reply)
-        record(`[e2e] 用户回答「${reply}」：${out}`)
+        // 一次问了几个问题时（eos status 列出一组）：每个问题一个回答，按顺序
+        const group = groupOptions(id)
+        const replies = group === undefined ? [/（选项：(.+)）$/.exec(line)?.[1]?.split(' / ')?.[0] ?? 'sum'] : group.map(o => o?.[0] ?? 'sum')
+        const out = answer(id, ...replies)
+        record(`[e2e] 用户回答${replies.map(r => `「${r}」`).join('')}：${out}`)
       }
       if (line.startsWith('待回答')) {
         const out = answer(id, '按评审意见改，保留 sum 这个名字')
@@ -363,6 +377,10 @@ const checks = {
   '规划和评审是只读档位，开发是 workspace-write':
     sessions.plan!.presets.at(-1) === 'read-only' && sessions.review!.presets.at(-1) === 'read-only' && sessions.build!.presets.at(-1) === 'workspace-write',
   'agent 主动提问并收到回答': task.log.some(e => e.type === 'question' && e.question.source === 'agent') && task.log.some(e => e.type === 'answer'),
+  // 假模型一次问两个问题（真实模型通常只问一个，这一项对它不检查什么）：每个问题都有自己的回答
+  '一组提问（如果有）按问题逐个回答': task.log.every(
+    e => e.type !== 'question' || (e.question.items?.length ?? 0) < 2 || task.log.some(a => a.type === 'answer' && a.questionId === e.question.id && a.answers?.length === e.question.items!.length),
+  ),
   '杀进程后续跑：没有重复记录同一个调用': new Set(ids).size === ids.length,
   '耗时和 token 都有记录': calls.every(c => c.ms > 0 && c.usage.input + c.usage.cacheRead > 0),
   'worktree 里 npm test 通过': testRun.ok,

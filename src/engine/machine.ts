@@ -476,18 +476,36 @@ export const reduce = (task: Task, event: Event, at: number): Step => {
     case 'asked': {
       if (task.pending === undefined || isCheck(task.pending) || task.pending.id !== event.call) return ignore(task, '不是当前这次调用')
       const open = task.status === 'waiting_user' && task.question?.call === event.call ? task.question : undefined
-      // 崩溃后重发这次调用：agent 问的还是同一个问题，就继续等原来的回答；问了别的，就换成新问题，旧问题作废。
-      if (open !== undefined && open.text === event.question.text) return ignore(task, '同一个问题已经在等回答')
+      // 崩溃后重发这次调用：agent 问的还是同一个问题（两边都有 items 时每个问题、选项也一样；升级前记下的问题没有 items，只比文字），
+      // 就继续等原来的回答；问了别的，就换成新问题，旧问题作废。
+      const sameItems = open?.items === undefined || event.question.items === undefined || JSON.stringify(open.items) === JSON.stringify(event.question.items)
+      if (open !== undefined && open.text === event.question.text && sameItems) return ignore(task, '同一个问题已经在等回答')
       if (open === undefined && task.status !== 'running') return ignore(task, '不是当前这次调用')
-      return ok(ask(task, { source: 'agent', call: event.call, text: event.question.text, ...(event.question.options === undefined ? {} : { options: event.question.options }) }, at))
+      const q = event.question
+      return ok(
+        ask(
+          task,
+          { source: 'agent', call: event.call, text: q.text, ...(q.options === undefined ? {} : { options: q.options }), ...(q.items === undefined || q.items.length === 0 ? {} : { items: q.items }) },
+          at,
+        ),
+      )
     }
 
     case 'answered': {
       const q = task.question
       if (task.status !== 'waiting_user' || q?.id !== event.questionId) return ignore(task, '没有待回答的这个问题')
-      const text = event.text.trim()
+      // 一组提问（两个以上）：每个问题都要有回答，合在一起的说明按「问题：回答」一行一个
+      const items = q.items ?? []
+      if (items.length > 1) {
+        const answers = (event.answers ?? []).map(a => a.trim())
+        if (answers.length !== items.length) return ignore(task, `要回答全部 ${items.length} 个问题`)
+        if (answers.some(a => a === '')) return ignore(task, '每个问题的回答都不能为空')
+        const text = items.map((it, i) => `${i + 1}. ${it.header === undefined ? '' : `【${it.header}】`}${it.text}：${answers[i]}`).join('\n')
+        return ok(append({ ...task, question: undefined, status: 'running' }, { type: 'answer', at, questionId: q.id, text, answers }))
+      }
+      const text = (event.answers?.[0] ?? event.text).trim()
       if (text === '') return ignore(task, '回答不能为空')
-      const answered = append({ ...task, question: undefined, status: 'running' }, { type: 'answer', at, questionId: q.id, text })
+      const answered = append({ ...task, question: undefined, status: 'running' }, { type: 'answer', at, questionId: q.id, text, ...(items.length === 1 ? { answers: [text] } : {}) })
       return ok(q.source === 'agent' ? answered : onLoopAnswer(answered, text))
     }
 

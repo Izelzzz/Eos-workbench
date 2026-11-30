@@ -64,11 +64,11 @@ describe('每次工具调用前的检查（PreToolUse）', () => {
 
 test('提问：AskUserQuestion 的每个问题交给平台，回答写进 answers；别的调用放行', async () => {
   const asked: unknown[] = []
-  const can = answer(async q => (asked.push(q), 'blue'))
+  const can = answer(async q => (asked.push(q), ['blue']))
   const input = { questions: [{ question: '用哪种颜色？', header: '颜色', multiSelect: false, options: [{ label: 'red' }, { label: 'blue' }] }] }
   const r = await can('AskUserQuestion', input, { signal: new AbortController().signal, toolUseID: 't1' } as never)
   assert.deepEqual(r, { behavior: 'allow', updatedInput: { ...input, answers: { '用哪种颜色？': 'blue' } } })
-  assert.deepEqual(asked, [{ id: 't1-0', text: '用哪种颜色？', options: ['red', 'blue'] }])
+  assert.deepEqual(asked, [{ id: 't1', items: [{ text: '用哪种颜色？', header: '颜色', options: [{ label: 'red' }, { label: 'blue' }] }] }])
   assert.equal((await can('Bash', { command: 'ls' }, { signal: new AbortController().signal } as never))?.behavior, 'allow')
 })
 
@@ -245,12 +245,34 @@ const make = () => {
   return { root, ws, ex }
 }
 
+test('提问：AskUserQuestion 一次问几个问题时整组交给平台，回答按问题写回', async () => {
+  const asked: unknown[] = []
+  const can = answer(async q => (asked.push(q), ['全部', 'UTF-8']))
+  const input = {
+    questions: [
+      { question: '导出哪些任务？', header: '范围', multiSelect: false, options: [{ label: '全部', description: '包括已中止的' }, { label: '只要进行中的' }] },
+      { question: '文件用什么编码？', header: '', multiSelect: false, options: [] },
+    ],
+  }
+  const r = await can('AskUserQuestion', input, { signal: new AbortController().signal, toolUseID: 't2' } as never)
+  assert.deepEqual(r, { behavior: 'allow', updatedInput: { ...input, answers: { '导出哪些任务？': '全部', '文件用什么编码？': 'UTF-8' } } })
+  assert.deepEqual(asked, [
+    {
+      id: 't2',
+      items: [
+        { text: '导出哪些任务？', header: '范围', options: [{ label: '全部', description: '包括已中止的' }, { label: '只要进行中的' }] },
+        { text: '文件用什么编码？', options: [] },
+      ],
+    },
+  ])
+})
+
 describe('真的启动 Claude Code', () => {
   test('key 不进 Claude Code 和 agent：agent 的命令读到的只有一次性令牌；发到模型接口的是真 key；调用结束后令牌作废', async () => {
     const { ws, ex } = make()
     const from = fake.requests.length
     fake.reply = script(() => [{ tool: 'Bash', input: { command: `{ echo "$ANTHROPIC_API_KEY"; tr '\\0' '\\n' < /proc/$PPID/environ; env; } > ${ws}/seen.txt 2>&1; echo ok` } }])
-    await ex.send({ key: 'k/key', spec: spec(ws), prompt: '读环境', nonce: 'n1', ask: async () => '' })
+    await ex.send({ key: 'k/key', spec: spec(ws), prompt: '读环境', nonce: 'n1', ask: async q => q.items.map(() => '') })
     const seen = readFileSync(join(ws, 'seen.txt'), 'utf8')
     assert.ok(!seen.includes(REAL_KEY), 'agent 读不到真 key')
     const token = /^sk-ant-eos-[0-9a-f]+$/m.exec(seen)?.[0]
@@ -276,7 +298,7 @@ describe('真的启动 Claude Code', () => {
       { name: 'probe', command: process.execPath, args: [join(ROOT, 'tests', 'fixtures', 'codeword-mcp.mjs')], env: { CODEWORD: 'MCP-ENV-SECRET-7Q' } },
       { name: 'remote', url: 'http://127.0.0.1:9/mcp', headers: { authorization: 'Bearer MCP-HEADER-SECRET-9K' } },
     ]
-    await ex.send({ key: 'k/mcp', spec: spec(ws, { mcp }), prompt: '读命令行', nonce: 'n1', ask: async () => '' })
+    await ex.send({ key: 'k/mcp', spec: spec(ws, { mcp }), prompt: '读命令行', nonce: 'n1', ask: async q => q.items.map(() => '') })
     const seen = readFileSync(join(ws, 'cc.txt'), 'utf8')
     assert.ok(seen.includes('claude'), '读到了 Claude Code 进程的命令行')
     assert.doesNotMatch(seen, /MCP-HEADER-SECRET-9K|MCP-ENV-SECRET-7Q/)
@@ -288,12 +310,12 @@ describe('真的启动 Claude Code', () => {
     const { root, ws, ex } = make()
     const cmd = `echo x > ${ws}/in.txt; echo x > ${root}/out.txt; echo x > ${ROOT}/eos-cc-escape.txt; echo done`
     fake.reply = script(() => [{ tool: 'Bash', input: { command: cmd } }])
-    await ex.send({ key: 'k/w', spec: spec(ws), prompt: '写', nonce: 'n1', ask: async () => '' })
+    await ex.send({ key: 'k/w', spec: spec(ws), prompt: '写', nonce: 'n1', ask: async q => q.items.map(() => '') })
     assert.equal(existsSync(join(ws, 'in.txt')), true)
     assert.equal(existsSync(join(root, 'out.txt')), false)
     assert.equal(existsSync(join(ROOT, 'eos-cc-escape.txt')), false)
     rmSync(join(ws, 'in.txt'))
-    await ex.send({ key: 'k/r', spec: spec(ws, {}, 'none'), prompt: '写', nonce: 'n1', ask: async () => '' })
+    await ex.send({ key: 'k/r', spec: spec(ws, {}, 'none'), prompt: '写', nonce: 'n1', ask: async q => q.items.map(() => '') })
     assert.equal(existsSync(join(ws, 'in.txt')), false)
     await ex.close()
   })
@@ -306,7 +328,7 @@ describe('真的启动 Claude Code', () => {
       () => [{ tool: 'Bash', input: { command: 'echo hi' } }],
       r => ((result = lastToolResult(r)), [{ text: '完成' }]),
     )
-    await ex.send({ key: 'k/t', spec: spec(ws, { denyTools: ['bash', 'web', 'subagent'] }), prompt: '跑命令', nonce: 'n1', ask: async () => '' })
+    await ex.send({ key: 'k/t', spec: spec(ws, { denyTools: ['bash', 'web', 'subagent'] }), prompt: '跑命令', nonce: 'n1', ask: async q => q.items.map(() => '') })
     const tools = (fake.requests[from]?.body.tools ?? []).map(t => t.name)
     for (const t of ['Bash', 'Monitor', 'WebFetch', 'Agent', ...NEVER]) assert.ok(!tools.includes(t), t)
     assert.ok(tools.includes('Read'))
@@ -327,7 +349,7 @@ describe('真的启动 Claude Code', () => {
       spec: spec(ws, { skills: [{ name: 'codeword', content: '---\nname: codeword\ndescription: 问暗号时用\n---\n暗号是 SK-7Q2W。\n' }] }),
       prompt: '用技能',
       nonce: 'n1',
-      ask: async () => '',
+      ask: async q => q.items.map(() => ''),
     })
     assert.match(result, /SK-7Q2W/)
     const sent = JSON.stringify(fake.requests.slice(from).map(r => r.body))
@@ -362,7 +384,7 @@ describe('真的启动 Claude Code', () => {
       r => ((result += lastToolResult(r)), [{ text: '完成' }]),
     )
     const asked: string[] = []
-    await ex.send({ key: 'k/q', spec: spec(ws), prompt: '问我', nonce: 'n1', ask: async q => (asked.push(q.text), 'blue') })
+    await ex.send({ key: 'k/q', spec: spec(ws), prompt: '问我', nonce: 'n1', ask: async q => (asked.push(...q.items.map(i => i.text)), q.items.map(() => 'blue')) })
     assert.deepEqual(asked, ['用哪种颜色？'])
     assert.match(result, /blue/)
     assert.match(result, /不能起后台作业/)
@@ -376,7 +398,7 @@ describe('真的启动 Claude Code', () => {
     const other = spawn('sh', ['-c', 'sleep 60', 'sh', sessionIdFor('k/someone-else')], { stdio: 'ignore' })
     const exited = new Promise(ok => mine.on('exit', ok))
     fake.reply = r => [{ text: `claude-code：${stepOf(r)}` }]
-    await ex.send({ key: 'k/orphan', spec: spec(ws), prompt: '一', nonce: 'n1', ask: async () => '' })
+    await ex.send({ key: 'k/orphan', spec: spec(ws), prompt: '一', nonce: 'n1', ask: async q => q.items.map(() => '') })
     await exited
     assert.equal(mine.signalCode, 'SIGKILL')
     assert.equal(other.exitCode, null, '别的会话的进程还在')
@@ -389,7 +411,7 @@ describe('真的启动 Claude Code', () => {
     let started!: () => void
     const running = new Promise<void>(ok => (started = ok))
     fake.reply = script(() => (started(), [{ tool: 'Bash', input: { command: 'node -e "setTimeout(() => {}, 30000)" eos-release-probe' } }]))
-    const call = ex.send({ key: 'k/rel', spec: spec(ws), prompt: '一', nonce: 'n1', ask: async () => '' })
+    const call = ex.send({ key: 'k/rel', spec: spec(ws), prompt: '一', nonce: 'n1', ask: async q => q.items.map(() => '') })
     await running
     await new Promise(ok => setTimeout(ok, 1500))
     const t0 = Date.now()
@@ -403,22 +425,30 @@ describe('真的启动 Claude Code', () => {
     // 同一个 worktree 经过一个链接给出：续接，不当成别的目录
     symlinkSync(ws, join(root, 'link'))
     fake.reply = r => [{ text: `claude-code：${stepOf(r)}` }]
-    await ex.send({ key: 'k/rel', spec: spec(join(root, 'link')), prompt: '二', nonce: 'n2', ask: async () => '' })
+    await ex.send({ key: 'k/rel', spec: spec(join(root, 'link')), prompt: '二', nonce: 'n2', ask: async q => q.items.map(() => '') })
     await ex.close()
   })
 
   test('不续接工作目录不一样的会话；Landlock 用不了时拒绝调用', async () => {
     const { ws, ex } = make()
     fake.reply = r => [{ text: `claude-code：${r.body.model}` }]
-    const a = await ex.send({ key: 'k/c', spec: spec(ws), prompt: '一', nonce: 'n1', ask: async () => '' })
+    const a = await ex.send({ key: 'k/c', spec: spec(ws), prompt: '一', nonce: 'n1', ask: async q => q.items.map(() => '') })
     assert.equal(a.sessionId, sessionIdFor('k/c'))
     assert.equal(a.text, 'claude-code：claude-sonnet-5-5', '没写 model 时用执行器的默认模型')
     const other = join(ws, '..', 'other')
     mkdirSync(other)
-    await assert.rejects(ex.send({ key: 'k/c', spec: spec(other), prompt: '二', nonce: 'n2', ask: async () => '' }), /不再续接/)
+    await assert.rejects(ex.send({ key: 'k/c', spec: spec(other), prompt: '二', nonce: 'n2', ask: async q => q.items.map(() => '') }), /不再续接/)
     await ex.close()
     const off = new ClaudeCodeExecutor({ home: join(ws, '..', 'data2'), modelKey: () => REAL_KEY, target: fakeUrl, landlock: () => 'unusable' })
-    await assert.rejects(off.send({ key: 'k/x', spec: spec(ws), prompt: '一', nonce: 'n1', ask: async () => '' }), /Landlock 用不了/)
+    await assert.rejects(off.send({ key: 'k/x', spec: spec(ws), prompt: '一', nonce: 'n1', ask: async q => q.items.map(() => '') }), /Landlock 用不了/)
     await off.close()
   })
+})
+
+test('提问：AskUserQuestion 没有问题时不交给平台，直接放行', async () => {
+  let asked = 0
+  const can = answer(async q => (asked++, q.items.map(() => '')))
+  const r = await can('AskUserQuestion', { questions: [] }, { signal: new AbortController().signal, toolUseID: 't3' } as never)
+  assert.deepEqual(r, { behavior: 'allow', updatedInput: { questions: [], answers: {} } })
+  assert.equal(asked, 0)
 })

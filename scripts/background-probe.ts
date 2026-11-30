@@ -49,7 +49,7 @@ const isAlive = (pid: number) => {
 
 let report: Record<string, unknown> = {}
 try {
-  const reply = await ex.send({ key: 'probe/build', nonce: 'probe/c1', prompt, spec, ask: async () => '继续' })
+  const reply = await ex.send({ key: 'probe/build', nonce: 'probe/c1', prompt, spec, ask: async q => q.items.map(() => '继续') })
   const offered = ex.toolsOffered('probe/build')
   const log = JSON.stringify((ex as unknown as { readLog: (id: string) => unknown[] }).readLog.call(ex, (await import('../src/executor/dsh.ts')).sessionIdFor('probe/build')))
   const bgPid = existsSync(pidFile) ? Number(readFileSync(pidFile, 'utf8').trim()) : undefined
@@ -64,7 +64,7 @@ try {
 
   // 下一次调用：重新启动 dsh、续接会话。
   const t1 = Date.now()
-  const again = await ex.send({ key: 'probe/build', nonce: 'probe/c2', prompt: '只回复：好的', spec, ask: async () => '继续' })
+  const again = await ex.send({ key: 'probe/build', nonce: 'probe/c2', prompt: '只回复：好的', spec, ask: async q => q.items.map(() => '继续') })
   const restartMs = Date.now() - t1
 
   const checks = {
