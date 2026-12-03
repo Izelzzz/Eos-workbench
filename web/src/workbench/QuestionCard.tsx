@@ -1,16 +1,17 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { WorkbenchItem } from '../api.ts'
 import { answerQuestion, answerQuestions } from '../api.ts'
 import { ago } from '../format.ts'
-import { Alert, Button, Card, CardDescription, CardFooter, CardHeader, CardTitle } from '../ui/index.ts'
+import { Alert, Button, Card, CardFooter, CardHeader, CardTitle } from '../ui/index.ts'
 import { CardMeta } from './CardMeta.tsx'
 import { partsOf, QuestionFields, replyText, type Reply } from './QuestionFields.tsx'
+import { QuestionSteps } from './QuestionSteps.tsx'
 
 type Question = Extract<WorkbenchItem, { kind: 'question' }>
 
 /**
  * 提问卡片：agent 或流程在等你回答。每个问题有选项时选一个或写「其他」，没有时直接写；
- * agent 一次问了几个问题时都回答了才能提交（分步的界面在下一步）。回答后由平台让任务接着跑
+ * agent 一次问了几个问题时一步一个问题，最后在汇总上提交（QuestionSteps）。回答后由平台让任务接着跑
  */
 export function QuestionCard({ item, onDone }: { item: Question; onDone: (notice?: string) => void }) {
   const q = item.question
@@ -34,16 +35,9 @@ export function QuestionCard({ item, onDone }: { item: Question; onDone: (notice
     if (r.resumeNeeded) return onDone(`已回答「${item.title || item.taskId}」，但没有程序接着跑这个任务：到任务页点「继续」。`)
     onDone()
   }
-  return (
-    <Card aria-labelledby={`q-${item.taskId}`}>
-      <CardHeader>
-        <CardMeta kind="提问" parts={[item.repo, item.node, ago(item.at)]} />
-        <CardTitle level={3} tabIndex={-1} className="outline-hidden" id={`q-${item.taskId}`}>
-          {item.title || item.taskId}
-        </CardTitle>
-        {parts.length > 1 && <CardDescription>一共 {parts.length} 个问题，都回答了再提交。</CardDescription>}
-      </CardHeader>
-      <QuestionFields parts={parts} answers={answers} set={set} idPrefix={`q-${item.taskId}`} />
+  // 错误提示放在按钮上面；底部左边是「看任务」，右边是这一步的按钮
+  const footer = (buttons: ReactNode) => (
+    <>
       {error !== undefined && (
         <Alert variant="destructive" role="alert">
           {error}
@@ -56,10 +50,30 @@ export function QuestionCard({ item, onDone }: { item: Question; onDone: (notice
         >
           看任务
         </a>
-        <Button disabled={!ready || sending} onClick={() => void send()}>
-          {sending ? '正在回答…' : '回答'}
-        </Button>
+        {buttons}
       </CardFooter>
+    </>
+  )
+  return (
+    <Card aria-labelledby={`q-${item.taskId}`}>
+      <CardHeader>
+        <CardMeta kind="提问" parts={[item.repo, item.node, ago(item.at)]} />
+        <CardTitle level={3} tabIndex={-1} className="outline-hidden" id={`q-${item.taskId}`}>
+          {item.title || item.taskId}
+        </CardTitle>
+      </CardHeader>
+      {parts.length > 1 ? (
+        <QuestionSteps parts={parts} answers={answers} set={set} idPrefix={`q-${item.taskId}`} sending={sending} onSubmit={() => void send()} footer={buttons => footer(buttons)} />
+      ) : (
+        <>
+          <QuestionFields parts={parts} answers={answers} set={set} idPrefix={`q-${item.taskId}`} />
+          {footer(
+            <Button disabled={!ready || sending} onClick={() => void send()}>
+              {sending ? '正在回答…' : '回答'}
+            </Button>,
+          )}
+        </>
+      )}
     </Card>
   )
 }

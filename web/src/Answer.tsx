@@ -2,8 +2,8 @@
 import { useState } from 'react'
 import type { TaskDetail } from './api.ts'
 import { answerQuestion, answerQuestions } from './api.ts'
-import { Button } from './ui/index.ts'
-import { partsOf, QuestionFields, replyText, type Reply } from './workbench/QuestionFields.tsx'
+import { partsOf, replyText, type Reply } from './workbench/QuestionFields.tsx'
+import { QuestionSteps } from './workbench/QuestionSteps.tsx'
 
 type Props = { task: TaskDetail; onAnswered: (resumeNeeded: boolean) => void }
 
@@ -83,7 +83,7 @@ function SingleAnswer(props: Props) {
   )
 }
 
-/** 一组提问：每个问题有选项时选一个或写「其他」，没有时直接写；都有回答了才能提交。输入和工作台的提问卡片是同一个组件 */
+/** 一组提问：一步一个问题，最后在汇总上提交。和工作台的提问卡片是同一个组件（QuestionSteps） */
 function GroupAnswer(props: Props) {
   const q = props.task.question!
   const parts = partsOf(q)
@@ -91,14 +91,11 @@ function GroupAnswer(props: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const set = (i: number, a: Reply) => setAnswers(prev => prev.map((x, j) => (j === i ? a : x)))
-  const replies = answers.map(replyText)
-  const ready = replies.every(r => r !== '')
   const send = async () => {
-    if (!ready) return setError('每个问题都要回答')
     setBusy(true)
     setError(undefined)
     try {
-      const r = await answerQuestions(props.task.id, q.id, replies)
+      const r = await answerQuestions(props.task.id, q.id, answers.map(replyText))
       if (r.ok) props.onAnswered(r.resumeNeeded)
       else setError(r.error)
     } catch (e) {
@@ -108,29 +105,31 @@ function GroupAnswer(props: Props) {
     }
   }
   return (
-    <form
-      className="question"
-      aria-label="回答提问"
-      onSubmit={e => {
-        e.preventDefault()
-        void send()
-      }}
-    >
+    <section className="question" aria-label="回答提问">
       <div className="question-head">
         <b>agent 在等你回答 {parts.length} 个问题</b>
         <span className="muted">（{q.id}）</span>
       </div>
       <div className="question-fields">
-        <QuestionFields parts={parts} answers={answers} set={set} idPrefix={`answer-${q.id}`} disabled={busy} />
+        <QuestionSteps
+          parts={parts}
+          answers={answers}
+          set={set}
+          idPrefix={`answer-${q.id}`}
+          sending={busy}
+          onSubmit={() => void send()}
+          footer={buttons => (
+            <>
+              {error && (
+                <p className="error" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="question-actions">{buttons}</div>
+            </>
+          )}
+        />
       </div>
-      <Button type="submit" disabled={busy || !ready}>
-        {busy ? '提交中…' : '回答'}
-      </Button>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-    </form>
+    </section>
   )
 }
