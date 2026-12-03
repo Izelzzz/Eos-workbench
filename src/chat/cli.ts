@@ -113,7 +113,7 @@ export const chatCommand = async (
     const all = o.chats.list(sub === 'archived')
     if (all.length === 0) return o.say(sub === 'archived' ? '没有归档了的对话' : '还没有对话')
     for (const c of all) {
-      const outcome = outcomeOf(o.chats.proposals(c.id), o.chats.taskProposals(c.id))
+      const outcome = outcomeOf(o.chats.proposals(c.id), o.chats.taskProposals(c.id), (kind, name) => o.data.store.convention(kind, name)?.version)
       o.say(o.redact(`${c.id}  ${time(c.updatedAt)}  ${String(c.messages).padStart(3)} 条  ${c.title}${outcome.length === 0 ? '' : `\n    ${outcome.join('；')}`}`))
     }
     return

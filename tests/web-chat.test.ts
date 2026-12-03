@@ -518,6 +518,9 @@ test('the list says what each chat got done; a workflow proposal shows its chang
     assert.deepEqual((await list()).find(c => c.id === done.chat)?.outcome, ['提议修改工作流 standard，还没保存'])
     assert.equal((await s.save(p.proposal.id, { confirm: p.code })).ok, true)
     assert.deepEqual((await list()).find(c => c.id === done.chat)?.outcome, ['保存了工作流 standard 第 2 版'])
+    // 保存之后仍和它基于的版本比：改了什么不变
+    const saved = (await s.view(done.chat)).proposals[0]!
+    assert.deepEqual([saved.state, saved.stages?.changed, saved.stages?.stages.find(x => x.id === 'review')?.details], ['saved', 1, ['轮数 5 → 3']])
   } finally {
     await s.close()
   }

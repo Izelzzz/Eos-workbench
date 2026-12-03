@@ -60,8 +60,17 @@ test('角色：换了角色写「角色 a → b」；同一个角色的配置改
   const before = wf(PLAN + BUILD)
   const swapped = workflowChanges(before, wf(PLAN + '  - { id: build, kind: agent, role: planner, task: 实现, inputs: [plan] }\n'))
   assert.deepEqual(swapped.stages[1]!.details, ['角色 dev → planner'])
-  const tuned = workflowChanges(before, wf(PLAN + BUILD, '  planner: { prompt: 你负责规划 }\n  dev: { prompt: 你负责开发并写测试, write: worktree, model: deepseek-pro, skills: [] }\n  rev: { prompt: 你负责评审 }'))
+  const tuned = workflowChanges(
+    before,
+    wf(PLAN + BUILD, '  planner: { prompt: 你负责规划 }\n  dev: { prompt: 你负责开发并写测试, write: worktree, model: deepseek-pro, skills: [] }\n  rev: { prompt: 你负责评审 }'),
+  )
   assert.deepEqual(tuned.stages[1]!.details, ['角色 dev：模型 默认 → deepseek-pro', '角色 dev：提示词改了'])
+})
+
+test('卡点换了验收人（人 → agent）：只写「验收人」一条，不另写角色', () => {
+  const gate = (by: string) => wf(PLAN + BUILD + `  - { id: accept, kind: gate, with: build, task: 验收, ${by} }\n`)
+  const c = workflowChanges(gate('by: human'), gate('by: agent, role: rev, maxRounds: 2'))
+  assert.deepEqual(c.stages[2]!.details, ['验收人 人 → agent（最多打回 2 次）'])
 })
 
 test('新建的工作流（没有当前版本）：每个阶段都是新增；阶段以外的改动（说明）单独列', () => {

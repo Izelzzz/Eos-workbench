@@ -1,6 +1,6 @@
 // 约定提议改了什么：工作流按阶段（节点）列出改动，Agent 模板按字段列出改动；以及画板用的流程图（节点和连线）。
 // 纯函数：只看解析好的工作流和模板，不读文件、不访问网络。对话页的提议卡片和画板用它。
-import type { AgentConfig, AgentTemplate, Check, Role, Workflow, WorkflowNode } from './types.ts'
+import { roleOfNode, type AgentConfig, type AgentTemplate, type Check, type Role, type Workflow, type WorkflowNode } from './types.ts'
 
 /** 一个阶段：没改的、新增的、删掉的、改了的（details 是改了什么，一处一条）。 */
 export type StageChange = { id: string; kind: WorkflowNode['kind']; change: 'same' | 'added' | 'removed' | 'modified'; details: string[] }
@@ -65,8 +65,7 @@ export const agentConfigChanges = (before: AgentConfig, after: AgentConfig): str
 
 /** Agent 模板改了什么，一处一条；新建的模板（没有旧版本）列出它的主要设置 */
 export const templateChanges = (before: AgentTemplate | undefined, after: AgentTemplate): string[] => {
-  if (before === undefined)
-    return [`新建，模型 ${after.model ?? '默认'}，写入 ${after.write === 'none' ? '只读' : 'worktree'}${after.skills.length > 0 ? `，技能 ${list(after.skills)}` : ''}`]
+  if (before === undefined) return [`新建，模型 ${after.model ?? '默认'}，写入 ${after.write === 'none' ? '只读' : 'worktree'}${after.skills.length > 0 ? `，技能 ${list(after.skills)}` : ''}`]
   const out = (before.description ?? '') === (after.description ?? '') ? [] : ['说明改了']
   return [...out, ...agentConfigChanges(before, after)]
 }
@@ -82,14 +81,16 @@ const roleChanges = (bId: string | undefined, aId: string | undefined, bRole: Ro
   return [...out, ...agentConfigChanges(bRole, aRole).map(d => `角色 ${aId}：${d}`)]
 }
 
-const roleIdOf = (n: WorkflowNode): string | undefined => (n.kind === 'gate' ? (n.by.kind === 'agent' ? n.by.role : undefined) : n.role)
+const roleIdOf = (n: WorkflowNode): string | undefined => roleOfNode(n)
 
 /** 同一个节点（id 相同）在两个版本之间改了什么 */
 const nodeChanges = (b: WorkflowNode, a: WorkflowNode, bw: Workflow, aw: Workflow): string[] => {
   if (b.kind !== a.kind) return [`类型 ${b.kind} → ${a.kind}`]
   const bRole = roleIdOf(b)
   const aRole = roleIdOf(a)
-  const out = roleChanges(bRole, aRole, bRole === undefined ? undefined : bw.roles[bRole], aRole === undefined ? undefined : aw.roles[aRole])
+  // 卡点换了验收人（人和 agent 之间）时，下面的「验收人」一条已经说清楚，不再写「角色 无 → x」
+  const byChanged = a.kind === 'gate' && b.kind === 'gate' && a.by.kind !== b.by.kind
+  const out = byChanged ? [] : roleChanges(bRole, aRole, bRole === undefined ? undefined : bw.roles[bRole], aRole === undefined ? undefined : aw.roles[aRole])
   if (b.task !== a.task) out.push('工作说明改了')
   const inputs = setDiff(b.inputs, a.inputs)
   if (inputs !== undefined) out.push(`读的产出 ${inputs}`)

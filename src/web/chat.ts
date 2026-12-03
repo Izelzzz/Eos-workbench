@@ -56,7 +56,7 @@ export class WebChats {
   /** 对话列表，每个带上办成了什么（outcomeOf）；archived 时只列归档了的。 */
   list(archived = false): ChatListItem[] {
     return redactDeep(
-      this.chats.list(archived).map(c => ({ ...c, outcome: outcomeOf(this.chats.proposals(c.id), this.chats.taskProposals(c.id)) })),
+      this.chats.list(archived).map(c => ({ ...c, outcome: outcomeOf(this.chats.proposals(c.id), this.chats.taskProposals(c.id), (kind, name) => this.o.store.convention(kind, name)?.version) })),
       this.o.redact,
     )
   }
@@ -67,8 +67,14 @@ export class WebChats {
     return ok ? { ok: true } : { ok: false, error: `没有对话 ${id}` }
   }
 
+  /** 提议基于的那个版本的内容（新建的没有）：和它比，才是这条提议自己改的；保存之后、别人又存了新版本之后都不变 */
+  private baseContent(v: ProposalView): string | undefined {
+    const p = v.proposal
+    return p.baseVersion === undefined ? undefined : this.o.store.convention(p.kind, p.name, p.baseVersion)?.content
+  }
+
   /**
-   * 提议改了什么和画板用的流程图：按现在的平台状态解析提议的内容和当前版本（解析不了的不给，卡片上只显示说明）。
+   * 提议改了什么和画板用的流程图：和提议基于的版本比（不是现在的最新版本），按现在的平台状态解析（解析不了的不给，卡片上只显示说明）。
    * 工作流按阶段列出改动；模板按字段列出改动。
    */
   private changesOf(v: ProposalView): ProposalChanges {
@@ -76,12 +82,14 @@ export class WebChats {
     if (v.proposal.kind === 'workflow') {
       const after = parseWorkflow(v.proposal.content, lookup)
       if (!after.ok) return {}
-      const before = v.current === undefined ? undefined : parseWorkflow(v.current.content, lookup)
+      const base = this.baseContent(v)
+      const before = base === undefined ? undefined : parseWorkflow(base, lookup)
       return { stages: workflowChanges(before?.ok === true ? before.workflow : undefined, after.workflow), graph: flowGraph(after.workflow) }
     }
     const after = parseTemplate(v.proposal.content)
     if (!after.ok) return {}
-    const before = v.current === undefined ? undefined : parseTemplate(v.current.content)
+    const base = this.baseContent(v)
+    const before = base === undefined ? undefined : parseTemplate(base)
     return { fields: templateChanges(before?.ok === true ? before.template : undefined, after.template) }
   }
 
