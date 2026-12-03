@@ -77,6 +77,47 @@ chats.addProposal(
   },
   min(12) + 10_000,
 )
+// 第一个对话里也有一个任务提议（截图里两种卡片都在待确认）
+chats.addTaskProposal({ chatId: MAIN, call, title: 'doctor 输出 JSON', input: { repo: '/data/mirrors/eos-workbench', workflow: 'standard', request: REQUEST } }, min(12) + 12_000)
+// 操作卡片用的对话：评审改成 3 轮、超时改成 60 秒（放宽权限）；一个任务（仓库是真的 git 仓库，能建）；reviewer 模板改提示词和模型
+const repo = join(dir, 'demo')
+mkdirSync(repo)
+const g = (...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', '-c', 'commit.gpgsign=false', ...a], { cwd: repo })
+g('init', '-q', '-b', 'main')
+writeFileSync(join(repo, 'README.md'), '# demo\n')
+g('add', '.')
+g('commit', '-q', '-m', 'init')
+const ACT = 'c0f'
+chats.create({ id: ACT, firstMessage: '评审改成 3 轮，建个任务', actor: 'web' }, min(5))
+const actCall = say(ACT, '评审改成 3 轮，测试超时改成 60 秒；再建个任务；reviewer 模板换个模型。', '好的，下面是三处提议。', min(5))
+const reviewer = store.convention('template', 'reviewer')!
+const wfProposal = chats.addProposal(
+  {
+    chatId: ACT,
+    call: actCall,
+    kind: 'workflow',
+    name: 'standard',
+    baseVersion: standard.version,
+    content: standard.content.replace('maxRounds: 5\n    inputs: [spec]', 'maxRounds: 3\n    inputs: [spec]').replaceAll('timeoutSec: 600', 'timeoutSec: 60'),
+    rationale: '评审 3 轮',
+    permissions: [],
+  },
+  min(5) + 10_000,
+)
+chats.addTaskProposal({ chatId: ACT, call: actCall, title: '加安装说明', input: { repo, workflow: 'standard', request: '在 README.md 里加一节安装。' } }, min(5) + 11_000)
+chats.addProposal(
+  {
+    chatId: ACT,
+    call: actCall,
+    kind: 'template',
+    name: 'reviewer',
+    baseVersion: reviewer.version,
+    content: reviewer.content.replace(/^prompt: \|/m, 'model: deepseek-pro\nprompt: |'),
+    rationale: '换模型',
+    permissions: [],
+  },
+  min(5) + 12_000,
+)
 const credentials = new Credentials(join(dir, 'eos.db'), undefined)
 const web = new WebChats({
   store,
@@ -135,7 +176,7 @@ const composerBox = async (page: any) => page.getByLabel('对代理人说').loca
   check(
     '新对话：「要做什么？」、最近 4 个对话（最近的在前）、「全部对话」；顶栏的名字是「新对话」，右边没有「新对话」按钮',
     recent.length === 4 &&
-      recent[0]!.startsWith('给开发阶段加一条检查') &&
+      recent[0]!.startsWith('评审改成 3 轮') &&
       (await page.getByRole('link', { name: '全部对话' }).count()) === 1 &&
       (await page.getByRole('button', { name: '新对话' }).count()) === 1,
     recent,
@@ -154,9 +195,13 @@ const composerBox = async (page: any) => page.getByLabel('对代理人说').loca
   check('页面上没有需求原文以外的工具名', !(await page.content()).includes('propose_task') && !(await page.content()).includes('list_repos'))
   const inChat = await composerBox(page)
   check('输入框的位置和新对话里一样', home !== null && inChat !== null && Math.abs(home.y - inChat.y) < 1 && Math.abs(home.height - inChat.height) < 1, { home, inChat })
-  check('提议的卡片在提出它的那一轮回复后面', (await page.locator('[data-msg=assistant] ~ * .chat-proposal, [data-msg=assistant] + * .chat-proposal').count()) === 1)
+  check(
+    '卡片在提出它的那一轮回复后面：工作流修改和新任务',
+    JSON.stringify(await page.locator('[data-msg=assistant] ~ * section[data-slot=card]').evaluateAll((els: Element[]) => els.map(e => e.getAttribute('aria-label')))) ===
+      JSON.stringify(['修改：standard', '新任务：doctor 输出 JSON']),
+  )
   // 卡片的状态：勾上确认，换到别的对话再回来，勾选清掉
-  const allow = page.locator('.chat-allow input[type=checkbox]')
+  const allow = page.getByLabel('我看过上面的权限改动，确认要这样改')
   await allow.check()
   await page.getByRole('button', { name: /给开发阶段加一条检查/ }).click()
   await page.getByRole('menuitem', { name: /发布流程加一步安全扫描/ }).click()
@@ -164,8 +209,8 @@ const composerBox = async (page: any) => page.getByLabel('对代理人说').loca
   await page.getByText('release 一共 12 个阶段').waitFor()
   await page.getByRole('button', { name: /发布流程加一步安全扫描/ }).click()
   await page.getByRole('menuitem', { name: /给开发阶段加一条检查/ }).click()
-  await page.locator('.chat-allow input[type=checkbox]').waitFor()
-  check('换到别的对话再回来，卡片上的勾选清掉了', !(await page.locator('.chat-allow input[type=checkbox]').isChecked()))
+  await page.getByLabel('我看过上面的权限改动，确认要这样改').waitFor()
+  check('换到别的对话再回来，卡片上的勾选清掉了', !(await page.getByLabel('我看过上面的权限改动，确认要这样改').isChecked()))
   await page.getByRole('button', { name: '新对话' }).click()
   await page.waitForURL(/#\/chat$/)
   const back = await page
@@ -176,7 +221,7 @@ const composerBox = async (page: any) => page.getByLabel('对代理人说').loca
   check('「新对话」回到新对话的开头', back)
   await page.goto(`${base}/#/chat/all`)
   await page.getByRole('heading', { name: '全部对话' }).waitFor()
-  check('「全部对话」列出 5 个对话', (await page.locator('main li').count()) === 5)
+  check('「全部对话」列出 6 个对话', (await page.locator('main li').count()) === 6)
   // 发话的这一轮由页面拦下来、手动放行（不调用模型）：核对进行中换对话、新对话第一轮结束时的样子
   let release: (lines: unknown[]) => void = () => {}
   await page.route('**/api/chats', async (route: any) => {
@@ -198,7 +243,7 @@ const composerBox = async (page: any) => page.getByLabel('对代理人说').loca
   await page.waitForTimeout(800)
   check(
     '回复进行中换到别的对话：那一轮不显示在别的对话里；回复结束后仍停在换过去的对话',
-    midway === 0 && page.url().endsWith('#/chat/c0b') && (await page.getByText('release 一共 12 个阶段').count()) === 1 && (await page.locator('.chat-proposal').count()) === 0,
+    midway === 0 && page.url().endsWith('#/chat/c0b') && (await page.getByText('release 一共 12 个阶段').count()) === 1 && (await page.locator('section[data-slot=card]').count()) === 0,
     { midway, url: page.url() },
   )
   // 2. 新对话的第一句：回复结束、跳到这个对话的过程中不再闪回「要做什么？」
@@ -272,13 +317,142 @@ for (const scheme of ['light', 'dark'] as const)
       ['all', '#/chat/all', 'list'],
     ] as const) {
       const page = await open(width, scheme, hash)
-      await (ready === 'heading' ? page.getByRole('heading', { name: '要做什么？' }) : ready === 'proposal' ? page.locator('.chat-proposal') : page.locator('main li').first()).waitFor()
+      await (
+        ready === 'heading' ? page.getByRole('heading', { name: '要做什么？' }) : ready === 'proposal' ? page.locator('section[data-slot=card]').first() : page.locator('main li').first()
+      ).waitFor()
       if (width === 390) widths[`${scheme}-${name}`] = await page.evaluate(() => document.documentElement.scrollWidth)
       await stableShot(page, `chats-${name}-${scheme}-${width}.png`)
       await page.context().close()
     }
+// ---- 卡片的操作（对话 c0f）：新任务原地修改后创建；工作流修改勾选权限后保存；模板按字段列出、请它重提；处理过的卡片 ----
+{
+  const page = await open(1440, 'light', `#/chat/${ACT}`)
+  const card = (name: string) => page.locator(`section[data-slot=card][aria-label="${name}"]`)
+  const task = card('新任务：加安装说明')
+  await task.waitFor()
+  check(
+    '新任务卡片：仓库、工作流、需求三行；「不创建」「修改」「创建任务」；右上角「待确认」',
+    JSON.stringify(await task.locator('dt').allInnerTexts()) === '["仓库","工作流","需求"]' &&
+      (await task.getByRole('button', { name: '不创建' }).count()) === 1 &&
+      (await task.getByRole('button', { name: '修改' }).count()) === 1 &&
+      (await task.getByRole('button', { name: '创建任务' }).count()) === 1 &&
+      (await task.getByText('待确认').isVisible()),
+  )
+  await task.getByRole('button', { name: '修改' }).click()
+  check('「修改」：卡片原地变成表单（仓库、工作流可选，需求可改）', (await task.locator('select').count()) === 2 && (await task.locator('textarea').count()) === 1)
+  await task.locator('textarea').fill('在 README.md 里加一节安装，写清楚怎么装依赖。')
+  await task.getByRole('button', { name: '改好了' }).click()
+  check('「改好了」回到三行，需求是改过的', (await task.locator('dd').nth(2).innerText()) === '在 README.md 里加一节安装，写清楚怎么装依赖。')
+  await task.getByRole('button', { name: '创建任务' }).click()
+  await task.getByRole('status').filter({ hasText: '已创建任务' }).waitFor({ state: 'attached' })
+  await page.waitForTimeout(500)
+  const created = chats.taskProposals(ACT)[0]!.created
+  const style = async (el: any) => el.evaluate((e: Element) => ({ shadow: getComputedStyle(e).boxShadow, bg: getComputedStyle(e).backgroundColor }))
+  const handled = await style(task)
+  check(
+    '创建任务：用改过的需求建成（操作人 web）；卡片变成处理过的样子：内容留着、没有阴影、透明底、「待确认」淡出、按钮收起不能点；页面上不写结果，只给读屏',
+    created?.actor === 'web' &&
+      store.get(created.taskId)?.request === '在 README.md 里加一节安装，写清楚怎么装依赖。' &&
+      handled.shadow.split(/,(?![^(]*\))/).every((l: string) => l.trim() === 'none' || l.trim().startsWith('rgba(0, 0, 0, 0)')) &&
+      handled.bg === 'rgba(0, 0, 0, 0)' &&
+      (await task.locator('dd').nth(2).innerText()).startsWith('在 README.md') &&
+      (await task.getByText('待确认').evaluate((e: Element) => getComputedStyle(e).opacity)) === '0' &&
+      (await task.locator('[inert]').count()) === 1 &&
+      (await task.getByRole('status').evaluate((e: Element) => e.className.includes('sr-only'))),
+    { created, handled },
+  )
+
+  const wf = card('修改：standard')
+  check(
+    '工作流修改卡片：「5 个阶段，改了 2 个」；只列改到的阶段，一处一行（修改的小标签、阶段名、改了什么）',
+    (await wf.locator('p').first().innerText()) === '5 个阶段，改了 2 个' &&
+      JSON.stringify((await wf.locator('li').allInnerTexts()).map((l: string) => l.split('\n').slice(0, 2).join(' '))) === '["修改 test","修改 review"]' &&
+      (await wf.locator('li').filter({ hasText: 'review' }).innerText()).includes('轮数 5 → 3'),
+    { lines: await wf.locator('li').allInnerTexts(), head: await wf.locator('p').first().innerText() },
+  )
+  const save = wf.getByRole('button', { name: '保存', exact: true })
+  check('放宽权限：多一块说明，勾选之前「保存」不能点', (await wf.getByText('这次修改会放宽权限。').count()) === 1 && (await save.isDisabled()))
+  await wf.getByLabel('我看过上面的权限改动，确认要这样改').check()
+  await save.click()
+  await wf.getByRole('status').filter({ hasText: '已保存为第 2 版' }).waitFor({ state: 'attached' })
+  check('勾选后保存成新版本（操作人 web），卡片变成处理过的', store.convention('workflow', 'standard')?.version === 2 && store.convention('workflow', 'standard')?.actor === 'web')
+
+  const tpl = card('修改：Agent 模板 reviewer')
+  check(
+    '模板的提议：按字段一处一行',
+    (await tpl.locator('li').allInnerTexts()).some((t: string) => t.includes('模型 默认 → deepseek-pro')),
+    await tpl.locator('li').allInnerTexts(),
+  )
+  // 「修改」：输入一句话请它重提。发话由页面拦下：记下请求，往存储里放新的一版、把旧的标成被代替，再放行
+  let body: Record<string, unknown> | undefined
+  await page.route('**/api/chats', async (route: any) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    body = route.request().postDataJSON()
+    const old = chats.proposal(body!.revises as number)!
+    const seq = chats.append(ACT, { at: NOON, role: 'user', text: String(body!.text), actor: 'web', revises: old.id }) as number
+    chats.append(ACT, { at: NOON + 2, role: 'assistant', text: '改好了，这是新的一版。', call: { usage: zero, ms: 1, reads: [] } })
+    const next = chats.addProposal(
+      {
+        chatId: ACT,
+        call: `chat/${ACT}/${seq}`,
+        kind: 'template',
+        name: 'reviewer',
+        baseVersion: old.baseVersion,
+        content: old.content.replace('deepseek-pro', 'deepseek-flash'),
+        rationale: '按你说的',
+        permissions: [],
+        revises: old.id,
+      },
+      NOON + 1,
+    )
+    chats.markReplaced(old.id, next.id)
+    await route.fulfill({ status: 200, contentType: 'application/x-ndjson', body: `${JSON.stringify({ type: 'done', ok: true, chat: ACT })}\n` })
+  })
+  await tpl.getByRole('button', { name: '修改' }).click()
+  await tpl.getByLabel('哪里要改？代理人会按你说的重新提一版。').fill('模型用 flash')
+  await tpl.getByRole('button', { name: '让它重提' }).click()
+  await page.getByText('改好了，这是新的一版。').waitFor()
+  const tpls = page.locator('section[data-slot=card][aria-label="修改：Agent 模板 reviewer"]')
+  await page.waitForTimeout(300)
+  check(
+    '重提：带上提议号和这句话；旧的变成处理过的（已经有新的一版），新的一版待确认',
+    body?.revises === chats.proposals(ACT).find(p => p.kind === 'template' && p.replacedBy !== undefined)?.id &&
+      body?.text === '模型用 flash' &&
+      (await tpls.count()) === 2 &&
+      (await tpls.first().getByRole('status').innerText()) === '已经有新的一版' &&
+      !(await tpls.nth(1).getByRole('button', { name: '不保存' }).isDisabled()) &&
+      (await tpls.nth(1).getByText('待确认').isVisible()),
+    {
+      body,
+      count: await tpls.count(),
+      status: await tpls.first().getByRole('status').innerText(),
+      views: web.detail(ACT)?.proposals.map(v => [v.proposal.id, v.state, v.permissions]),
+      replaced: chats.proposals(ACT).map(p => [p.id, p.kind, p.replacedBy]),
+    },
+  )
+  await page.unroute('**/api/chats')
+  await tpls.nth(1).getByRole('button', { name: '不保存' }).click()
+  await tpls.nth(1).getByRole('status').filter({ hasText: '没有保存' }).waitFor({ state: 'attached' })
+  check('「不保存」：记下放弃（操作人 web），卡片变成处理过的', chats.proposals(ACT).at(-1)?.dropped?.actor === 'web')
+  // 换个对话再回来：处理过的卡片还是处理过的样子（状态来自服务端，不在页面里）
+  await page.goto(`${base}/#/chat/${MAIN}`)
+  await page.goto(`${base}/#/chat/${ACT}`)
+  await card('修改：standard').waitFor()
+  check('刷新后处理过的卡片仍是处理过的样子', (await page.locator('section[data-slot=card] [inert]').count()) === 4)
+  await page.context().close()
+}
+
+// 处理过的卡片：截图和 390 宽
+for (const scheme of ['light', 'dark'] as const)
+  for (const width of [1440, 390]) {
+    const page = await open(width, scheme, `#/chat/${ACT}`)
+    await page.locator('section[data-slot=card]').first().waitFor()
+    if (width === 390) widths[`${scheme}-handled`] = await page.evaluate(() => document.documentElement.scrollWidth)
+    await stableShot(page, `chats-handled-${scheme}-${width}.png`)
+    await page.context().close()
+  }
 check(
-  '390 宽不横向滚动（新对话、一个对话、全部对话）',
+  '390 宽不横向滚动（新对话、一个对话、全部对话、处理过的卡片）',
   Object.values(widths).every(w => w <= 390),
   widths,
 )

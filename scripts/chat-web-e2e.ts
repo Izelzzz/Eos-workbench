@@ -2,8 +2,8 @@
 // 核对：
 // - 导航里有「对话」，进去是新对话（「要做什么？」）；发出去之后、回复完成之前，页面上已经出现 agent 读了什么（按步推送）；发送前后输入框的位置不变；
 // - 回复完成后跳到这个对话，记录里有这一轮的回复和读了哪些数据；
-// - 提议显示差异（新建显示全文）和醒目的权限警告；没勾确认之前「保存」按钮不可用，勾上之后保存成第 1 版，操作人 web，备注写明来源和确认了的权限；
-// - 保存后提议显示「已保存」、不再有保存按钮；保存之前约定表一行都没变；
+// - 提议的卡片写明新建、有几个阶段和醒目的权限说明；没勾确认之前「保存」按钮不可用，勾上之后保存成第 1 版，操作人 web，备注写明来源和确认了的权限；
+// - 保存后卡片变成处理过的（按钮收起）；保存之前约定表一行都没变；
 // - 「全部对话」里有这个对话；在对话里接着说一句，记录变成 4 条；
 // - 1440 和 390 宽截图，390 宽不横向滚动，页面没有脚本错误；平台持有的模型 key 不在页面和对话记录里。
 // 用法：node --import tsx scripts/chat-web-e2e.ts [--fake] [端口]
@@ -139,10 +139,10 @@ try {
   const proposals = db()
     .prepare('SELECT id, kind, name FROM chat_proposals WHERE chat_id = ? AND voided IS NULL ORDER BY id')
     .all(chatId ?? '') as { id: number; kind: string; name: string }[]
-  const card = async (id: number) => page.locator(`section[aria-label="提议 #${id}"]`)
+  const card = async (id: number) => page.locator(`section[data-card-id="proposal-${id}"]`)
   let target: number | undefined
   for (const p of [...proposals].sort((a, b) => Number(b.name === 'review-only') - Number(a.name === 'review-only')))
-    if ((await (await card(p.id)).getByRole('button', { name: '保存' }).count()) === 1) {
+    if ((await (await card(p.id)).getByRole('button', { name: '保存', exact: true }).count()) === 1) {
       target = p.id
       break
     }
@@ -150,39 +150,34 @@ try {
   check('保存之前约定表一行都没变', conventionsDump() === before)
   if (target !== undefined) {
     const c = await card(target)
-    const fresh = await c.locator('.chat-proposal-head').textContent()
-    const warn = await c.locator('.chat-permissions').count()
-    const diffLines = await c.locator('pre.diff > div').count()
-    check('提议显示差异（新建显示全文）和醒目的权限警告', diffLines > 5 && warn === 1 && (fresh?.includes('新建') ?? false), { head: fresh, diffLines })
-    const button = c.getByRole('button', { name: '保存' })
+    const title = await c.getAttribute('aria-label')
+    const warn = await c.getByText('这次修改会放宽权限。').count()
+    const stages = await c.getByText(/个阶段，都是新的/).count()
+    check('新建的提议：卡片写明新建、有几个阶段，放宽权限时有醒目的说明', (title?.startsWith('新建：') ?? false) && warn === 1 && stages === 1, { title, warn, stages })
+    const button = c.getByRole('button', { name: '保存', exact: true })
     check('没勾确认之前「保存」不可用', await button.isDisabled())
-    await c.locator('.chat-allow input[type=checkbox]').check()
-    await c.locator('.chat-note').fill('E2E 网页确认')
+    await c.getByLabel('我看过上面的权限改动，确认要这样改').check()
     await page.screenshot({ path: join(SHOTS, 'chat-1440-proposal.png'), fullPage: true })
-    // 手机宽度下待确认的提议（权限警告、差异、确认框）。
+    // 手机宽度下待确认的提议（权限说明、确认框）。
     const narrow = await browser.newPage({ viewport: { width: 390, height: 844 } })
     narrow.on('pageerror', (e: Error) => errors.push(e.message))
     await narrow.goto(`${base}/#/chat/${chatId}`)
-    await narrow.locator('.chat-permissions').first().waitFor()
+    await narrow.getByText('这次修改会放宽权限。').first().waitFor()
     widths390.proposal = await narrow.evaluate(() => document.documentElement.scrollWidth)
     await narrow.screenshot({ path: join(SHOTS, 'chat-390-proposal.png'), fullPage: true })
     await narrow.close()
     await button.click()
-    await c.locator('.pill', { hasText: '已保存' }).waitFor({ timeout: 30_000 })
+    await c.getByRole('status').filter({ hasText: '已保存为第 1 版' }).waitFor({ state: 'attached', timeout: 30_000 })
     const name = proposals.find(p => p.id === target)!.name
     const row = db().prepare("SELECT version, actor, note, content FROM conventions WHERE kind = 'workflow' AND name = ? ORDER BY version DESC").get(name) as
       { version: number; actor: string; note: string; content: string } | undefined
     const proposed = db().prepare('SELECT content FROM chat_proposals WHERE id = ?').get(target) as { content: string }
     check(
       '勾上确认之后保存成第 1 版：操作人 web，备注写明对话、提议和确认了的权限，内容就是提议的内容',
-      row?.version === 1 &&
-        row.actor === 'web' &&
-        row.note.startsWith(`来自对话 ${chatId} 的提议 #${target}（确认了权限改动：`) &&
-        row.note.endsWith('）：E2E 网页确认') &&
-        row.content === proposed.content,
+      row?.version === 1 && row.actor === 'web' && row.note.startsWith(`来自对话 ${chatId} 的提议 #${target}（确认了权限改动：`) && row.note.endsWith('）') && row.content === proposed.content,
       { version: row?.version, actor: row?.actor, note: row?.note },
     )
-    check('保存后显示「已保存」、不再有保存按钮', (await c.getByRole('button', { name: '保存' }).count()) === 0)
+    check('保存后卡片变成处理过的：按钮收起、不能点', (await c.locator('[inert]').count()) === 1)
   }
 
   // 接着说一句。
@@ -207,7 +202,7 @@ try {
   ] as const) {
     await phone.goto(`${base}/${hash}`)
     await phone
-      .locator(name === 'list' ? 'main li' : '.chat-proposal')
+      .locator(name === 'list' ? 'main li' : 'section[data-slot=card]')
       .first()
       .waitFor()
     widths390[name] = await phone.evaluate(() => document.documentElement.scrollWidth)

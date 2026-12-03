@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ChatListItem, ChatStreamLine, ChatView } from '../api.ts'
 import { getChat, listChats, sendChat } from '../api.ts'
-import { Proposal } from '../Chat.tsx'
 import { AllChats } from './AllChats.tsx'
 import { ChatHeader } from './ChatHeader.tsx'
 import { ChatHome } from './ChatHome.tsx'
 import { ChatLog, LiveTurn, type Card, type Live } from './ChatLog.tsx'
 import { Composer } from './Composer.tsx'
+import { ProposalCard } from './cards/ProposalCard.tsx'
+import { TaskCard } from './cards/TaskCard.tsx'
 
 /** #/chat 是新对话，#/chat/<id> 是一个对话，#/chat/all 是全部对话 */
 export type ChatRoute = { view: 'chat'; id?: string } | { view: 'all' }
@@ -34,7 +35,6 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
   // target：新对话第一轮结束、拿到的对话 id：跳过去、记录还没读出来时照样显示这一轮，不闪回开头
   const [live, setLive] = useState<{ chat: string; target?: string; turn: Live; done: boolean }>()
   const [error, setError] = useState<string>()
-  const [saveErrors, setSaveErrors] = useState<Record<number, string | undefined>>({})
   const body = useRef<HTMLDivElement>(null)
   // 现在打开的是哪个对话：请求回来时对一下，不是它的就不显示（等的时候用户可能换了对话）。onNew：还停在新对话的开头（不是全部对话）
   const current = useRef(id)
@@ -75,7 +75,6 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
     // 换了对话：清掉上一个对话的内容、错误和卡片上的状态，再读新的（新对话第一轮结束后跳过来时，已经读出来的不清）
     setView(v => (v?.id === id ? v : undefined))
     setError(undefined)
-    setSaveErrors({})
     if (id !== undefined) void loadView(id)
   }, [id, loadView])
 
@@ -94,7 +93,8 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
     else window.scrollTo({ top: document.documentElement.scrollHeight, behavior })
   }, [shownId, view?.log.length, liveHere])
 
-  const send = async (text: string): Promise<boolean> => {
+  /** 发一句话；revises：这句话是请代理人按它重提那条提议（在提议所在的这个对话里进行） */
+  const send = async (text: string, revises?: number): Promise<boolean> => {
     setError(undefined)
     const from = id
     const key = from ?? 'new'
@@ -108,7 +108,7 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
     }
     let r
     try {
-      r = await sendChat({ ...(from === undefined ? {} : { chat: from }), text }, on)
+      r = await sendChat(revises !== undefined ? { text, revises } : { ...(from === undefined ? {} : { chat: from }), text }, on)
     } catch (e) {
       setLive(undefined)
       if (current.current === from) setError(`没有发出去：${(e as Error).message}`)
@@ -132,19 +132,14 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
 
   if (route.view === 'all') return <AllChats chats={chats} error={listError} />
 
+  const turnBusy = live !== undefined && !live.done
+  // 卡片：确认码变了（权限清单变了）就是另一份要确认的东西，换 key，勾选状态清掉，要重新勾
   const cardOf = (c: Card): ReactNode =>
-    c.kind === 'proposal' ? (
-      // 确认码变了（权限清单变了）就是另一份要确认的东西：换 key，勾选状态清掉，要重新勾
-      <Proposal
-        key={`p-${view?.id}-${c.v.proposal.id}-${c.v.code ?? ''}`}
-        v={c.v}
-        {...(saveErrors[c.v.proposal.id] === undefined ? {} : { error: saveErrors[c.v.proposal.id] })}
-        onSaved={err => {
-          setSaveErrors(e => ({ ...e, [c.v.proposal.id]: err }))
-          if (id !== undefined) void loadView(id)
-        }}
-      />
-    ) : null
+    view === undefined ? null : c.kind === 'proposal' ? (
+      <ProposalCard key={`p-${c.v.proposal.id}-${c.v.code ?? ''}`} v={c.v} busy={turnBusy} onChanged={() => void loadView(view.id)} onRevise={text => send(text, c.v.proposal.id)} />
+    ) : (
+      <TaskCard key={`t-${c.v.proposal.id}-${c.v.code ?? ''}`} v={c.v} repos={view.repos} onChanged={() => void loadView(view.id)} />
+    )
 
   const parts: Record<PartId, () => ReactNode> = {
     header: () => <ChatHeader key="header" title={id === undefined ? undefined : view?.id === id ? view.title : chats?.find(c => c.id === id)?.title} current={id} recent={chats ?? []} />,
@@ -176,7 +171,7 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
     ),
     composer: () => (
       <div key="composer" className="sticky bottom-0 flex-none bg-bg pt-1">
-        <Composer busy={live !== undefined && !live.done} onSend={send} />
+        <Composer busy={turnBusy} onSend={text => send(text)} />
       </div>
     ),
   }
