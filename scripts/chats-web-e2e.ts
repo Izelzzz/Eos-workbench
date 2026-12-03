@@ -233,6 +233,17 @@ const composerBox = async (page: any) => page.getByLabel('对代理人说').loca
   release([{ type: 'done', ok: true, chat: 'c0d' }])
   await page.waitForTimeout(800)
   check('新对话回复进行中去了「全部对话」：回复结束后仍停在「全部对话」', page.url().endsWith('#/chat/all'), page.url())
+  // 4. 新对话发出去之后、回复结束之前离开了对话页（去了任务列表）：回复结束后不被拉回来
+  await page.goto(`${base}/#/chat`)
+  await page.getByRole('heading', { name: '要做什么？' }).waitFor()
+  await page.getByLabel('对代理人说').fill('最近有哪些任务？')
+  await page.getByRole('button', { name: '发送' }).click()
+  await page.locator('[data-live]').waitFor()
+  await page.evaluate(() => (location.hash = '#/tasks'))
+  await page.waitForURL(/#\/tasks$/)
+  release([{ type: 'done', ok: true, chat: 'c0e' }])
+  await page.waitForTimeout(800)
+  check('新对话回复进行中离开了对话页：回复结束后仍停在去的页面', page.url().endsWith('#/tasks'), page.url())
   await page.unroute('**/api/chats')
   // 减少动态效果：进场动效关掉
   const anim = async () =>
