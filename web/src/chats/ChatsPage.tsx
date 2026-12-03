@@ -17,9 +17,6 @@ export const parseChatRoute = (hash: string): ChatRoute | undefined => {
   return m === null ? undefined : { view: 'chat', id: m[1]! }
 }
 
-/** 离开了对话页：不等于任何对话 id */
-const LEFT = '#left'
-
 /** 一个对话里有哪几块、什么顺序，只在这里定。每一块是独立的组件，互相不引用 */
 type PartId = 'header' | 'body' | 'composer'
 const LAYOUT: PartId[] = ['header', 'body', 'composer']
@@ -45,13 +42,13 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
   const onNew = useRef(false)
   onNew.current = route.view === 'chat' && id === undefined
   // 离开对话页（页面卸载）之后，还没结束的那一轮回来时不再把人拉回来、也不再改这个页面的状态
-  useEffect(
-    () => () => {
-      onNew.current = false
-      current.current = LEFT
-    },
-    [],
-  )
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const loadList = useCallback(
     () =>
@@ -64,13 +61,13 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
   const loadView = useCallback(async (chat: string) => {
     try {
       const v = await getChat(chat)
-      if (current.current !== chat) return
+      if (!mounted.current || current.current !== chat) return
       setView(v)
       setError(undefined)
       // 这个对话里刚结束的那一轮：记录读出来了，换成记录里的样子
       setLive(l => (l?.done === true && (l.chat === chat || l.target === chat) ? undefined : l))
     } catch (e) {
-      if (current.current === chat) setError(String((e as Error).message))
+      if (mounted.current && current.current === chat) setError(String((e as Error).message))
     }
   }, [])
   useEffect(() => void loadList(), [loadList])
@@ -126,6 +123,7 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
     }
     // 这一轮留在页面上，直到记录读出来（loadView 去掉它）：说的话和回复不会闪一下不见
     setLive({ chat: key, ...(from === undefined ? { target: chat } : {}), turn, done: true })
+    if (!mounted.current) return r.ok
     if (from === undefined && onNew.current) location.hash = `#/chat/${chat}`
     else if (current.current === chat) await loadView(chat)
     else setLive(undefined)
