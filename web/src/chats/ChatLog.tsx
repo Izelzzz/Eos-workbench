@@ -26,7 +26,11 @@ const enter = 'animate-enter motion-reduce:animate-none'
 // data-msg：消息的种类（user / assistant / error），浏览器核对按它找消息
 /** animate：新出现的才淡入（正在进行的这一轮）；打开对话时已有的记录、这一轮结束后换成的记录不再动 */
 function UserMessage({ text, animate = false }: { text: string; animate?: boolean }) {
-  return <p data-msg="user" className={`m-0 max-w-5/6 self-end rounded-input rounded-br-sm bg-fill px-3.5 py-2 whitespace-pre-wrap wrap-anywhere ${animate ? enter : ''}`}>{text}</p>
+  return (
+    <p data-msg="user" className={`m-0 max-w-5/6 self-end rounded-input rounded-br-sm bg-fill px-3.5 py-2 whitespace-pre-wrap wrap-anywhere ${animate ? enter : ''}`}>
+      {text}
+    </p>
+  )
 }
 
 function AgentMessage({ reads, text, animate = false }: { reads: Read[]; text: ReactNode; animate?: boolean }) {
@@ -54,7 +58,8 @@ function Message({ m }: { m: ChatMessage }) {
  * 提议的卡片放在提出它的那一轮回复后面（cardOf 画卡片）。live 是正在进行的那一轮
  */
 export function ChatLog({ view, live, cardOf }: { view: ChatView; live: Live | undefined; cardOf: (c: Card) => ReactNode }) {
-  const all: Card[] = [...view.proposals.map(v => ({ kind: 'proposal' as const, at: v.proposal.at, v })), ...view.taskProposals.map(v => ({ kind: 'task' as const, at: v.proposal.at, v }))]
+  // 任务提议的卡片还没有：先只放约定提议（任务提议在读了什么里写着「提议任务」）
+  const all: Card[] = view.proposals.map(v => ({ kind: 'proposal' as const, at: v.proposal.at, v }))
   const cards = placeCards(view.log, all)
   // 打开这个对话时已经有的卡片不动；之后（这一轮结束后）新出现的卡片淡入。换对话时 ChatLog 重新挂载，重新记
   const seen = useRef<Set<string>>(undefined)
@@ -78,7 +83,7 @@ export function ChatLog({ view, live, cardOf }: { view: ChatView; live: Live | u
   )
 }
 
- const cardKey = (c: Card) => `${c.kind}-${c.v.proposal.id}`
+const cardKey = (c: Card) => `${c.kind}-${c.v.proposal.id}`
 
 export type Card = { kind: 'proposal'; at: number; v: ChatView['proposals'][number] } | { kind: 'task'; at: number; v: ChatView['taskProposals'][number] }
 

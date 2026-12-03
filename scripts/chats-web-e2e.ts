@@ -4,10 +4,10 @@
 // 截图：新对话、一个对话、全部对话 × 亮暗 × 1440/390。发话、按步推送、保存由 scripts/chat-web-e2e.ts（--fake 用假模型）核对。
 // 用法：node --import tsx scripts/chats-web-e2e.ts <输出目录>（先 npm run build:web）
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import type { AddressInfo } from 'node:net'
-import { join } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { ChatStore } from '../src/chat/store.ts'
 import { Credentials } from '../src/credentials/store.ts'
 import { Supervisor } from '../src/runner/supervisor.ts'
@@ -27,7 +27,7 @@ const codeState = () => ({
   commit: git('rev-parse', 'HEAD').trim(),
   uncommitted: git('status', '--porcelain', '--untracked-files=all')
     .split('\n')
-    .filter(l => l !== '' && !l.includes(out)),
+    .filter(l => l !== '' && !l.includes(relative(ROOT, resolve(out)))),
 })
 const atStart = codeState()
 
@@ -134,7 +134,10 @@ const composerBox = async (page: any) => page.getByLabel('对代理人说').loca
   const recent = await page.locator('section[aria-labelledby=chat-home] li a').allInnerTexts()
   check(
     '新对话：「要做什么？」、最近 4 个对话（最近的在前）、「全部对话」；顶栏的名字是「新对话」，右边没有「新对话」按钮',
-    recent.length === 4 && recent[0]!.startsWith('给开发阶段加一条检查') && (await page.getByRole('link', { name: '全部对话' }).count()) === 1 && (await page.getByRole('button', { name: '新对话' }).count()) === 1,
+    recent.length === 4 &&
+      recent[0]!.startsWith('给开发阶段加一条检查') &&
+      (await page.getByRole('link', { name: '全部对话' }).count()) === 1 &&
+      (await page.getByRole('button', { name: '新对话' }).count()) === 1,
     recent,
   )
   const home = await composerBox(page)
@@ -174,6 +177,52 @@ const composerBox = async (page: any) => page.getByLabel('对代理人说').loca
   await page.goto(`${base}/#/chat/all`)
   await page.getByRole('heading', { name: '全部对话' }).waitFor()
   check('「全部对话」列出 5 个对话', (await page.locator('main li').count()) === 5)
+  // 发话的这一轮由页面拦下来、手动放行（不调用模型）：核对进行中换对话、新对话第一轮结束时的样子
+  let release: (lines: unknown[]) => void = () => {}
+  await page.route('**/api/chats', async (route: any) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    const lines = await new Promise<unknown[]>(r => (release = r))
+    await route.fulfill({ status: 200, contentType: 'application/x-ndjson', body: lines.map(l => JSON.stringify(l)).join('\n') + '\n' })
+  })
+  // 1. 在 c0a 发一句，回复还没来时换到 c0b：c0b 不显示 c0a 正在进行的这一轮；回复来了之后仍停在 c0b，显示的是 c0b
+  await page.goto(`${base}/#/chat/c0a`)
+  await page.locator('[data-msg=assistant]').waitFor()
+  await page.getByLabel('对代理人说').fill('再改一处')
+  await page.getByRole('button', { name: '发送' }).click()
+  await page.locator('[data-live]').waitFor()
+  await page.getByRole('button', { name: /给开发阶段加一条检查/ }).click()
+  await page.getByRole('menuitem', { name: /发布流程加一步安全扫描/ }).click()
+  await page.getByText('release 一共 12 个阶段').waitFor()
+  const midway = await page.locator('[data-live]').count()
+  release([{ type: 'done', ok: true, chat: 'c0a' }])
+  await page.waitForTimeout(800)
+  check(
+    '回复进行中换到别的对话：那一轮不显示在别的对话里；回复结束后仍停在换过去的对话',
+    midway === 0 && page.url().endsWith('#/chat/c0b') && (await page.getByText('release 一共 12 个阶段').count()) === 1 && (await page.locator('.chat-proposal').count()) === 0,
+    { midway, url: page.url() },
+  )
+  // 2. 新对话的第一句：回复结束、跳到这个对话的过程中不再闪回「要做什么？」
+  await page.goto(`${base}/#/chat`)
+  await page.getByRole('heading', { name: '要做什么？' }).waitFor()
+  await page.getByLabel('对代理人说').fill('评审最多几轮？')
+  await page.getByRole('button', { name: '发送' }).click()
+  await page.locator('[data-live]').waitFor()
+  await page.evaluate(() => {
+    const w = window as unknown as { flashed: boolean }
+    w.flashed = false
+    new MutationObserver(() => {
+      if ([...document.querySelectorAll('h1')].some(h => h.textContent === '要做什么？')) w.flashed = true
+    }).observe(document.body, { subtree: true, childList: true })
+  })
+  release([
+    { type: 'read', id: 'r1', tool: 'list_tasks', args: '{}' },
+    { type: 'done', ok: true, chat: 'c0c' },
+  ])
+  await page.waitForURL(/#\/chat\/c0c$/)
+  await page.getByText('3 轮以内通过的占九成').waitFor()
+  await page.waitForTimeout(300)
+  check('新对话第一轮结束、跳到这个对话时，不闪回「要做什么？」', !(await page.evaluate(() => (window as unknown as { flashed: boolean }).flashed)))
+  await page.unroute('**/api/chats')
   // 减少动态效果：进场动效关掉
   const anim = async () =>
     page.evaluate(() => {
@@ -206,12 +255,17 @@ for (const scheme of ['light', 'dark'] as const)
       await stableShot(page, `chats-${name}-${scheme}-${width}.png`)
       await page.context().close()
     }
-check('390 宽不横向滚动（新对话、一个对话、全部对话）', Object.values(widths).every(w => w <= 390), widths)
+check(
+  '390 宽不横向滚动（新对话、一个对话、全部对话）',
+  Object.values(widths).every(w => w <= 390),
+  widths,
+)
 check('页面没有脚本错误', errors.length === 0, errors)
 await browser.close()
 server.close()
 credentials.close()
 store.close()
+rmSync(dir, { recursive: true, force: true })
 
 const ok = Object.values(checks).every(Boolean)
 const atEnd = codeState()

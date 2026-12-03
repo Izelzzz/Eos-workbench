@@ -28,30 +28,48 @@ const LAYOUT: PartId[] = ['header', 'body', 'composer']
 export function ChatsPage({ route }: { route: ChatRoute }) {
   const id = route.view === 'chat' ? route.id : undefined
   const [chats, setChats] = useState<ChatListItem[]>()
+  const [listError, setListError] = useState<string>()
   const [view, setView] = useState<ChatView>()
-  const [live, setLive] = useState<Live>()
+  // 正在进行的一轮属于哪个对话（新对话是 'new'）：换到别的对话时不显示在那里。done：这一轮结束了，等记录读出来就去掉。
+  // target：新对话第一轮结束、拿到的对话 id：跳过去、记录还没读出来时照样显示这一轮，不闪回开头
+  const [live, setLive] = useState<{ chat: string; target?: string; turn: Live; done: boolean }>()
   const [error, setError] = useState<string>()
   const [saveErrors, setSaveErrors] = useState<Record<number, string | undefined>>({})
   const body = useRef<HTMLDivElement>(null)
+  // 现在打开的是哪个对话：请求回来时对一下，不是它的就不显示（等的时候用户可能换了对话）
+  const current = useRef(id)
+  current.current = id
 
-  const loadList = useCallback(() => listChats().then(setChats, e => setError(String((e as Error).message))), [])
+  const loadList = useCallback(
+    () =>
+      listChats().then(
+        c => (setChats(c), setListError(undefined)),
+        e => setListError(String((e as Error).message)),
+      ),
+    [],
+  )
   const loadView = useCallback(async (chat: string) => {
     try {
       const v = await getChat(chat)
+      if (current.current !== chat) return
       setView(v)
       setError(undefined)
+      // 这个对话里刚结束的那一轮：记录读出来了，换成记录里的样子
+      setLive(l => (l?.done === true && (l.chat === chat || l.target === chat) ? undefined : l))
     } catch (e) {
-      setError(String((e as Error).message))
+      if (current.current === chat) setError(String((e as Error).message))
     }
   }, [])
   useEffect(() => void loadList(), [loadList])
   useEffect(() => {
-    // 换了对话：先清掉上一个对话的内容和卡片上的状态，再读新的
-    setView(undefined)
+    // 换了对话：清掉上一个对话的内容、错误和卡片上的状态，再读新的（新对话第一轮结束后跳过来时，已经读出来的不清）
+    setView(v => (v?.id === id ? v : undefined))
+    setError(undefined)
     setSaveErrors({})
     if (id !== undefined) void loadView(id)
   }, [id, loadView])
 
+  const liveHere = live !== undefined && (live.chat === (id ?? 'new') || (id !== undefined && live.target === id)) ? live.turn : undefined
   // 有新内容时平滑地滚到底；换对话时直接到底。系统设置了减少动态效果时不做动画
   const shownId = view?.id
   const lastShown = useRef<string>(undefined)
@@ -64,37 +82,44 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
     // 宽屏时记录自己滚；窄屏时滚的是整页
     if (el.scrollHeight > el.clientHeight) el.scrollTo({ top: el.scrollHeight, behavior })
     else window.scrollTo({ top: document.documentElement.scrollHeight, behavior })
-  }, [shownId, view?.log.length, live])
+  }, [shownId, view?.log.length, liveHere])
 
   const send = async (text: string): Promise<boolean> => {
     setError(undefined)
+    const from = id
+    const key = from ?? 'new'
     let turn: Live = { text, reads: [], steps: [] }
-    setLive(turn)
+    setLive({ chat: key, turn, done: false })
     const on = (line: ChatStreamLine) => {
       if (line.type === 'read') turn = { ...turn, reads: [...turn.reads, { id: line.id, tool: line.tool, args: line.args, isError: false }] }
       else if (line.type === 'read_failed') turn = { ...turn, reads: turn.reads.map(r => (r.id === line.id ? { ...r, isError: true } : r)) }
       else if (line.type === 'text') turn = { ...turn, steps: [...turn.steps, line.text] }
-      setLive(turn)
+      setLive({ chat: key, turn, done: false })
     }
     let r
     try {
-      r = await sendChat({ ...(id === undefined ? {} : { chat: id }), text }, on)
+      r = await sendChat({ ...(from === undefined ? {} : { chat: from }), text }, on)
     } catch (e) {
       setLive(undefined)
-      setError(`没有发出去：${(e as Error).message}`)
+      if (current.current === from) setError(`没有发出去：${(e as Error).message}`)
       return false
     }
-    if (!r.ok) setError(r.error)
-    const chat = r.chat ?? id
-    // 正在进行的那一轮在重新读出记录之后再去掉，免得说的话和回复闪一下不见
-    if (chat !== undefined) await loadView(chat)
-    setLive(undefined)
     void loadList()
-    if (chat !== undefined && chat !== id) location.hash = `#/chat/${chat}`
+    const chat = r.chat ?? from
+    if (!r.ok && current.current === from) setError(r.error)
+    if (chat === undefined) {
+      setLive(undefined)
+      return r.ok
+    }
+    // 这一轮留在页面上，直到记录读出来（loadView 去掉它）：说的话和回复不会闪一下不见
+    setLive({ chat: key, ...(from === undefined ? { target: chat } : {}), turn, done: true })
+    if (from === undefined && current.current === undefined) location.hash = `#/chat/${chat}`
+    else if (current.current === chat) await loadView(chat)
+    else setLive(undefined)
     return r.ok
   }
 
-  if (route.view === 'all') return <AllChats chats={chats} />
+  if (route.view === 'all') return <AllChats chats={chats} error={listError} />
 
   const cardOf = (c: Card): ReactNode =>
     c.kind === 'proposal' ? (
@@ -111,21 +136,25 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
     ) : null
 
   const parts: Record<PartId, () => ReactNode> = {
-    header: () => <ChatHeader key="header" title={id === undefined ? undefined : view?.title} current={id} recent={chats ?? []} />,
+    header: () => <ChatHeader key="header" title={id === undefined ? undefined : view?.id === id ? view.title : chats?.find(c => c.id === id)?.title} current={id} recent={chats ?? []} />,
     body: () => (
       <div key="body" ref={body} className="flex min-h-0 flex-1 flex-col gap-4 px-5 pb-5 md:overflow-y-auto">
         <span className="flex-1" />
         {id === undefined ? (
-          live === undefined ? (
+          liveHere === undefined ? (
             <ChatHome recent={chats ?? []} />
           ) : (
-            <LiveTurn live={live} />
+            <LiveTurn live={liveHere} />
           )
         ) : view === undefined ? (
-          <p className="m-0 text-ink-3">{error ?? '加载中…'}</p>
+          liveHere !== undefined ? (
+            <LiveTurn live={liveHere} />
+          ) : (
+            <p className="m-0 text-ink-3">{error ?? '加载中…'}</p>
+          )
         ) : (
           // key 带上对话的 id：换对话时卡片重新开始，不沿用上一个对话里卡片的状态
-          <ChatLog key={view.id} view={view} live={live} cardOf={cardOf} />
+          <ChatLog key={view.id} view={view} live={liveHere} cardOf={cardOf} />
         )}
         {error !== undefined && (id === undefined || view !== undefined) && (
           <p role="alert" className="m-0 text-sm text-destructive wrap-anywhere">
@@ -136,7 +165,7 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
     ),
     composer: () => (
       <div key="composer" className="sticky bottom-0 flex-none bg-bg pt-1">
-        <Composer busy={live !== undefined} onSend={send} />
+        <Composer busy={live !== undefined && !live.done} onSend={send} />
       </div>
     ),
   }

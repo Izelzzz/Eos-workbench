@@ -29,7 +29,12 @@ test('卡片放在提出它的那一轮回复后面；这一轮还没有回复�
     { seq: 4, at: 400, role: 'error' },
     { seq: 5, at: 500, role: 'user' },
   ]
-  const cards = placeCards(log, [{ at: 150, id: 'a' }, { at: 350, id: 'b' }, { at: 120, id: 'c' }, { at: 550, id: 'd' }])
+  const cards = placeCards(log, [
+    { at: 150, id: 'a' },
+    { at: 350, id: 'b' },
+    { at: 120, id: 'c' },
+    { at: 550, id: 'd' },
+  ])
   assert.deepEqual(
     [...cards.entries()].map(([k, v]) => [k, v.map(c => c.id)]),
     [
