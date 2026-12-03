@@ -1,0 +1,98 @@
+import { Background, Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react'
+import '@xyflow/react/dist/style.css'
+import type { ChatView } from '../api.ts'
+import { ArrowLeftIcon, Badge, Button, cn } from '../ui/index.ts'
+import { CHANGE_LABEL } from './cards/cards.ts'
+import { canvasOf, type CanvasNode } from './canvas.ts'
+
+type StageNode = Node<{ stage: CanvasNode }, 'stage'>
+
+const hidden = 'size-px min-h-0 min-w-0 border-0 opacity-0'
+
+/** 画板上的一个阶段：样子和页面上别的卡片一致（我们自己的令牌）。改了的浮起来，删掉的透明、画删除线 */
+function StageCard({ data }: NodeProps<StageNode>) {
+  const s = data.stage
+  const changed = s.change !== 'same'
+  return (
+    <div
+      data-stage={s.id}
+      className={cn(
+        'flex h-17 w-46 flex-col justify-center rounded-box bg-surface px-3.5 font-sans text-base text-ink shadow-card',
+        s.change === 'removed' && 'border border-line bg-transparent shadow-none',
+        changed && s.change !== 'removed' && 'shadow-selected',
+      )}
+    >
+      <Handle id="in" isConnectable={false} type="target" position={Position.Left} className={hidden} />
+      <Handle id="out" isConnectable={false} type="source" position={Position.Right} className={hidden} />
+      <Handle id="back-out" isConnectable={false} type="source" position={Position.Top} className={hidden} />
+      <Handle id="back-in-top" isConnectable={false} type="target" position={Position.Top} className={hidden} />
+      <Handle id="back-in-bottom" isConnectable={false} type="target" position={Position.Bottom} className={hidden} />
+      <span className="flex items-center justify-between gap-2">
+        <span className={cn('truncate font-medium', !changed && 'font-normal text-ink-2', s.change === 'removed' && 'text-ink-3 line-through')}>{s.id}</span>
+        {changed && <Badge>{CHANGE_LABEL[s.change as Exclude<CanvasNode['change'], 'same'>]}</Badge>}
+      </span>
+      {s.change === 'modified' && s.details.length > 0 && <span className="truncate text-xs text-ink-3">{s.details.join('；')}</span>}
+      {s.change !== 'modified' && s.role !== undefined && <span className="truncate text-xs text-ink-3">{s.role}</span>}
+    </div>
+  )
+}
+const nodeTypes = { stage: StageCard }
+
+/**
+ * 画板：整页看一个工作流提议的整个流程——节点、往下走的连线、不通过时回头的虚线。
+ * 用开源的 React Flow（@xyflow/react，MIT）承载拖动、缩放和连线；节点是我们自己的组件，颜色通过它的 CSS 变量接到令牌上（index.css 的 .chat-canvas）。
+ * 只读：能拖、能缩放，不能改流程
+ */
+export default function FlowCanvas({ v, onBack }: { v: ChatView['proposals'][number]; onBack: () => void }) {
+  // 手机上每行 2 个：4 个一行缩到屏幕宽度时字看不清
+  const { nodes: list, edges: lines } = canvasOf(v.graph!, v.stages, window.matchMedia('(min-width: 768px)').matches ? 4 : 2)
+  const nodes: StageNode[] = list.map(s => ({
+    id: s.id,
+    type: 'stage',
+    position: { x: s.x, y: s.y },
+    data: { stage: s },
+  }))
+  const edges: Edge[] = lines.map(e => ({
+    id: e.id,
+    source: e.from,
+    target: e.to,
+    sourceHandle: e.sourceHandle,
+    targetHandle: e.targetHandle,
+    type: 'smoothstep',
+    ...(e.back ? { className: 'back', style: { strokeDasharray: '4 4' } } : {}),
+    ...(e.label === undefined ? {} : { label: e.label }),
+  }))
+  const changed = v.stages?.changed
+  return (
+    <div className="flex min-h-0 w-full flex-1 flex-col md:h-screen">
+      <header className="flex flex-none flex-wrap items-center justify-between gap-2 px-4 py-3">
+        <Button variant="ghost" size="sm" onClick={onBack}>
+          <ArrowLeftIcon />
+          回到对话
+        </Button>
+        <span className="text-sm text-ink-3">
+          {v.proposal.name} · {list.length} 个阶段
+          {changed === undefined || v.proposal.baseVersion === undefined ? '' : `，改了 ${changed} 个`}
+        </span>
+      </header>
+      {/* React Flow 要父元素有确定的高度：手机上外层没有固定高度，所以画布绝对定位、铺满这一块 */}
+      <section aria-label={`${v.proposal.name} 的流程图`} className="chat-canvas relative min-h-120 flex-1 border-t border-line">
+        <div className="absolute inset-0">
+          <ReactFlow
+            defaultNodes={nodes}
+            defaultEdges={edges}
+            nodeTypes={nodeTypes}
+            fitView
+            fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
+            minZoom={0.3}
+            nodesConnectable={false}
+            elementsSelectable={false}
+          >
+            <Background color="var(--line)" gap={24} size={1.5} />
+            <Controls showInteractive={false} />
+          </ReactFlow>
+        </div>
+      </section>
+    </div>
+  )
+}

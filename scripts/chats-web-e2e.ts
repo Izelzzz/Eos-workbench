@@ -385,6 +385,69 @@ for (const scheme of ['light', 'dark'] as const)
       await stableShot(page, `chats-${name}-${scheme}-${width}.png`)
       await page.context().close()
     }
+// ---- 画板（对话 c0a 的工作流修改）：整页看整个流程，节点、连线、回头的虚线；只读；回到对话 ----
+{
+  const page = await open(1440, 'light', `#/chat/${MAIN}`)
+  const wf = page.locator('section[data-slot=card][aria-label="修改：standard"]')
+  await wf.waitFor()
+  await wf.getByLabel('我看过上面的权限改动，确认要这样改').check()
+  await wf.getByRole('button', { name: '在画板里看整个流程' }).click()
+  const canvas = page.getByRole('region', { name: 'standard 的流程图' })
+  await canvas.locator('.react-flow__node').first().waitFor()
+  await page.waitForTimeout(500)
+  const stages = await canvas.locator('[data-stage]').evaluateAll((els: Element[]) => els.map(e => e.getAttribute('data-stage')))
+  const changed = await canvas
+    .locator('[data-stage]')
+    .filter({ hasText: '修改' })
+    .evaluateAll((els: Element[]) => els.map(e => e.getAttribute('data-stage')))
+  const dashed = await canvas.locator('.react-flow__edge.back path.react-flow__edge-path').evaluateAll((els: Element[]) => els.map(e => getComputedStyle(e).strokeDasharray))
+  const solid = await canvas.locator('.react-flow__edge:not(.back)').count()
+  check(
+    '画板：整页显示整个流程（5 个阶段），改了的阶段标「修改」；往下走的 4 条连线和回头的虚线（不通过、轮数用完、打回）',
+    JSON.stringify(stages) === JSON.stringify(['spec', 'build', 'test', 'review', 'deliver']) &&
+      JSON.stringify(changed) === JSON.stringify(['test', 'review']) &&
+      solid === 4 &&
+      dashed.length >= 3 &&
+      dashed.every((d: string) => d !== 'none' && d !== ''),
+    { stages, changed, solid, dashed },
+  )
+  const ro = {
+    connectable: await canvas.locator('.react-flow__handle.connectable').count(),
+    selectable: await canvas.locator('.react-flow__node.selectable').count(),
+    controls: await canvas.locator('.react-flow__controls button').count(),
+    head: await page.locator('header', { hasText: '回到对话' }).innerText(),
+  }
+  check(
+    '画板只读：不能连线、不能选中；有缩放按钮；头上写着「standard · 5 个阶段，改了 2 个」',
+    ro.connectable === 0 && ro.selectable === 0 && ro.controls >= 2 && ro.head.includes('standard · 5 个阶段，改了 2 个'),
+    ro,
+  )
+  // 拖动一个节点：位置跟着变（能拖）
+  const node = canvas.locator('.react-flow__node').first()
+  const before = await node.boundingBox()
+  const [cx, cy] = [before!.x + before!.width / 2, before!.y + before!.height / 2]
+  await page.mouse.move(cx, cy)
+  await page.mouse.down()
+  await page.mouse.move(cx + 120, cy + 80, { steps: 5 })
+  await page.mouse.up()
+  const after = await node.boundingBox()
+  check('画板能拖动节点', after !== null && Math.abs(after.x - before!.x) > 50, { before, after })
+  await page.getByRole('button', { name: '回到对话' }).click()
+  await wf.waitFor()
+  check('「回到对话」回到这个对话，卡片上的勾选还在', await wf.getByLabel('我看过上面的权限改动，确认要这样改').isChecked())
+  await page.context().close()
+}
+for (const scheme of ['light', 'dark'] as const)
+  for (const width of [1440, 390]) {
+    const page = await open(width, scheme, `#/chat/${MAIN}`)
+    await page.getByRole('button', { name: '在画板里看整个流程' }).click()
+    await page.locator('.react-flow__node').first().waitFor()
+    await page.waitForTimeout(600)
+    if (width === 390) widths[`${scheme}-canvas`] = await page.evaluate(() => document.documentElement.scrollWidth)
+    await stableShot(page, `chats-canvas-${scheme}-${width}.png`)
+    await page.context().close()
+  }
+
 // ---- 卡片的操作（对话 c0f）：新任务原地修改后创建；工作流修改勾选权限后保存；模板按字段列出、请它重提；处理过的卡片 ----
 {
   const page = await open(1440, 'light', `#/chat/${ACT}`)
@@ -427,10 +490,10 @@ for (const scheme of ['light', 'dark'] as const)
   const wf = card('修改：standard')
   check(
     '工作流修改卡片：「5 个阶段，改了 2 个」；只列改到的阶段，一处一行（修改的小标签、阶段名、改了什么）',
-    (await wf.locator('p').first().innerText()) === '5 个阶段，改了 2 个' &&
+    (await wf.locator('p > span').first().innerText()) === '5 个阶段，改了 2 个' &&
       JSON.stringify((await wf.locator('li').allInnerTexts()).map((l: string) => l.split('\n').slice(0, 2).join(' '))) === '["修改 test","修改 review"]' &&
       (await wf.locator('li').filter({ hasText: 'review' }).innerText()).includes('轮数 5 → 3'),
-    { lines: await wf.locator('li').allInnerTexts(), head: await wf.locator('p').first().innerText() },
+    { lines: await wf.locator('li').allInnerTexts(), head: await wf.locator('p > span').first().innerText() },
   )
   await wf.getByRole('button', { name: '看全文和理由' }).click()
   check(

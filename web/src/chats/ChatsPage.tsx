@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ChatListItem, ChatStreamLine, ChatView } from '../api.ts'
 import { getChat, listChats, sendChat } from '../api.ts'
 import { AllChats } from './AllChats.tsx'
@@ -8,6 +8,9 @@ import { ChatLog, LiveTurn, type Card, type Live } from './ChatLog.tsx'
 import { Composer } from './Composer.tsx'
 import { ProposalCard } from './cards/ProposalCard.tsx'
 import { TaskCard } from './cards/TaskCard.tsx'
+
+// 画板用到 React Flow，体积大：打开时才加载
+const FlowCanvas = lazy(() => import('./FlowCanvas.tsx'))
 
 /** #/chat 是新对话，#/chat/<id> 是一个对话，#/chat/all 是全部对话，#/chat/archived 是已归档的对话 */
 export type ChatRoute = { view: 'chat'; id?: string } | { view: 'all'; archived: boolean }
@@ -32,6 +35,8 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
   const [chats, setChats] = useState<ChatListItem[]>()
   const [listError, setListError] = useState<string>()
   const [view, setView] = useState<ChatView>()
+  // 在画板里看的那条提议（提议号）：画板整页显示，「回到对话」回来
+  const [canvas, setCanvas] = useState<number>()
   // 正在进行的一轮属于哪个对话（新对话是 'new'）：换到别的对话时不显示在那里。done：这一轮结束了，等记录读出来就去掉。
   // target：新对话第一轮结束、拿到的对话 id：跳过去、记录还没读出来时照样显示这一轮，不闪回开头
   const [live, setLive] = useState<{ chat: string; target?: string; turn: Live; done: boolean }>()
@@ -75,6 +80,7 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
   useEffect(() => {
     // 换了对话：清掉上一个对话的内容、错误和卡片上的状态，再读新的（新对话第一轮结束后跳过来时，已经读出来的不清）
     setView(v => (v?.id === id ? v : undefined))
+    setCanvas(undefined)
     setError(undefined)
     if (id !== undefined) void loadView(id)
   }, [id, loadView])
@@ -133,13 +139,21 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
 
   // key：在全部对话和已归档之间切换时重新开始（搜索、撤销的提示不带过去）
   if (route.view === 'all') return <AllChats key={String(route.archived)} archived={route.archived} onChanged={() => void loadList()} />
+  const onCanvas = canvas === undefined ? undefined : view?.proposals.find(p => p.proposal.id === canvas)
 
   const turnBusy = live !== undefined && !live.done
   // 卡片的 key 只带提议号：处理之后、确认码变了之后都是同一张卡片（错误、提示留着，收起有动效，读屏能读到结果）；
   // 确认码变了时勾选由卡片自己清掉
   const cardOf = (c: Card): ReactNode =>
     view === undefined ? null : c.kind === 'proposal' ? (
-      <ProposalCard key={`p-${c.v.proposal.id}`} v={c.v} busy={turnBusy} onChanged={() => void loadView(view.id)} onRevise={text => send(text, c.v.proposal.id)} />
+      <ProposalCard
+        key={`p-${c.v.proposal.id}`}
+        v={c.v}
+        busy={turnBusy}
+        onChanged={() => void loadView(view.id)}
+        onRevise={text => send(text, c.v.proposal.id)}
+        {...(c.v.graph === undefined ? {} : { onCanvas: () => setCanvas(c.v.proposal.id) })}
+      />
     ) : (
       <TaskCard key={`t-${c.v.proposal.id}`} v={c.v} repos={view.repos} onChanged={() => void loadView(view.id)} />
     )
@@ -179,5 +193,17 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
     ),
   }
   // 宽屏：一屏高，记录在中间自己滚。窄屏：导航在顶上，整页滚，输入框贴在屏幕底部
-  return <div className="mx-auto flex w-full max-w-190 flex-1 flex-col md:h-screen md:flex-none">{LAYOUT.map(p => parts[p]())}</div>
+  // 画板整页显示；对话还在、只是藏起来：回来时卡片上的状态（勾选、写了一半的话）都在
+  return (
+    <>
+      {onCanvas?.graph !== undefined && (
+        <Suspense fallback={<p className="m-0 px-5 py-9 text-ink-3">正在打开画板…</p>}>
+          <FlowCanvas key={onCanvas.proposal.id} v={onCanvas} onBack={() => setCanvas(undefined)} />
+        </Suspense>
+      )}
+      <div className="mx-auto flex w-full max-w-190 flex-1 flex-col md:h-screen md:flex-none" style={onCanvas?.graph === undefined ? undefined : { display: 'none' }}>
+        {LAYOUT.map(p => parts[p]())}
+      </div>
+    </>
+  )
 }
