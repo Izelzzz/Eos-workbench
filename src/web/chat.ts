@@ -13,7 +13,13 @@ import type { TaskInput } from '../chat/types.ts'
 import type { CreateInput, Created, Started } from '../runner/supervisor.ts'
 import type { Store } from '../store/store.ts'
 import type { TraceEvent } from '../trace/types.ts'
-import type { ChatStreamLine, ChatView, CreateChatTaskResponse, DropChatProposalResponse } from './types.ts'
+import type { ArchiveChatResponse, ChatListItem, ChatStreamLine, ChatView, CreateChatTaskResponse, DropChatProposalResponse, ProposalChanges } from './types.ts'
+import { outcomeOf } from '../chat/outcome.ts'
+import type { ProposalView } from '../chat/types.ts'
+import { flowGraph, templateChanges, workflowChanges } from '../workflow/changes.ts'
+import { parseTemplate } from '../workflow/agent.ts'
+import { parseWorkflow } from '../workflow/parse.ts'
+import type { TemplateLookup } from '../workflow/types.ts'
 
 /** 一个 trace 事件 → 推给页面的一行进度；不需要显示的返回 undefined。工具的返回内容不推（可能很长，读完的结果在回复里）。 */
 export const streamLine = (e: TraceEvent): ChatStreamLine | undefined => {
@@ -21,6 +27,27 @@ export const streamLine = (e: TraceEvent): ChatStreamLine | undefined => {
   if (e.kind === 'tool_end' && e.isError) return { type: 'read_failed', id: e.id }
   if (e.kind === 'model' && e.text.trim() !== '') return { type: 'text', text: e.text }
   return undefined
+}
+
+/**
+ * 提议改了什么（见 WebChats.changesOf）。base：提议基于的那个版本的内容，新建的提议没有。
+ * 提议本身解析不了：什么都不给。基于的版本找不到或解析不了（例如它引用的模板后来删了）：只给流程图，不给改动，免得把「修改」说成「新建」
+ */
+export const proposalChanges = (p: { kind: ProposalView['proposal']['kind']; content: string; baseVersion?: number }, base: string | undefined, lookup: TemplateLookup): ProposalChanges => {
+  const isNew = p.baseVersion === undefined
+  if (p.kind === 'workflow') {
+    const after = parseWorkflow(p.content, lookup)
+    if (!after.ok) return {}
+    const graph = flowGraph(after.workflow)
+    if (isNew) return { stages: workflowChanges(undefined, after.workflow), graph }
+    const before = base === undefined ? undefined : parseWorkflow(base, lookup)
+    return before?.ok === true ? { stages: workflowChanges(before.workflow, after.workflow), graph } : { graph }
+  }
+  const after = parseTemplate(p.content)
+  if (!after.ok) return {}
+  if (isNew) return { fields: templateChanges(undefined, after.template) }
+  const before = base === undefined ? undefined : parseTemplate(base)
+  return before?.ok === true ? { fields: templateChanges(before.template, after.template) } : {}
 }
 
 export class WebChats {
@@ -48,8 +75,32 @@ export class WebChats {
     return new Chats({ ...this.o, chats: this.chats, data, ...(onEvent === undefined ? {} : { onEvent: (_id, e) => onEvent(e) }) })
   }
 
-  list() {
-    return this.chats.list()
+  /** 对话列表，每个带上办成了什么（outcomeOf）；archived 时只列归档了的。 */
+  list(archived = false): ChatListItem[] {
+    return redactDeep(
+      this.chats.list(archived).map(c => ({ ...c, outcome: outcomeOf(this.chats.proposals(c.id), this.chats.taskProposals(c.id), (kind, name) => this.o.store.convention(kind, name)?.version) })),
+      this.o.redact,
+    )
+  }
+
+  /** 归档（archive 为 true）或恢复一个对话，操作人记成 web。 */
+  archive(id: string, archive: boolean): ArchiveChatResponse {
+    const ok = archive ? this.chats.archive(id, 'web', this.o.now()) : this.chats.restore(id)
+    return ok ? { ok: true } : { ok: false, error: `没有对话 ${id}` }
+  }
+
+  /** 提议基于的那个版本的内容（新建的没有）：和它比，才是这条提议自己改的；保存之后、别人又存了新版本之后都不变 */
+  private baseContent(v: ProposalView): string | undefined {
+    const p = v.proposal
+    return p.baseVersion === undefined ? undefined : this.o.store.convention(p.kind, p.name, p.baseVersion)?.content
+  }
+
+  /**
+   * 提议改了什么和画板用的流程图：和提议基于的版本比（不是现在的最新版本），按现在的平台状态解析（解析不了的不给，卡片上只显示说明）。
+   * 工作流按阶段列出改动；模板按字段列出改动。
+   */
+  private changesOf(v: ProposalView): ProposalChanges {
+    return proposalChanges(v.proposal, this.baseContent(v), this.o.conventions.lookup())
   }
 
   /** 对话记录、提议（按现在的平台状态算状态和权限）和用量。 */
@@ -57,7 +108,10 @@ export class WebChats {
     const d = this.chats.detail(id)
     if (d === undefined) return undefined
     // 整个视图都经过遮蔽：记录里可能有平台在那之后才持有的凭据值（例如用户把 key 贴进对话、之后又存成凭据）。
-    const proposals = this.chats.proposals(id).map(p => viewProposal(p, this.o.store, this.o.conventions, this.chats))
+    const proposals = this.chats.proposals(id).map(p => {
+      const v = viewProposal(p, this.o.store, this.o.conventions, this.chats)
+      return { ...v, ...this.changesOf(v) }
+    })
     const taskProposals = this.chats.taskProposals(id).map(p => viewTaskProposal(p, this.chats))
     const repos = usedRepos(this.o.store).map(r => r.repo)
     return redactDeep({ ...d, proposals, taskProposals, repos, metrics: this.chats.metrics(id) }, this.o.redact)

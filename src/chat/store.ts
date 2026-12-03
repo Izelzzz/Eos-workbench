@@ -32,7 +32,9 @@ CREATE TABLE IF NOT EXISTS chats (
   updated_at INTEGER NOT NULL,
   title TEXT NOT NULL,
   actor TEXT NOT NULL,
-  executor TEXT
+  executor TEXT,
+  archived_at INTEGER,
+  archived_actor TEXT
 );
 CREATE TABLE IF NOT EXISTS chat_messages (
   chat_id TEXT NOT NULL REFERENCES chats(id),
@@ -118,6 +120,9 @@ export class ChatStore {
       ['chat_task_proposals', 'confirm_salt', 'TEXT'],
       ['chat_task_proposals', 'dropped_at', 'INTEGER'],
       ['chat_task_proposals', 'dropped_actor', 'TEXT'],
+      // 早先建的 chats 没有归档的两列：补上，旧对话都没有归档。
+      ['chats', 'archived_at', 'INTEGER'],
+      ['chats', 'archived_actor', 'TEXT'],
     ] as const) {
       const columns = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map(c => c.name))
       if (!columns.has(name))
@@ -177,14 +182,33 @@ export class ChatStore {
     return this.summaries('WHERE c.id = ?', id)[0]
   }
 
-  /** 所有对话，最近更新的在前。 */
-  list(): ChatSummary[] {
-    return this.summaries('')
+  /** 没有归档的对话，最近更新的在前；archived 时只列归档了的。 */
+  list(archived = false): ChatSummary[] {
+    return this.summaries(archived ? 'WHERE c.archived_at IS NOT NULL' : 'WHERE c.archived_at IS NULL')
+  }
+
+  /**
+   * 归档一个对话：只是从列表里收起来，记录、提议、建过的任务都不动，可以恢复。
+   * 已经归档的不重复记；没有这个对话时 false。
+   */
+  archive(id: string, actor: ChatActor, at: number): boolean {
+    if (this.summary(id) === undefined) return false
+    this.db.prepare('UPDATE chats SET archived_at = ?, archived_actor = ? WHERE id = ? AND archived_at IS NULL').run(at, actor, id)
+    return true
+  }
+
+  /** 恢复一个归档了的对话（回到列表里，可以接着说）；没有这个对话时 false。 */
+  restore(id: string): boolean {
+    if (this.summary(id) === undefined) return false
+    this.db.prepare('UPDATE chats SET archived_at = NULL, archived_actor = NULL WHERE id = ?').run(id)
+    return true
   }
 
   private summaries(where: string, ...args: string[]): ChatSummary[] {
     const rows = this.db
-      .prepare(`SELECT c.id, c.created_at, c.updated_at, c.title, c.actor, (SELECT COUNT(*) FROM chat_messages m WHERE m.chat_id = c.id) AS n FROM chats c ${where} ORDER BY c.updated_at DESC, c.id`)
+      .prepare(
+        `SELECT c.id, c.created_at, c.updated_at, c.title, c.actor, c.archived_at, (SELECT COUNT(*) FROM chat_messages m WHERE m.chat_id = c.id) AS n FROM chats c ${where} ORDER BY c.updated_at DESC, c.id`,
+      )
       .all(...args) as Record<string, unknown>[]
     return rows.map(r => ({
       id: String(r.id),
@@ -193,6 +217,7 @@ export class ChatStore {
       updatedAt: Number(r.updated_at),
       actor: r.actor as ChatActor,
       messages: Number(r.n),
+      ...(r.archived_at === null || r.archived_at === undefined ? {} : { archivedAt: Number(r.archived_at) }),
     }))
   }
 

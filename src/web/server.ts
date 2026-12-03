@@ -73,6 +73,8 @@ const CHAT = /^\/api\/chats\/(c[0-9a-z]{1,40})$/
 const CHAT_SAVE = /^\/api\/chats\/proposals\/(\d{1,15})\/save$/
 /** 放弃提议、按任务提议建任务或放弃：/api/chats/proposals/<提议号>/drop、/api/chats/tasks/<任务提议号>/(create|drop)。 */
 const CHAT_ACT = /^\/api\/chats\/(?:(proposals)\/(\d{1,15})\/(drop)|(tasks)\/(\d{1,15})\/(create|drop))$/
+/** 归档、恢复一个对话：/api/chats/<id>/(archive|restore)。 */
+const CHAT_ARCHIVE = /^\/api\/chats\/(c[0-9a-z]{1,40})\/(archive|restore)$/
 
 const decodeName = (raw: string): string | undefined => {
   try {
@@ -790,6 +792,7 @@ export const createWebServer = (o: {
         const chatSend = url.pathname === '/api/chats'
         const chatSave = CHAT_SAVE.exec(url.pathname)
         const chatAct = CHAT_ACT.exec(url.pathname)
+        const chatArchive = CHAT_ARCHIVE.exec(url.pathname)
         if (
           url.pathname !== '/api/tasks' &&
           action === null &&
@@ -801,13 +804,18 @@ export const createWebServer = (o: {
           userAction === undefined &&
           !chatSend &&
           chatSave === null &&
-          chatAct === null
+          chatAct === null &&
+          chatArchive === null
         )
           return json(res, 404, { error: '没有这个接口' })
         const g = await guarded(req)
         if (Array.isArray(g)) return json(res, ...g)
-        if (chatSend || chatSave !== null || chatAct !== null) {
+        if (chatSend || chatSave !== null || chatAct !== null || chatArchive !== null) {
           if (o.chat === undefined) return json(res, 503, { ok: false, error: '这个服务没有配置对话 agent' })
+          if (chatArchive !== null) {
+            const r = o.chat.archive(chatArchive[1]!, chatArchive[2] === 'archive')
+            return json(res, r.ok ? 200 : 404, r)
+          }
           if (chatSave !== null) return json(res, 200, saveResponse(o.chat.save(Number(chatSave[1]), g.body)))
           if (chatAct !== null)
             return json(
@@ -867,7 +875,8 @@ export const createWebServer = (o: {
       if (url.pathname === '/api/chats' || CHAT.test(url.pathname)) {
         if (o.chat === undefined) return json(res, 503, { error: '这个服务没有配置对话 agent' })
         const id = CHAT.exec(url.pathname)?.[1]
-        if (id === undefined) return json(res, 200, o.chat.list())
+        // ?archived=1：只列归档了的对话
+        if (id === undefined) return json(res, 200, o.chat.list(url.searchParams.get('archived') === '1'))
         const d = o.chat.detail(id)
         return d === undefined ? json(res, 404, { error: `没有对话 ${id}` }) : json(res, 200, d)
       }

@@ -1,4 +1,5 @@
 // 命令行的 eos chat：新建对话、接着说、列出历史对话、查看一个对话。src/cli.ts 只做接线。
+import { outcomeOf } from './outcome.ts'
 import type { Executor } from '../executor/types.ts'
 import type { TraceEvent } from '../trace/types.ts'
 import { Chats, type ChatOptions } from './chat.ts'
@@ -10,7 +11,10 @@ import type { ChatMessage, ProposalView, TaskInput, TaskProposalView } from './t
 
 export const CHAT_HELP = `  eos chat new "<话>"                                     新建一个对话（对话 agent 能读平台的工作流、约定和任务，能提议修改约定、提议新任务，不能直接保存或创建）
   eos chat send <对话> "<话>"                              在对话里接着说
-  eos chat list                                           列出历史对话
+  eos chat list                                           列出历史对话（不含归档了的）
+  eos chat archived                                       列出归档了的对话
+  eos chat archive <对话>                                 归档一个对话：从列表里收起来，记录、提议和建过的任务都不动
+  eos chat restore <对话>                                 恢复一个归档了的对话，可以接着说
   eos chat show <对话>                                    查看对话记录、用量，和 agent 的提议（与当前版本的差异）
   eos chat save <提议号> [--allow-permissions <确认码>] [--note "<备注>"]  确认保存一条提议，成为约定的新版本（涉及权限的要带 show 显示的确认码）
   eos chat revise <提议号> "<话>"                          请 agent 按这句话重新提一版这条提议，旧的那条不能再保存
@@ -105,11 +109,20 @@ export const chatCommand = async (
   // 只有 create 用这几个参数：别的子命令带了就报错，不悄悄忽略。
   if (sub !== 'create' && (Object.keys(o.edits ?? {}).length > 0 || o.taskConfirm !== undefined)) return o.fail(`--repo、--workflow、--request、--confirm 只用于 eos chat create\n${usage}`)
   if (sub !== 'save' && (o.confirm !== undefined || o.note !== undefined)) return o.fail(`--allow-permissions、--note 只用于 eos chat save\n${usage}`)
-  if (sub === 'list') {
-    const all = o.chats.list()
-    if (all.length === 0) return o.say('还没有对话')
-    for (const c of all) o.say(`${c.id}  ${time(c.updatedAt)}  ${String(c.messages).padStart(3)} 条  ${c.title}`)
+  if (sub === 'list' || sub === 'archived') {
+    const all = o.chats.list(sub === 'archived')
+    if (all.length === 0) return o.say(sub === 'archived' ? '没有归档了的对话' : '还没有对话')
+    for (const c of all) {
+      const outcome = outcomeOf(o.chats.proposals(c.id), o.chats.taskProposals(c.id), (kind, name) => o.data.store.convention(kind, name)?.version)
+      o.say(o.redact(`${c.id}  ${time(c.updatedAt)}  ${String(c.messages).padStart(3)} 条  ${c.title}${outcome.length === 0 ? '' : `\n    ${outcome.join('；')}`}`))
+    }
     return
+  }
+  if (sub === 'archive' || sub === 'restore') {
+    const id = rest[0] ?? o.fail(`用法：eos chat ${sub} <对话>`)
+    const ok = sub === 'archive' ? o.chats.archive(id, 'cli', o.now()) : o.chats.restore(id)
+    if (!ok) return o.fail(`没有对话 ${id}`)
+    return o.say(sub === 'archive' ? `已归档 ${id}：用 eos chat restore ${id} 恢复` : `已恢复 ${id}`)
   }
   if (sub === 'show') {
     const d = o.chats.detail(rest[0] ?? '') ?? o.fail(`没有对话 ${rest[0] ?? ''}`)
