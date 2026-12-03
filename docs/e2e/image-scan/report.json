@@ -1,0 +1,122 @@
+{
+  "commit": "d8acb7a4b6e52e85b5e6f9dbdd26cf1bb2456583",
+  "uncommitted": [],
+  "executor": "dsh",
+  "task": "t2612030744300u5",
+  "killed": true,
+  "killedAtGate": true,
+  "gateLog": [
+    "accept#1 SIGKILL",
+    "accept#1 send-back",
+    "accept#2 accept"
+  ],
+  "atGate": {
+    "status": "waiting_accept",
+    "gate": {
+      "node": "accept",
+      "round": 1,
+      "cycle": 1,
+      "phase": "decide",
+      "fixes": 0,
+      "formatRetries": 0
+    },
+    "calls": 6
+  },
+  "correction": {
+    "before": {
+      "worktree": "/home/user/Eos-workbench/.eos/e2e/data/worktrees/t2612030744300u5",
+      "branch": "eos/t2612030744300u5",
+      "session": "session-dbce3cf152ec7130a14e0113ef818046",
+      "status": "done"
+    },
+    "calls": [
+      "c8"
+    ],
+    "files": [
+      "README.md"
+    ]
+  },
+  "checks": {
+    "任务完成": true,
+    "评审至少打回一次，开发回应": true,
+    "开发的每次调用都在同一个执行器会话里": true,
+    "规划和评审是只读档位，开发是 workspace-write": true,
+    "agent 主动提问并收到回答": true,
+    "一组提问（如果有）按问题逐个回答": true,
+    "杀进程后续跑：没有重复记录同一个调用": true,
+    "耗时和 token 都有记录": true,
+    "worktree 里 npm test 通过": true,
+    "agent 验收（sign-off）：结论按评审格式解析，最后一次通过，会话是只读档位": true,
+    "停在人验收的卡点上：状态是等待验收，不挂任何工作": true,
+    "卡点上杀进程后续跑：同一次验收只发起一次（第 1、2 次各一条）": true,
+    "命令行列出等验收的任务": true,
+    "人打回一次（带意见）、改完回到卡点后通过": true,
+    "打回后交回开发原来的会话修改": true,
+    "修正：交给开发原来的会话（同一个执行器会话），在同一个 worktree 和分支上": true,
+    "修正之后只重跑程序检查：没有再请评审或验收，没有重跑别的节点": true,
+    "修正完成，任务回到完成；能看出是第几次修正、改了哪些文件": true,
+    "卡点打回之后没有再请评审 agent": true
+  },
+  "sessions": {
+    "plan": {
+      "sid": "session-df3b0b6d3a122aebab0ca83664cc62a8",
+      "calls": [
+        "c1"
+      ],
+      "presets": [
+        "workspace-write",
+        "read-only"
+      ],
+      "asks": 1
+    },
+    "build": {
+      "sid": "session-dbce3cf152ec7130a14e0113ef818046",
+      "calls": [
+        "c2",
+        "c4",
+        "c7",
+        "c8"
+      ],
+      "presets": [
+        "workspace-write"
+      ],
+      "asks": 0
+    },
+    "review": {
+      "sid": "session-0b0cc08da6c433b89cecf2709e252eb9",
+      "calls": [
+        "c3",
+        "c5"
+      ],
+      "presets": [
+        "workspace-write",
+        "read-only"
+      ],
+      "asks": 0
+    },
+    "sign-off": {
+      "sid": "session-26c573d06bd0f697e03c27ecf246ff8b",
+      "calls": [
+        "c6"
+      ],
+      "presets": [
+        "workspace-write",
+        "read-only"
+      ],
+      "asks": 0
+    }
+  },
+  "rejectedReplies": 0,
+  "calls": [
+    "c1 produce@plan 41538ms",
+    "c2 produce@build 12939ms",
+    "c3 critique@review#1 67834ms",
+    "c4 respond@review#1 7549ms",
+    "c5 critique@review#2 4818ms",
+    "c6 accept@sign-off#1 12053ms",
+    "c7 amend@accept#2 9385ms",
+    "c8 correct@build#1 8783ms"
+  ],
+  "commits": "5776fa4 eos: build correct (c8)\nccd6340 eos: review respond (c4)\n5e62465 eos: build produce (c2)\n",
+  "npmTest": "\n✔ 元素为字符串、布尔值、null、undefined、对象、数组、函数或 BigInt 时抛 TypeError (0.480797ms)\n✔ 元素为 NaN、Infinity 或 -Infinity 时抛 TypeError (0.197818ms)\n✔ 非法元素出现在数组中间时抛 TypeError，不返回部分和 (0.107275ms)\n✔ 入参不是数组时抛 TypeError (0.469641ms)\n✔ 稀疏数组的空洞按 undefined 处理并抛 TypeError (0.284282ms)\n✔ 不修改入参数组 (0.78423ms)\n✔ 支持大数组 (0.775208ms)\nℹ tests 12\nℹ suites 0\nℹ pass 12\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 66.70325\n"
+}
