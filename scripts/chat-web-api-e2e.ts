@@ -4,9 +4,11 @@
 // - POST /api/chats 带 revises 重提：旧的变成已有新的一版，新的记下代替的是哪条；
 // - 放弃新的一版：之后保存被拒；
 // - 按任务提议建任务：不带确认码被拒；带确认码、改了需求后建成、开始运行，操作人 web，meta 记下来源；之后立刻中止（不让任务跑下去花钱）；
+// - 提议带上改了什么：standard 只改了评审一个阶段（轮数 5 → 3），带画板用的流程图；
+// - 对话列表写出办成了什么（建了这个任务）；归档后不在列表里、在归档列表里，不能接着说；恢复后回到列表；
 // - 别的来源（Origin）的写请求被拒；约定表一行都没变；模型 key 不在任何响应和数据库的对话表里。
 // 用法：node --import tsx scripts/chat-web-api-e2e.ts [--fake]
-//   --fake：用假模型。不加就是真实模型，报告写进 docs/e2e/chat-d3/report.json。
+//   --fake：用假模型。不加就是真实模型，报告写进 docs/e2e/chat-f1/report.json。
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,7 +18,7 @@ import { PROPOSE_TOOL } from '../src/chat/proposals.ts'
 import { PROPOSE_TASK_TOOL } from '../src/chat/tasks.ts'
 import { Conventions } from '../src/conventions/conventions.ts'
 import { Store } from '../src/store/store.ts'
-import type { ChatStreamLine, ChatView, CreateChatTaskResponse, DropChatProposalResponse, SaveChatProposalResponse } from '../src/web/types.ts'
+import type { ChatListItem, ChatStreamLine, ChatView, CreateChatTaskResponse, DropChatProposalResponse, SaveChatProposalResponse } from '../src/web/types.ts'
 import { startFakeModel } from './fake-model/server.ts'
 import type { Reply, Request } from './fake-model/script.ts'
 
@@ -144,6 +146,12 @@ try {
     p0 !== undefined && roundsOf(p0.proposal.content) === 3,
     v1.proposals.map(x => ({ id: x.proposal.id, state: x.state, rounds: roundsOf(x.proposal.content) })),
   )
+  const changed = p0?.stages?.stages.filter(x => x.change !== 'same')
+  check(
+    '提议带上改了什么：只改了评审一个阶段（轮数 5 → 3），带流程图（有评审回到开发的回头线）',
+    p0?.stages?.changed === 1 && changed?.[0]?.id === 'review' && (changed[0].details.includes('轮数 5 → 3') ?? false) && p0.graph?.edges.some(e => e.kind === 'back' && e.from === 'review') === true,
+    { stages: p0?.stages, graph: p0?.graph?.nodes.map(n => n.id) },
+  )
 
   const revised = p0 === undefined ? [] : await say({ text: REVISE, revises: p0.proposal.id })
   const v2 = await view(chat)
@@ -179,6 +187,23 @@ try {
     { created, after: after?.proposal.created },
   )
   check('中止了刚建的任务', aborted?.status === 200, aborted)
+
+  const list = async (archived = false) => {
+    const text = await (await fetch(`${base}/api/chats${archived ? '?archived=1' : ''}`)).text()
+    responses.push(text)
+    return JSON.parse(text) as ChatListItem[]
+  }
+  const item = (await list()).find(c => c.id === chat)
+  check('对话列表写出办成了什么：建了这个任务', task !== undefined && (item?.outcome.includes(`建了任务 ${task}`) ?? false), item?.outcome)
+  const archived = await post(`/api/chats/${chat}/archive`, {})
+  const refused = (await say({ chat, text: '还在吗' })).at(-1) as { ok?: boolean; error?: string } | undefined
+  check(
+    '归档：不在列表里、在归档列表里；不能接着说',
+    archived.status === 200 && !(await list()).some(c => c.id === chat) && (await list(true)).some(c => c.id === chat) && refused?.ok === false && /已经归档/.test(refused.error ?? ''),
+    { archived: archived.text, refused },
+  )
+  const restored = await post(`/api/chats/${chat}/restore`, {})
+  check('恢复：回到列表里，记录还在', restored.status === 200 && (await list()).some(c => c.id === chat) && (await view(chat)).log.length === v4.log.length, restored.text)
 } finally {
   web.kill('SIGTERM')
   await sleep(1000)
@@ -209,7 +234,7 @@ const report = {
 }
 writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 2))
 if (!fake) {
-  const evidence = join(ROOT, 'docs', 'e2e', 'chat-d3')
+  const evidence = join(ROOT, 'docs', 'e2e', 'chat-f1')
   mkdirSync(evidence, { recursive: true })
   writeFileSync(join(evidence, 'report.json'), JSON.stringify(report, null, 2))
 }
