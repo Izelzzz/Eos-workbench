@@ -7,12 +7,18 @@ export const focusRing = 'rounded-sm no-underline outline-hidden focus-visible:o
 export const chatRow = `flex h-11 items-center justify-between gap-4 text-ink ${focusRing}`
 
 /** 新对话的开头：「要做什么？」和最近 4 个对话，下面是「全部对话」 */
-export function ChatHome({ recent }: { recent: ChatListItem[] }) {
+/** error：读不到对话列表时的原因（最近的对话那里写出来） */
+export function ChatHome({ recent, error }: { recent: ChatListItem[]; error?: string | undefined }) {
   return (
     <section aria-labelledby="chat-home" className="flex flex-col gap-1 pb-4">
       <h1 id="chat-home" className="m-0 mb-4 text-title leading-snug font-semibold tracking-title">
         要做什么？
       </h1>
+      {error !== undefined && (
+        <p role="alert" className="m-0 text-sm text-destructive wrap-anywhere">
+          读不到最近的对话：{error}
+        </p>
+      )}
       {recent.length > 0 && (
         <>
           <h2 className="m-0 mb-1 text-sm font-medium text-ink-2">最近的对话</h2>

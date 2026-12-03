@@ -222,6 +222,52 @@ const composerBox = async (page: any) => page.getByLabel('对代理人说').loca
   await page.goto(`${base}/#/chat/all`)
   await page.getByRole('heading', { name: '全部对话' }).waitFor()
   check('「全部对话」列出 6 个对话', (await page.locator('main li').count()) === 6)
+  // 全部对话：按时间分组、办成了什么、搜索、归档（可以撤销）、已归档的对话里恢复
+  check(
+    '全部对话按时间分组：今天、昨天、最近 7 天、更早',
+    JSON.stringify(await page.locator('main section h2').allInnerTexts()) === JSON.stringify(['今天', '昨天', '最近 7 天', '更早']),
+    await page.locator('main section h2').allInnerTexts(),
+  )
+  const rowOf = (title: string) => page.locator('main li').filter({ hasText: title })
+  check(
+    '每个对话下面写它办成了什么',
+    (await rowOf('给开发阶段加一条检查').innerText()).includes('提议修改工作流 standard，还没保存；准备了 1 个任务，还没创建'),
+    await rowOf('给开发阶段加一条检查').innerText(),
+  )
+  const search = page.getByLabel('搜索对话')
+  await search.fill('发布')
+  const afterTitle = await page.locator('main li').allInnerTexts()
+  await search.fill('还没创建')
+  const afterOutcome = await page.locator('main li').count()
+  await search.fill('没有这个词')
+  const none = await page.getByText('没有找到「没有这个词」。换一个词试试。').count()
+  await search.fill('')
+  check('搜索：按标题、按办成了什么都能找到；找不到时写明', afterTitle.length === 1 && afterTitle[0]!.includes('发布流程') && afterOutcome === 2 && none === 1, { afterTitle, afterOutcome, none })
+  await page.getByRole('button', { name: '「统计页加按仓库筛选」的更多操作' }).click()
+  await page.getByRole('menuitem', { name: '归档' }).click()
+  await page.getByText('已归档「统计页加按仓库筛选」').waitFor()
+  const archivedRows = await page.locator('main li').count()
+  await page.getByRole('button', { name: '撤销' }).click()
+  await page.getByText('已恢复「统计页加按仓库筛选」').waitFor()
+  check('归档：从列表里收起来，可以撤销', archivedRows === 5 && (await page.locator('main li').count()) === 6 && chats.summary('c0e')?.archivedAt === undefined, { archivedRows })
+  await page.getByRole('button', { name: '「统计页加按仓库筛选」的更多操作' }).click()
+  await page.getByRole('menuitem', { name: '归档' }).click()
+  await page.getByText('已归档「统计页加按仓库筛选」').waitFor()
+  await page.getByRole('link', { name: '已归档的对话' }).click()
+  await page.getByRole('heading', { name: '已归档的对话' }).waitFor()
+  await page.locator('main li').first().waitFor()
+  const inArchive = await page.locator('main li').allInnerTexts()
+  await page.getByRole('button', { name: '「统计页加按仓库筛选」的更多操作' }).click()
+  await page.getByRole('menuitem', { name: '恢复' }).click()
+  await page.getByText('没有归档的对话。').waitFor()
+  await page.getByRole('link', { name: '回到全部对话' }).click()
+  await page.getByRole('heading', { name: '全部对话' }).waitFor()
+  await page.locator('main li').first().waitFor()
+  check(
+    '已归档的对话里能看到它、恢复后回到全部对话（操作人 web）',
+    inArchive.length === 1 && inArchive[0]!.includes('统计页加按仓库筛选') && (await page.locator('main li').count()) === 6 && chats.summary('c0e')?.archivedAt === undefined,
+    inArchive,
+  )
   // 发话的这一轮由页面拦下来、手动放行（不调用模型）：核对进行中换对话、新对话第一轮结束时的样子
   let release: (lines: unknown[]) => void = () => {}
   await page.route('**/api/chats', async (route: any) => {

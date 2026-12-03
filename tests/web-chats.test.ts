@@ -45,10 +45,11 @@ test('卡片放在提出它的那一轮回复后面；这一轮还没有回复�
   )
 })
 
-test('地址：#/chat 是新对话，#/chat/<id> 是一个对话，#/chat/all 是全部对话，别的不是对话页', () => {
+test('地址：#/chat 是新对话，#/chat/<id> 是一个对话，#/chat/all 是全部对话，#/chat/archived 是已归档的，别的不是对话页', () => {
   assert.deepEqual(parseChatRoute('#/chat'), { view: 'chat' })
   assert.deepEqual(parseChatRoute('#/chat/c0a1b2'), { view: 'chat', id: 'c0a1b2' })
-  assert.deepEqual(parseChatRoute('#/chat/all'), { view: 'all' })
+  assert.deepEqual(parseChatRoute('#/chat/all'), { view: 'all', archived: false })
+  assert.deepEqual(parseChatRoute('#/chat/archived'), { view: 'all', archived: true })
   assert.equal(parseChatRoute('#/chat/../x'), undefined)
   assert.equal(parseChatRoute('#/tasks'), undefined)
 })
