@@ -23,3 +23,23 @@
     display: none;
   }
 }
+
+/* 平滑地收起（对话里卡片的按钮那一行）：高度变成 0、淡出；data-closed 时收起。系统设置了减少动态效果时不做动画 */
+@utility collapsible {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 300ms var(--ease-out-soft),
+    opacity 200ms ease;
+  & > * {
+    min-height: 0;
+    overflow: hidden;
+  }
+  &[data-closed] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}

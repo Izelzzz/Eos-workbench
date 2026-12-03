@@ -39,6 +39,8 @@ import type {
   ChatListItem,
   ArchiveChatResponse,
   ProposalChanges,
+  CreateChatTaskResponse,
+  DropChatProposalResponse,
 } from '../../src/web/types.ts'
 import type { ChatSummary } from '../../src/chat/types.ts'
 import type { CredentialKind } from '../../src/credentials/types.ts'
@@ -130,9 +132,13 @@ export const archiveChat = (id: string) => post<ArchiveChatResponse>(`/api/chats
 export const restoreChat = (id: string) => post<ArchiveChatResponse>(`/api/chats/${encodeURIComponent(id)}/restore`, {})
 export const getChat = (id: string) => get<ChatView>(`/api/chats/${encodeURIComponent(id)}`)
 export const saveChatProposal = (id: number, body: { confirm?: string; note?: string }) => post<SaveChatProposalResponse>(`/api/chats/proposals/${id}/save`, body)
+export const dropChatProposal = (id: number) => post<DropChatProposalResponse>(`/api/chats/proposals/${id}/drop`, {})
+/** 按任务提议建任务并开始运行：confirm 是视图里的确认码；repo、workflow、request 是人改过的项 */
+export const createChatTask = (id: number, body: { confirm: string; repo?: string; workflow?: string; request?: string }) => post<CreateChatTaskResponse>(`/api/chats/tasks/${id}/create`, body)
+export const dropChatTask = (id: number) => post<DropChatProposalResponse>(`/api/chats/tasks/${id}/drop`, {})
 
-/** 发一句话（不给 chat 就是新建对话）：服务端一行行推送进度，每收到一行调用 onLine，返回最后的结果那一行。 */
-export const sendChat = async (body: { chat?: string; text: string }, onLine: (line: ChatStreamLine) => void): Promise<Extract<ChatStreamLine, { type: 'done' }>> => {
+/** 发一句话（不给 chat 就是新建对话；给 revises 是请 agent 按这句话重提那条提议）：服务端一行行推送进度，每收到一行调用 onLine，返回最后的结果那一行。 */
+export const sendChat = async (body: { chat?: string; text: string; revises?: number }, onLine: (line: ChatStreamLine) => void): Promise<Extract<ChatStreamLine, { type: 'done' }>> => {
   try {
     const res = await fetch('/api/chats', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     if (!res.ok || res.body === null) return { type: 'done', ok: false, error: ((await res.json().catch(() => ({}))) as { error?: string }).error ?? `请求失败：${res.status}` }
