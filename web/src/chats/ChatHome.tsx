@@ -1,13 +1,13 @@
 import type { ChatListItem } from '../api.ts'
 import { ago } from '../format.ts'
+import { Alert } from '../ui/index.ts'
 
 /** 键盘聚焦时的框（链接用） */
 export const focusRing = 'rounded-sm no-underline outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid'
 /** 对话列表的一行：标题在左，时间在右（新对话的开头和全部对话共用） */
 export const chatRow = `flex h-11 items-center justify-between gap-4 text-ink ${focusRing}`
 
-/** 新对话的开头：「要做什么？」和最近 4 个对话，下面是「全部对话」 */
-/** error：读不到对话列表时的原因（最近的对话那里写出来） */
+/** 新对话的开头：「要做什么？」和最近 4 个对话，下面是「全部对话」。error：读不到对话列表时的原因（写在最近的对话那里） */
 export function ChatHome({ recent, error }: { recent: ChatListItem[]; error?: string | undefined }) {
   return (
     <section aria-labelledby="chat-home" className="flex flex-col gap-1 pb-4">
@@ -15,9 +15,9 @@ export function ChatHome({ recent, error }: { recent: ChatListItem[]; error?: st
         要做什么？
       </h1>
       {error !== undefined && (
-        <p role="alert" className="m-0 text-sm text-destructive wrap-anywhere">
+        <Alert variant="destructive" role="alert">
           读不到最近的对话：{error}
-        </p>
+        </Alert>
       )}
       {recent.length > 0 && (
         <>

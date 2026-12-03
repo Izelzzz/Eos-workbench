@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChatListItem } from '../api.ts'
 import { archiveChat, listChats, restoreChat } from '../api.ts'
 import { ago } from '../format.ts'
@@ -13,19 +13,27 @@ import { grouped, matches } from './list.ts'
  */
 export function AllChats({ archived, onChanged }: { archived: boolean; onChanged: () => void }) {
   const [chats, setChats] = useState<ChatListItem[]>()
-  const [error, setError] = useState<string>()
+  // loadError：读不到列表；moveError：归档、恢复没成功
+  const [loadError, setLoadError] = useState<string>()
+  const [moveError, setMoveError] = useState<string>()
   const [q, setQ] = useState('')
+  const undo = useRef<HTMLButtonElement>(null)
+  // 只用最后一次读列表的结果：先发出、后回来的旧结果不覆盖新的
+  const latest = useRef(0)
   // 刚归档或恢复的那一个：顶上写一句，带「撤销」
   const [done, setDone] = useState<{ chat: ChatListItem; archived: boolean }>()
   const [busy, setBusy] = useState(false)
-  const load = useCallback(
-    () =>
-      listChats(archived).then(
-        c => (setChats(c), setError(undefined)),
-        e => setError(String((e as Error).message)),
-      ),
-    [archived],
-  )
+  const load = useCallback(async () => {
+    const n = ++latest.current
+    try {
+      const c = await listChats(archived)
+      if (n !== latest.current) return
+      setChats(c)
+      setLoadError(undefined)
+    } catch (e) {
+      if (n === latest.current) setLoadError(String((e as Error).message))
+    }
+  }, [archived])
   useEffect(() => {
     setChats(undefined)
     setDone(undefined)
@@ -35,12 +43,15 @@ export function AllChats({ archived, onChanged }: { archived: boolean; onChanged
   /** 归档（to 为 true）或恢复一个对话 */
   const move = async (chat: ChatListItem, to: boolean) => {
     setBusy(true)
-    const r = await (to ? archiveChat(chat.id) : restoreChat(chat.id)).catch((e: Error) => ({ ok: false as const, error: `没有发出去：${e.message}` }))
+    const r = await (to ? archiveChat(chat.id) : restoreChat(chat.id))
     setBusy(false)
-    if (!r.ok) return setError(r.error)
+    if (!r.ok) return setMoveError(`${to ? '没有归档' : '没有恢复'}「${chat.title}」：${r.error}`)
+    setMoveError(undefined)
     setDone({ chat, archived: to })
     await load()
     onChanged()
+    // 那一行（和它的菜单按钮）没了：焦点交给「撤销」，不掉到页面开头
+    undo.current?.focus()
   }
 
   const shown = (chats ?? []).filter(c => matches(c, q))
@@ -72,21 +83,28 @@ export function AllChats({ archived, onChanged }: { archived: boolean; onChanged
             <span className="min-w-0 wrap-anywhere">
               {done.archived ? '已归档' : '已恢复'}「{done.chat.title}」
             </span>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void move(done.chat, !done.archived)}>
+            <Button ref={undo} variant="ghost" size="sm" disabled={busy} onClick={() => void move(done.chat, !done.archived)}>
               撤销
             </Button>
           </AlertDescription>
         </Alert>
       )}
-      {error !== undefined && (
-        <p role="alert" className="m-0 text-sm text-destructive wrap-anywhere">
-          {chats === undefined ? `读不到对话列表：${error}` : error}
-        </p>
+      {moveError !== undefined && (
+        <Alert variant="destructive" role="alert">
+          {moveError}
+        </Alert>
+      )}
+      {loadError !== undefined && (
+        <Alert variant="destructive" role="alert">
+          读不到对话列表：{loadError}
+        </Alert>
       )}
       {chats === undefined ? (
-        error === undefined && <p className="m-0 text-ink-3">加载中…</p>
+        loadError === undefined && <p className="m-0 text-ink-3">加载中…</p>
       ) : chats.length === 0 ? (
-        <p className="m-0 rounded-card border border-dashed border-line px-5 py-9 text-center text-ink-3">{archived ? '没有归档的对话。' : '还没有对话。'}</p>
+        <p className="m-0 rounded-card border border-dashed border-line px-5 py-9 text-center text-ink-3">
+          {archived ? '没有归档的对话。在全部对话里，每行的「…」菜单可以归档。' : '还没有对话。点「新对话」，说一句要做什么。'}
+        </p>
       ) : shown.length === 0 ? (
         <p className="m-0 rounded-card border border-dashed border-line px-5 py-9 text-center text-ink-3">没有找到「{q.trim()}」。换一个词试试。</p>
       ) : (
