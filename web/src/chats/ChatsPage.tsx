@@ -9,11 +9,12 @@ import { Composer } from './Composer.tsx'
 import { ProposalCard } from './cards/ProposalCard.tsx'
 import { TaskCard } from './cards/TaskCard.tsx'
 
-/** #/chat 是新对话，#/chat/<id> 是一个对话，#/chat/all 是全部对话 */
-export type ChatRoute = { view: 'chat'; id?: string } | { view: 'all' }
+/** #/chat 是新对话，#/chat/<id> 是一个对话，#/chat/all 是全部对话，#/chat/archived 是已归档的对话 */
+export type ChatRoute = { view: 'chat'; id?: string } | { view: 'all'; archived: boolean }
 export const parseChatRoute = (hash: string): ChatRoute | undefined => {
   if (hash === '#/chat') return { view: 'chat' }
-  if (hash === '#/chat/all') return { view: 'all' }
+  if (hash === '#/chat/all') return { view: 'all', archived: false }
+  if (hash === '#/chat/archived') return { view: 'all', archived: true }
   const m = /^#\/chat\/(c[0-9a-z]+)$/.exec(hash)
   return m === null ? undefined : { view: 'chat', id: m[1]! }
 }
@@ -130,7 +131,8 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
     return r.ok
   }
 
-  if (route.view === 'all') return <AllChats chats={chats} error={listError} />
+  // key：在全部对话和已归档之间切换时重新开始（搜索、撤销的提示不带过去）
+  if (route.view === 'all') return <AllChats key={String(route.archived)} archived={route.archived} onChanged={() => void loadList()} />
 
   const turnBusy = live !== undefined && !live.done
   // 卡片的 key 只带提议号：处理之后、确认码变了之后都是同一张卡片（错误、提示留着，收起有动效，读屏能读到结果）；
@@ -149,7 +151,7 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
         <span className="flex-1" />
         {id === undefined ? (
           liveHere === undefined ? (
-            <ChatHome recent={chats ?? []} />
+            <ChatHome recent={chats ?? []} error={listError} />
           ) : (
             <LiveTurn live={liveHere} />
           )
