@@ -1,0 +1,37 @@
+{
+ "ok": true,
+ "commit": "a1f602019ef77bc0ce733a2450a5ae36c5788a81",
+ "uncommitted": [],
+ "checks": {
+  "新对话：「要做什么？」、最近 4 个对话（最近的在前）、「全部对话」；顶栏的名字是「新对话」，右边没有「新对话」按钮": true,
+  "输入框贴在底部": true,
+  "顶栏的名字点开：最近 5 个对话和「全部对话」": true,
+  "读了什么用中文写；提议不列参数（需求原文不出现）": true,
+  "页面上没有需求原文以外的工具名": true,
+  "输入框的位置和新对话里一样": true,
+  "提议的卡片在提出它的那一轮回复后面": true,
+  "换到别的对话再回来，卡片上的勾选清掉了": true,
+  "「新对话」回到新对话的开头": true,
+  "「全部对话」列出 5 个对话": true,
+  "回复进行中换到别的对话：那一轮不显示在别的对话里；回复结束后仍停在换过去的对话": true,
+  "新对话第一轮结束、跳到这个对话时，不闪回「要做什么？」": true,
+  "进场动效：平时有，系统设置了减少动态效果时关掉": true,
+  "390 宽不横向滚动（新对话、一个对话、全部对话）": true,
+  "页面没有脚本错误": true
+ },
+ "errors": [],
+ "shots": [
+  "chats-new-light-1440.png",
+  "chats-chat-light-1440.png",
+  "chats-all-light-1440.png",
+  "chats-new-light-390.png",
+  "chats-chat-light-390.png",
+  "chats-all-light-390.png",
+  "chats-new-dark-1440.png",
+  "chats-chat-dark-1440.png",
+  "chats-all-dark-1440.png",
+  "chats-new-dark-390.png",
+  "chats-chat-dark-390.png",
+  "chats-all-dark-390.png"
+ ]
+}
