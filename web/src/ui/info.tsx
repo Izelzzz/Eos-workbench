@@ -6,10 +6,11 @@ export function InfoList({ className, ...props }: ComponentProps<'dl'>) {
   return <dl data-slot="info-list" className={cn('m-0 flex flex-col border-b border-line', className)} {...props} />
 }
 
-export function InfoRow({ label, children, className }: { label: ReactNode; children: ReactNode; className?: string }) {
+/** labelClassName：标签列要比默认的 56px 宽时（例如标签是 agent 写的问题标题）传宽度 */
+export function InfoRow({ label, children, className, labelClassName }: { label: ReactNode; children: ReactNode; className?: string; labelClassName?: string }) {
   return (
     <div data-slot="info-row" className={cn('flex gap-5 border-t border-line py-2.75', className)}>
-      <dt className="w-14 flex-none text-ink-3">{label}</dt>
+      <dt className={cn('w-14 flex-none wrap-anywhere text-ink-3', labelClassName)}>{label}</dt>
       <dd className="m-0 min-w-0 wrap-anywhere text-ink">{children}</dd>
     </div>
   )
