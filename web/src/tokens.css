@@ -140,6 +140,16 @@
 
   /* 间距的单位：p-2 = 8px，gap-3 = 12px */
   --spacing: 4px;
+
+  /* 动效：新出现的消息和卡片淡入并上移一点（animate-enter）。系统设置了减少动态效果时由 motion-reduce:animate-none 关掉 */
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-enter: enter 320ms var(--ease-out-soft) both;
+  @keyframes enter {
+    from {
+      opacity: 0;
+      translate: 0 calc(var(--spacing) * 3);
+    }
+  }
 }
 
 /* 组件用的颜色名（bg-surface、text-ink-2、border-line、text-accent），取值来自上面的调色板，亮暗色自动跟随 */

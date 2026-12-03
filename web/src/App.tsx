@@ -3,7 +3,7 @@ import { bounds as boundsOf } from '../../src/trace/build.ts'
 import type { ConventionKind, Span, TaskDetail, TaskSummary } from './api.ts'
 import { getTask, getWorkbench, listTasks, taskAction, type Workbench as WorkbenchData } from './api.ts'
 import { Answer } from './Answer.tsx'
-import { Chat, parseChatRoute } from './Chat.tsx'
+import { ChatsPage, parseChatRoute } from './chats/ChatsPage.tsx'
 import { Changes } from './Changes.tsx'
 import { Corrections } from './Corrections.tsx'
 import { Gate } from './Gate.tsx'
@@ -443,11 +443,11 @@ export function App() {
   // 首页和不认识的地址是工作台（和导航的当前项一致）；别的没对上具体页面的地址（例如 #/tasks?x）照旧显示任务列表
   const home = navOf(hash) === 'workbench'
   return (
-    <Shell hash={hash} waiting={wb.data?.pending.length ?? 0} bleed={home}>
+    <Shell hash={hash} waiting={wb.data?.pending.length ?? 0} bleed={home || chat !== undefined}>
       {conv !== undefined ? (
         <Conventions route={conv} />
       ) : chat !== undefined ? (
-        <Chat route={chat} />
+        <ChatsPage route={chat} />
       ) : improve !== undefined ? (
         <Improve route={improve} />
       ) : hash === '#/insights' ? (
