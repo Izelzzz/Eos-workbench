@@ -36,9 +36,11 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
   const [error, setError] = useState<string>()
   const [saveErrors, setSaveErrors] = useState<Record<number, string | undefined>>({})
   const body = useRef<HTMLDivElement>(null)
-  // 现在打开的是哪个对话：请求回来时对一下，不是它的就不显示（等的时候用户可能换了对话）
+  // 现在打开的是哪个对话：请求回来时对一下，不是它的就不显示（等的时候用户可能换了对话）。onNew：还停在新对话的开头（不是全部对话）
   const current = useRef(id)
   current.current = id
+  const onNew = useRef(false)
+  onNew.current = route.view === 'chat' && id === undefined
 
   const loadList = useCallback(
     () =>
@@ -113,7 +115,7 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
     }
     // 这一轮留在页面上，直到记录读出来（loadView 去掉它）：说的话和回复不会闪一下不见
     setLive({ chat: key, ...(from === undefined ? { target: chat } : {}), turn, done: true })
-    if (from === undefined && current.current === undefined) location.hash = `#/chat/${chat}`
+    if (from === undefined && onNew.current) location.hash = `#/chat/${chat}`
     else if (current.current === chat) await loadView(chat)
     else setLive(undefined)
     return r.ok

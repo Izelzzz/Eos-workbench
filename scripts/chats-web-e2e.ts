@@ -222,6 +222,17 @@ const composerBox = async (page: any) => page.getByLabel('对代理人说').loca
   await page.getByText('3 轮以内通过的占九成').waitFor()
   await page.waitForTimeout(300)
   check('新对话第一轮结束、跳到这个对话时，不闪回「要做什么？」', !(await page.evaluate(() => (window as unknown as { flashed: boolean }).flashed)))
+  // 3. 新对话发出去之后、回复结束之前去了「全部对话」：回复结束后不被拉回那个对话
+  await page.goto(`${base}/#/chat`)
+  await page.getByRole('heading', { name: '要做什么？' }).waitFor()
+  await page.getByLabel('对代理人说').fill('凭据页怎么样了？')
+  await page.getByRole('button', { name: '发送' }).click()
+  await page.locator('[data-live]').waitFor()
+  await page.evaluate(() => (location.hash = '#/chat/all'))
+  await page.getByRole('heading', { name: '全部对话' }).waitFor()
+  release([{ type: 'done', ok: true, chat: 'c0d' }])
+  await page.waitForTimeout(800)
+  check('新对话回复进行中去了「全部对话」：回复结束后仍停在「全部对话」', page.url().endsWith('#/chat/all'), page.url())
   await page.unroute('**/api/chats')
   // 减少动态效果：进场动效关掉
   const anim = async () =>
