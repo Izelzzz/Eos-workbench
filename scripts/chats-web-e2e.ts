@@ -470,6 +470,26 @@ for (const scheme of ['light', 'dark'] as const)
     await page.locator('.react-flow__node').first().waitFor()
     await page.waitForTimeout(600)
     if (width === 390) widths[`${scheme}-canvas`] = await page.evaluate(() => document.documentElement.scrollWidth)
+    if (scheme === 'light') {
+      // 每条连线上每隔 4 像素取一个点，看有没有落在哪个阶段的方框里（四边各让 3 像素：线的两头贴着方框的边）
+      const through = await page.evaluate(() => {
+        const boxes = [...document.querySelectorAll('[data-stage]')].map(e => ({ id: e.getAttribute('data-stage'), r: e.getBoundingClientRect() }))
+        const hits: string[] = []
+        for (const path of document.querySelectorAll<SVGPathElement>('.react-flow__edge path.react-flow__edge-path')) {
+          const m = path.getScreenCTM()!
+          for (let d = 0; d <= path.getTotalLength(); d += 4) {
+            const p = path.getPointAtLength(d).matrixTransform(m)
+            const box = boxes.find(b => p.x > b.r.left + 3 && p.x < b.r.right - 3 && p.y > b.r.top + 3 && p.y < b.r.bottom - 3)
+            if (box !== undefined) {
+              hits.push(`${path.closest('.react-flow__edge')?.getAttribute('data-id')} → ${box.id}`)
+              break
+            }
+          }
+        }
+        return hits
+      })
+      check(`画板 ${width} 宽：连线不从别的阶段后面穿过（回头的线走空隙，看得出回到哪个阶段）`, through.length === 0, { through })
+    }
     await stableShot(page, `chats-canvas-${scheme}-${width}.png`)
     await page.context().close()
   }

@@ -1,7 +1,7 @@
 // 画板的纯逻辑（web/src/chats/canvas.ts）：节点放在哪、包括删掉的阶段、回头的连线落在哪一边。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canvasOf, positionOf } from '../web/src/chats/canvas.ts'
+import { canvasOf, NODE, positionOf, routePath } from '../web/src/chats/canvas.ts'
 
 const graph = {
   nodes: [
@@ -103,29 +103,77 @@ test('按改动清单的顺序放节点（删掉的阶段也画上）；没有�
   )
 })
 
-test('连线：往下走的连左右；回头的是虚线，落到目标上边，目标在正上方时落到下边', () => {
+test('连线：挨着的往下走的连左右；回头的走上方的空隙，每条一道', () => {
   const c = canvasOf(graph, undefined)
-  // ship 在第 2 行第 1 个（x 0），build 在第 1 行第 2 个（x 256）：不在正上方，落到上边
   assert.deepEqual(
-    c.edges.map(e => [e.from, e.to, e.back, e.sourceHandle, e.targetHandle, e.label]),
+    c.edges.map(e => [e.from, e.to, e.back, e.sourceHandle, e.targetHandle, e.label, e.route]),
     [
-      ['plan', 'build', false, 'out', 'in', undefined],
-      ['build', 'test', false, 'out', 'in', undefined],
-      ['test', 'review', false, 'out', 'in', undefined],
-      ['review', 'ship', false, 'out', 'in', undefined],
-      ['test', 'build', true, 'back-out', 'back-in-top', '不通过'],
-      ['ship', 'build', true, 'back-out', 'back-in-top', '不通过'],
+      ['plan', 'build', false, 'out', 'in', undefined, undefined],
+      ['build', 'test', false, 'out', 'in', undefined, undefined],
+      ['test', 'review', false, 'out', 'in', undefined, undefined],
+      ['review', 'ship', false, 'out', 'in', undefined, undefined],
+      ['test', 'build', true, 'above-out', 'above-in', '不通过', { side: 'top', lane: 0 }],
+      ['ship', 'build', true, 'above-out', 'above-in', '不通过', { side: 'top', lane: 1 }],
     ],
   )
-  // 目标在正上方（a 是第 6 个：第 2 行第 2 列，build 在第 1 行第 2 列）：落到下边
-  const tall = canvasOf(
-    {
-      nodes: [...graph.nodes, { id: 'a', kind: 'agent', role: 'x' }, { id: 'b', kind: 'agent', role: 'x' }, { id: 'c', kind: 'agent', role: 'x' }, { id: 'd', kind: 'gate' }],
-      edges: [{ from: 'a', to: 'build', kind: 'back', label: '打回' }],
-    },
-    undefined,
+})
+
+test('跨过删掉的阶段往下走的线走下方的空隙，不从删掉的阶段后面穿过', () => {
+  const stages = {
+    total: 2,
+    changed: 1,
+    other: [],
+    stages: [
+      { id: 'plan', kind: 'agent' as const, change: 'same' as const, details: [] },
+      { id: 'docs', kind: 'agent' as const, change: 'removed' as const, details: [] },
+      { id: 'build', kind: 'agent' as const, change: 'same' as const, details: [] },
+    ],
+  }
+  const c = canvasOf({ nodes: graph.nodes.slice(0, 2), edges: [graph.edges[0]!] }, stages)
+  assert.deepEqual(
+    c.edges.map(e => [e.from, e.to, e.sourceHandle, e.targetHandle, e.route]),
+    [['plan', 'build', 'below-out', 'below-in', { side: 'bottom', lane: 0 }]],
   )
-  assert.equal(tall.edges[0]!.targetHandle, 'back-in-bottom')
+})
+
+// 路径里的每个点：M、V、H 依次给出的坐标
+const points = (path: string) => {
+  const out: [number, number][] = []
+  let x = 0
+  let y = 0
+  for (const [, op, v] of path.matchAll(/([MVH]) (-?[\d.]+)(?: (-?[\d.]+))?/g)) {
+    if (op === 'M') [x, y] = [Number(v), Number(path.match(/^M [\d.-]+ ([\d.-]+)/)![1])]
+    else if (op === 'V') y = Number(v)
+    else x = Number(v)
+    out.push([x, y])
+  }
+  return out
+}
+
+test('绕着走的线只走空隙：横线在两行之间，竖线在两列之间，不碰任何节点', () => {
+  // 每行 4 个：从第 2 行第 1 个（index 4）回到第 1 行第 2 个（index 1），中间隔着 index 0
+  const at = (i: number) => {
+    const p = positionOf(i)
+    return { cx: p.x + NODE.w / 2, top: p.y, bottom: p.y + NODE.h }
+  }
+  const inside = ([x, y]: [number, number]) =>
+    [0, 1, 2, 3, 4, 5, 6, 7].some(i => {
+      const p = positionOf(i)
+      return x > p.x && x < p.x + NODE.w && y > p.y && y < p.y + NODE.h
+    })
+  const segments = (pts: [number, number][]) =>
+    pts.slice(1).flatMap((p, i) => Array.from({ length: 21 }, (_, k): [number, number] => [pts[i]![0] + ((p[0] - pts[i]![0]) * k) / 20, pts[i]![1] + ((p[1] - pts[i]![1]) * k) / 20]))
+  for (const lane of [0, 1, 2, 3]) {
+    const up = routePath(at(4).cx, at(4).top, at(1).cx, at(1).top, 'top', lane)
+    assert.equal(segments(points(up.path)).filter(inside).length, 0, up.path)
+    const same = routePath(at(3).cx, at(3).top, at(1).cx, at(1).top, 'top', lane)
+    assert.equal(segments(points(same.path)).filter(inside).length, 0, same.path)
+    const down = routePath(at(2).cx, at(2).bottom, at(5).cx, at(5).bottom, 'bottom', lane)
+    assert.equal(segments(points(down.path)).filter(inside).length, 0, down.path)
+  }
+  // 不同的道错开：同一处的几条线不重叠，标签也不在同一高度
+  const ys = [0, 1, 2, 3].map(l => routePath(at(3).cx, at(3).top, at(1).cx, at(1).top, 'top', l).labelY)
+  assert.equal(new Set(ys).size, 4)
 })
 
 test('连到不存在的节点的线不画', () => {
