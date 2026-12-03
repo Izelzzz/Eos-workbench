@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { parseTemplate } from '../src/workflow/agent.ts'
 import { flowGraph, templateChanges, workflowChanges } from '../src/workflow/changes.ts'
 import { parseWorkflow } from '../src/workflow/parse.ts'
+import { proposalChanges } from '../src/web/chat.ts'
 
 const wf = (nodes: string, roles = '  planner: { prompt: 你负责规划 }\n  dev: { prompt: 你负责开发, write: worktree }\n  rev: { prompt: 你负责评审 }', extra = '') => {
   const r = parseWorkflow(`name: t\n${extra}roles:\n${roles}\nnodes:\n${nodes}`)
@@ -114,4 +115,31 @@ test('Agent 模板按字段列出改动；新建的模板列出主要设置', ()
   assert.deepEqual(templateChanges(before, after), ['说明改了', '模型 默认 → deepseek-pro', '提示词改了', '可写路径 +tests/**', '去掉的工具组 +web'])
   assert.deepEqual(templateChanges(before, before), [])
   assert.deepEqual(templateChanges(undefined, after), ['新建，模型 deepseek-pro，写入 worktree'])
+})
+
+test('提议的改动：基于的版本找不到或解析不了时只给流程图，不把「修改」说成「新建」；提议本身解析不了时什么都不给', () => {
+  const y = (nodes: string) => `name: t\nroles:\n  planner: { prompt: 你负责规划 }\n  dev: { prompt: 你负责开发, write: worktree }\nnodes:\n${nodes}`
+  const after = y(PLAN + BUILD)
+  const ok = proposalChanges({ kind: 'workflow', content: after, baseVersion: 1 }, y(PLAN), () => undefined)
+  assert.deepEqual(
+    ok.stages?.stages.map(s => s.change),
+    ['same', 'added'],
+  )
+  for (const base of [undefined, 'name: t\nroles: {}\nnodes:\n  - { id: plan, kind: agent, role: 没有的角色, task: x }\n']) {
+    const r = proposalChanges({ kind: 'workflow', content: after, baseVersion: 1 }, base, () => undefined)
+    assert.deepEqual([r.stages, r.graph?.nodes.length], [undefined, 2])
+  }
+  assert.deepEqual(
+    proposalChanges({ kind: 'workflow', content: after }, undefined, () => undefined).stages?.stages.map(s => s.change),
+    ['added', 'added'],
+    '新建的照样全是新增',
+  )
+  assert.deepEqual(
+    proposalChanges({ kind: 'workflow', content: 'nodes: [' }, undefined, () => undefined),
+    {},
+  )
+  assert.deepEqual(
+    proposalChanges({ kind: 'template', content: 'name: dev\nprompt: 写代码\n', baseVersion: 2 }, 'name: dev\n', () => undefined),
+    {},
+  )
 })

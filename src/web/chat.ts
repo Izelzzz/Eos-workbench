@@ -19,6 +19,7 @@ import type { ProposalView } from '../chat/types.ts'
 import { flowGraph, templateChanges, workflowChanges } from '../workflow/changes.ts'
 import { parseTemplate } from '../workflow/agent.ts'
 import { parseWorkflow } from '../workflow/parse.ts'
+import type { TemplateLookup } from '../workflow/types.ts'
 
 /** 一个 trace 事件 → 推给页面的一行进度；不需要显示的返回 undefined。工具的返回内容不推（可能很长，读完的结果在回复里）。 */
 export const streamLine = (e: TraceEvent): ChatStreamLine | undefined => {
@@ -26,6 +27,27 @@ export const streamLine = (e: TraceEvent): ChatStreamLine | undefined => {
   if (e.kind === 'tool_end' && e.isError) return { type: 'read_failed', id: e.id }
   if (e.kind === 'model' && e.text.trim() !== '') return { type: 'text', text: e.text }
   return undefined
+}
+
+/**
+ * 提议改了什么（见 WebChats.changesOf）。base：提议基于的那个版本的内容，新建的提议没有。
+ * 提议本身解析不了：什么都不给。基于的版本找不到或解析不了（例如它引用的模板后来删了）：只给流程图，不给改动，免得把「修改」说成「新建」
+ */
+export const proposalChanges = (p: { kind: ProposalView['proposal']['kind']; content: string; baseVersion?: number }, base: string | undefined, lookup: TemplateLookup): ProposalChanges => {
+  const isNew = p.baseVersion === undefined
+  if (p.kind === 'workflow') {
+    const after = parseWorkflow(p.content, lookup)
+    if (!after.ok) return {}
+    const graph = flowGraph(after.workflow)
+    if (isNew) return { stages: workflowChanges(undefined, after.workflow), graph }
+    const before = base === undefined ? undefined : parseWorkflow(base, lookup)
+    return before?.ok === true ? { stages: workflowChanges(before.workflow, after.workflow), graph } : { graph }
+  }
+  const after = parseTemplate(p.content)
+  if (!after.ok) return {}
+  if (isNew) return { fields: templateChanges(undefined, after.template) }
+  const before = base === undefined ? undefined : parseTemplate(base)
+  return before?.ok === true ? { fields: templateChanges(before.template, after.template) } : {}
 }
 
 export class WebChats {
@@ -78,19 +100,7 @@ export class WebChats {
    * 工作流按阶段列出改动；模板按字段列出改动。
    */
   private changesOf(v: ProposalView): ProposalChanges {
-    const lookup = this.o.conventions.lookup()
-    if (v.proposal.kind === 'workflow') {
-      const after = parseWorkflow(v.proposal.content, lookup)
-      if (!after.ok) return {}
-      const base = this.baseContent(v)
-      const before = base === undefined ? undefined : parseWorkflow(base, lookup)
-      return { stages: workflowChanges(before?.ok === true ? before.workflow : undefined, after.workflow), graph: flowGraph(after.workflow) }
-    }
-    const after = parseTemplate(v.proposal.content)
-    if (!after.ok) return {}
-    const base = this.baseContent(v)
-    const before = base === undefined ? undefined : parseTemplate(base)
-    return { fields: templateChanges(before?.ok === true ? before.template : undefined, after.template) }
+    return proposalChanges(v.proposal, this.baseContent(v), this.o.conventions.lookup())
   }
 
   /** 对话记录、提议（按现在的平台状态算状态和权限）和用量。 */
