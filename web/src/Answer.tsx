@@ -118,6 +118,7 @@ function GroupAnswer(props: Props) {
           idPrefix={`answer-${q.id}`}
           sending={busy}
           onSubmit={() => void send()}
+          onStep={() => setError(undefined)}
           footer={buttons => (
             <>
               {error && (

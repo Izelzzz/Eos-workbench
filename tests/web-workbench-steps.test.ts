@@ -6,10 +6,7 @@ import { primaryLabel, stepIndex, stepLabel, stepsOf, SUMMARY } from '../web/src
 const parts = [{ header: '范围' }, { header: '  ' }, {}]
 
 test('步骤名：问题的标题；没有标题（或只有空白）时是「问题 N」', () => {
-  assert.deepEqual(
-    parts.map(stepLabel),
-    ['范围', '问题 2', '问题 3'],
-  )
+  assert.deepEqual(parts.map(stepLabel), ['范围', '问题 2', '问题 3'])
 })
 
 test('步骤条：每个问题一步再加汇总；当前那步是 current，回答过的打勾，没回答的不管在前在后都是待办', () => {

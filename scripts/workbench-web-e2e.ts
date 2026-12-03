@@ -68,6 +68,17 @@ const open = async (width: number, scheme: 'light' | 'dark' = 'light') => {
   await page.waitForTimeout(300)
   return page
 }
+/** 等页面稳定再截图：连续两次截图一样才保存（颜色、透明度的过渡结束） */
+const stableShot = async (target: any, path: string) => {
+  let last: Buffer | undefined
+  for (let i = 0; i < 20; i++) {
+    const shot: Buffer = await target.screenshot()
+    if (last !== undefined && shot.equals(last)) return writeFileSync(path, shot)
+    last = shot
+    await new Promise(r => setTimeout(r, 100))
+  }
+  throw new Error(`截图一直在变，没有稳定下来：${path}`)
+}
 const pending = (page: any) => page.locator('[aria-labelledby=wb-pending]')
 const active = (page: any) => page.locator('[aria-labelledby=wb-active]')
 
@@ -264,7 +275,8 @@ for (const scheme of ['light', 'dark'] as const)
         (await form.getByRole('button', { name: '上一步' }).count()) === 0 &&
         (await form.getByRole('button', { name: '继续' }).isDisabled()),
     )
-    await form.locator('textarea').fill('横向滚动')
+    // 多行的回答：汇总里照原样分行
+    await form.locator('textarea').fill('横向滚动\n首列固定')
     await form.getByRole('button', { name: '继续' }).click()
     check(
       '任务页：继续到第二步，焦点在这一步的内容上；选项带说明，不预选；「看汇总」要先选',
@@ -280,23 +292,25 @@ for (const scheme of ['light', 'dark'] as const)
           await tp.emulateMedia({ colorScheme: scheme })
           await tp.setViewportSize({ width, height: 900 })
           await form.scrollIntoViewIfNeeded()
-          await tp.waitForTimeout(300) // 换亮暗色时颜色有 150ms 的过渡
           const name = `task-group-${step}-${scheme}-${width}.png`
-          await tp.screenshot({ path: join(out, name) })
+          await stableShot(tp, join(out, name))
           shots.push(name)
         }
     }
     await shoot('step2', ['light', 'dark'], [1440, 390])
-    await form.getByRole('button', { name: '看汇总' }).click()
+    // 在「其他」里写了按回车：等于点「看汇总」
+    await form.getByRole('textbox', { name: '其他' }).fill('放在行首')
+    await form.getByRole('textbox', { name: '其他' }).press('Enter')
+    await form.getByRole('definition').first().waitFor()
     check(
-      '任务页：汇总列出每个问题的回答，前两步打勾，可以提交',
-      (await form.getByRole('definition').allInnerTexts()).join('|') === '横向滚动|行尾' &&
+      '任务页：在「其他」里按回车到汇总；汇总列出每个问题的回答（多行的照原样分行），前两步打勾，可以提交',
+      (await form.getByRole('definition').allInnerTexts()).join('|') === '横向滚动\n首列固定|放在行首' &&
         (await steps.locator('svg').count()) === 2 &&
         !(await form.getByRole('button', { name: '回答' }).isDisabled()),
     )
     await shoot('summary', ['light', 'dark'], [1440, 390])
     await steps.getByRole('button', { name: '表格' }).click()
-    check('任务页：点步骤条回到第一步，写过的回答还在', (await form.locator('textarea').inputValue()) === '横向滚动' && (await form.getByRole('button', { name: '上一步' }).count()) === 0)
+    check('任务页：点步骤条回到第一步，写过的回答还在', (await form.locator('textarea').inputValue()) === '横向滚动\n首列固定' && (await form.getByRole('button', { name: '上一步' }).count()) === 0)
     await tp.close()
   }
   // 工作台卡片上的一组提问：同样分步；直接跳到汇总时没回答的写明「还没回答」，不能提交
@@ -315,13 +329,12 @@ for (const scheme of ['light', 'dark'] as const)
   await narrowSteps.getByRole('button', { name: '按钮' }).click()
   await narrow.getByText('收进菜单').click()
   await narrow.getByRole('button', { name: '看汇总' }).click()
-  // 用标题右边的下拉跳到这张卡片，它成为当前那张（不淡）再截图
+  // 用标题右边的下拉跳到这张卡片，它成为当前那张（不淡），等稳定了再截图
   await pending(page)
     .getByRole('button', { name: /^\d+ \/ \d+/ })
     .click()
   await page.getByRole('menuitem', { name: /修复凭据页在窄屏下溢出/ }).click()
-  await page.waitForTimeout(800)
-  await narrow.screenshot({ path: join(out, 'card-group-summary-light-1440.png') })
+  await stableShot(narrow, join(out, 'card-group-summary-light-1440.png'))
   shots.push('card-group-summary-light-1440.png')
   await narrow.getByRole('button', { name: '回答' }).click()
   await page.waitForFunction(() => document.querySelectorAll('[aria-labelledby=wb-pending] [data-card]').length === 3, null, { timeout: 10_000 })

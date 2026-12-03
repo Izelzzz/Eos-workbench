@@ -25,7 +25,14 @@ export function QuestionCard({ item, onDone }: { item: Question; onDone: (notice
   const send = async () => {
     setSending(true)
     setError(undefined)
-    const r = parts.length > 1 ? await answerQuestions(item.taskId, q.id, replies) : await answerQuestion(item.taskId, q.id, replies[0]!)
+    let r: Awaited<ReturnType<typeof answerQuestion>>
+    try {
+      r = parts.length > 1 ? await answerQuestions(item.taskId, q.id, replies) : await answerQuestion(item.taskId, q.id, replies[0]!)
+    } catch (e) {
+      // 请求没发出去（网络断了、服务停了）：按钮恢复，可以再点
+      setSending(false)
+      return setError(`提交失败：${(e as Error).message}`)
+    }
     if (!r.ok) {
       setSending(false)
       return setError(r.error)
@@ -63,7 +70,16 @@ export function QuestionCard({ item, onDone }: { item: Question; onDone: (notice
         </CardTitle>
       </CardHeader>
       {parts.length > 1 ? (
-        <QuestionSteps parts={parts} answers={answers} set={set} idPrefix={`q-${item.taskId}`} sending={sending} onSubmit={() => void send()} footer={buttons => footer(buttons)} />
+        <QuestionSteps
+          parts={parts}
+          answers={answers}
+          set={set}
+          idPrefix={`q-${item.taskId}`}
+          sending={sending}
+          onSubmit={() => void send()}
+          onStep={() => setError(undefined)}
+          footer={buttons => footer(buttons)}
+        />
       ) : (
         <>
           <QuestionFields parts={parts} answers={answers} set={set} idPrefix={`q-${item.taskId}`} />
