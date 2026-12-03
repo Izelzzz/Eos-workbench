@@ -1,4 +1,4 @@
-// 待回答的问题：选项按钮一键回答，也可以输入自己的回答。agent 一次问了几个问题时，每个问题选一个或写一句，再一起提交。
+// 待回答的问题：选项按钮一键回答，也可以输入自己的回答。agent 一次问了几个问题时一步一个问题，最后在汇总上提交（QuestionSteps）。
 import { useState } from 'react'
 import type { TaskDetail } from './api.ts'
 import { answerQuestion, answerQuestions } from './api.ts'
