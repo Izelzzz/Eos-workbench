@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ChatListItem, ChatStreamLine, ChatView } from '../api.ts'
 import { getChat, listChats, sendChat } from '../api.ts'
+import { Alert, Button } from '../ui/index.ts'
 import { AllChats } from './AllChats.tsx'
 import { ChatHeader } from './ChatHeader.tsx'
 import { ChatHome } from './ChatHome.tsx'
@@ -10,7 +11,21 @@ import { ProposalCard } from './cards/ProposalCard.tsx'
 import { TaskCard } from './cards/TaskCard.tsx'
 
 // 画板用到 React Flow，体积大：打开时才加载
-const FlowCanvas = lazy(() => import('./FlowCanvas.tsx'))
+// 画板的代码只在打开时下载。下载失败（例如平台升级后旧的文件没了、网断了）时显示原因，不让整个页面空白
+const FlowCanvas = lazy(() =>
+  import('./FlowCanvas.tsx').catch((e: Error) => ({
+    default: ({ onBack }: { onBack: () => void }) => (
+      <div className="mx-auto flex w-full max-w-190 flex-col gap-3 px-5 py-9">
+        <Alert variant="destructive" role="alert">
+          画板没有加载出来：{e.message}。刷新页面后再试。
+        </Alert>
+        <Button variant="outline" className="self-start" onClick={onBack}>
+          回到对话
+        </Button>
+      </div>
+    ),
+  })),
+)
 
 /** #/chat 是新对话，#/chat/<id> 是一个对话，#/chat/all 是全部对话，#/chat/archived 是已归档的对话 */
 export type ChatRoute = { view: 'chat'; id?: string } | { view: 'all'; archived: boolean }
@@ -91,7 +106,8 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
   const lastShown = useRef<string>(undefined)
   useEffect(() => {
     const el = body.current
-    if (el === null) return
+    // 画板开着时对话藏起来了：不滚（回来时回到原来的卡片）
+    if (el === null || el.offsetParent === null) return
     const smooth = lastShown.current === shownId && !matchMedia('(prefers-reduced-motion: reduce)').matches
     lastShown.current = shownId
     const behavior = smooth ? 'smooth' : 'auto'
@@ -140,6 +156,16 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
   // key：在全部对话和已归档之间切换时重新开始（搜索、撤销的提示不带过去）
   if (route.view === 'all') return <AllChats key={String(route.archived)} archived={route.archived} onChanged={() => void loadList()} />
   const onCanvas = canvas === undefined ? undefined : view?.proposals.find(p => p.proposal.id === canvas)
+  // 从画板回来：回到那张卡片，焦点放回「在画板里看整个流程」
+  const closeCanvas = () => {
+    const from = canvas
+    setCanvas(undefined)
+    requestAnimationFrame(() => {
+      const card = document.querySelector(`[data-card-id="proposal-${from}"]`)
+      card?.scrollIntoView()
+      card?.querySelector<HTMLElement>('[data-canvas]')?.focus({ preventScroll: true })
+    })
+  }
 
   const turnBusy = live !== undefined && !live.done
   // 卡片的 key 只带提议号：处理之后、确认码变了之后都是同一张卡片（错误、提示留着，收起有动效，读屏能读到结果）；
@@ -198,7 +224,7 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
     <>
       {onCanvas?.graph !== undefined && (
         <Suspense fallback={<p className="m-0 px-5 py-9 text-ink-3">正在打开画板…</p>}>
-          <FlowCanvas key={onCanvas.proposal.id} v={onCanvas} onBack={() => setCanvas(undefined)} />
+          <FlowCanvas key={onCanvas.proposal.id} v={onCanvas} onBack={closeCanvas} />
         </Suspense>
       )}
       <div className="mx-auto flex w-full max-w-190 flex-1 flex-col md:h-screen md:flex-none" style={onCanvas?.graph === undefined ? undefined : { display: 'none' }}>

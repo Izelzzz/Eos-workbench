@@ -395,6 +395,7 @@ for (const scheme of ['light', 'dark'] as const)
   const canvas = page.getByRole('region', { name: 'standard 的流程图' })
   await canvas.locator('.react-flow__node').first().waitFor()
   await page.waitForTimeout(500)
+  check('打开画板后焦点在「回到对话」上', (await page.evaluate(() => document.activeElement?.textContent)) === '回到对话')
   const stages = await canvas.locator('[data-stage]').evaluateAll((els: Element[]) => els.map(e => e.getAttribute('data-stage')))
   const changed = await canvas
     .locator('[data-stage]')
@@ -402,6 +403,8 @@ for (const scheme of ['light', 'dark'] as const)
     .evaluateAll((els: Element[]) => els.map(e => e.getAttribute('data-stage')))
   const dashed = await canvas.locator('.react-flow__edge.back path.react-flow__edge-path').evaluateAll((els: Element[]) => els.map(e => getComputedStyle(e).strokeDasharray))
   const solid = await canvas.locator('.react-flow__edge:not(.back)').count()
+  const arrows = await canvas.locator('.react-flow__edge path.react-flow__edge-path').evaluateAll((els: Element[]) => els.map(e => e.getAttribute('marker-end') ?? ''))
+  check('每条连线都有箭头（看得出往哪边回）', arrows.length > 0 && arrows.every((m: string) => m.startsWith('url(')), { arrows })
   check(
     '画板：整页显示整个流程（5 个阶段），改了的阶段标「修改」；往下走的 4 条连线和回头的虚线（不通过、轮数用完、打回）',
     JSON.stringify(stages) === JSON.stringify(['spec', 'build', 'test', 'review', 'deliver']) &&
@@ -434,7 +437,30 @@ for (const scheme of ['light', 'dark'] as const)
   check('画板能拖动节点', after !== null && Math.abs(after.x - before!.x) > 50, { before, after })
   await page.getByRole('button', { name: '回到对话' }).click()
   await wf.waitFor()
-  check('「回到对话」回到这个对话，卡片上的勾选还在', await wf.getByLabel('我看过上面的权限改动，确认要这样改').isChecked())
+  await page.waitForTimeout(300)
+  check(
+    '「回到对话」回到这个对话的这张卡片（在屏幕里，焦点在「在画板里看整个流程」上），卡片上的勾选还在',
+    (await wf.getByLabel('我看过上面的权限改动，确认要这样改').isChecked()) &&
+      (await page.evaluate(() => document.activeElement?.textContent)) === '在画板里看整个流程' &&
+      (await wf.evaluate((e: Element) => {
+        const r = e.getBoundingClientRect()
+        return r.bottom > 0 && r.top < innerHeight
+      })),
+  )
+  await page.context().close()
+}
+// 画板的代码没下载下来（例如平台升级后旧文件没了）：显示原因，能回到对话，页面不空白
+{
+  const page = await open(1440, 'light', `#/chat/${MAIN}`)
+  const before = errors.length
+  await page.route('**/FlowCanvas-*.js', (r: any) => r.abort())
+  await page.getByRole('button', { name: '在画板里看整个流程' }).click()
+  const alert = page.getByRole('alert').filter({ hasText: '画板没有加载出来' })
+  await alert.waitFor()
+  await page.getByRole('button', { name: '回到对话' }).click()
+  check('画板加载失败：显示原因和「回到对话」，回去后对话还在', (await page.locator('section[data-slot=card][aria-label="修改：standard"]').isVisible()) && (await alert.count()) === 0)
+  // 故意拦下的那次下载会在控制台留一条「Failed to load resource」：这是预期的，不算页面的错误
+  errors.splice(before, errors.length - before, ...errors.slice(before).filter(e => !e.includes('Failed to load resource')))
   await page.context().close()
 }
 for (const scheme of ['light', 'dark'] as const)
