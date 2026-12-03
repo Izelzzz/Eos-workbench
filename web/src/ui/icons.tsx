@@ -54,3 +54,17 @@ export const ExpandIcon = (props: ComponentProps<'svg'>) => (
     <path d="M3 21l7-7" />
   </Icon>
 )
+
+export const ArrowUpIcon = (props: ComponentProps<'svg'>) => (
+  <Icon {...props}>
+    <path d="M12 19V5" />
+    <path d="m5 12 7-7 7 7" />
+  </Icon>
+)
+
+export const PlusIcon = (props: ComponentProps<'svg'>) => (
+  <Icon {...props}>
+    <path d="M5 12h14" />
+    <path d="M12 5v14" />
+  </Icon>
+)

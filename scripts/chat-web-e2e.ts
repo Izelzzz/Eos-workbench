@@ -1,10 +1,10 @@
 // 对话页的端到端验证（网页）：真实的 eos web、dsh、平台 MCP 端点，在浏览器里新建对话请 agent 设计一个工作流，看差异、确认权限后保存。
 // 核对：
-// - 导航里有「对话」；发出去之后、回复完成之前，页面上已经出现 agent 读了什么（按步推送）；
+// - 导航里有「对话」，进去是新对话（「要做什么？」）；发出去之后、回复完成之前，页面上已经出现 agent 读了什么（按步推送）；发送前后输入框的位置不变；
 // - 回复完成后跳到这个对话，记录里有这一轮的回复和读了哪些数据；
 // - 提议显示差异（新建显示全文）和醒目的权限警告；没勾确认之前「保存」按钮不可用，勾上之后保存成第 1 版，操作人 web，备注写明来源和确认了的权限；
 // - 保存后提议显示「已保存」、不再有保存按钮；保存之前约定表一行都没变；
-// - 历史对话列表里有这个对话；在对话里接着说一句，记录变成 4 条；
+// - 「全部对话」里有这个对话；在对话里接着说一句，记录变成 4 条；
 // - 1440 和 390 宽截图，390 宽不横向滚动，页面没有脚本错误；平台持有的模型 key 不在页面和对话记录里。
 // 用法：node --import tsx scripts/chat-web-e2e.ts [--fake] [端口]
 //   --fake：用假模型（不花钱，本地联调）。不加就是真实模型，报告和截图写进 docs/e2e/chat-b/。先 npm run build:web。
@@ -109,14 +109,16 @@ try {
   await page.goto(`${base}/#/`)
   await page.getByRole('link', { name: '对话', exact: true }).click()
   await page.waitForURL(/#\/chat$/)
-  check('导航里有「对话」，点进去是对话页', (await page.locator('h1').textContent()) === '对话')
-  await page.locator('.chat-composer textarea').fill(ASK)
+  check('导航里有「对话」，点进去是新对话', (await page.locator('h1').textContent()) === '要做什么？')
+  await page.getByLabel('对代理人说').fill(ASK)
+  const composer = () => page.getByLabel('对代理人说').locator('xpath=..').boundingBox()
+  const boxBefore = await composer()
   // 回复完成之前：「正在回复」的那一格里出现过读了什么。用 MutationObserver 记下来，回复很快时也不会错过。
   await page.evaluate(() => {
     const w = window as unknown as { liveReads: string[] }
     w.liveReads = []
     new MutationObserver(() => {
-      for (const li of document.querySelectorAll('.chat-msg.live .chat-reads li')) if (!w.liveReads.includes(li.textContent ?? '')) w.liveReads.push(li.textContent ?? '')
+      for (const li of document.querySelectorAll('[data-live] [aria-label="读了哪些数据"] li')) if (!w.liveReads.includes(li.textContent ?? '')) w.liveReads.push(li.textContent ?? '')
     }).observe(document.body, { subtree: true, childList: true, characterData: true })
   })
   await page.getByRole('button', { name: '发送' }).click()
@@ -124,8 +126,13 @@ try {
   const liveReads = (await page.evaluate(() => (window as unknown as { liveReads: string[] }).liveReads)) as string[]
   check('回复完成之前，页面上已经显示 agent 读了什么（按步推送）', liveReads.length > 0, liveReads)
   chatId = /#\/chat\/(c[0-9a-z]+)$/.exec(page.url())?.[1]
-  await page.locator('.chat-msg.assistant').first().waitFor()
-  const reads: string[] = await page.locator('.chat-msg.assistant .chat-reads li').allTextContents()
+  await page.locator('[data-msg=assistant]:not([data-live] *)').first().waitFor()
+  const reads: string[] = await page.locator('[data-msg=assistant]:not([data-live] *) [aria-label="读了哪些数据"] li').allTextContents()
+  const boxAfter = await composer()
+  check('发送前后输入框的位置不变（都贴在底部）', boxBefore !== null && boxAfter !== null && Math.abs(boxBefore.y - boxAfter.y) < 1 && Math.abs(boxBefore.height - boxAfter.height) < 1, {
+    boxBefore,
+    boxAfter,
+  })
   check('回复完成后跳到这个对话，回复上列出读了哪些数据', chatId !== undefined && reads.some(r => r.startsWith('读了')) && reads.some(r => r.startsWith('提议')), reads)
 
   // 要保存的：通过检查、没作废、能保存的 review-only 提议（模型可能先提别的）；没有就取第一条能保存的。
@@ -179,28 +186,28 @@ try {
   }
 
   // 接着说一句。
-  await page.locator('.chat-composer textarea').fill('好的，先这样。')
+  await page.getByLabel('对代理人说').fill('好的，先这样。')
   await page.getByRole('button', { name: '发送' }).click()
   // 等这一轮做完：「正在回复」那一格消失，记录重新读出来。
-  await page.waitForFunction(() => document.querySelectorAll('.chat-log .chat-msg.assistant:not(.live)').length === 2 && document.querySelector('.chat-msg.live') === null, undefined, {
+  await page.waitForFunction(() => document.querySelectorAll('[data-msg=assistant]').length === 2 && document.querySelector('[data-live]') === null, undefined, {
     timeout: 900_000,
   })
-  check('在对话里接着说，记录变成 4 条', (await page.locator('.chat-log .chat-msg:not(.live)').count()) === 4)
+  check('在对话里接着说，记录变成 4 条', (await page.locator('[data-msg]').count()) === 4)
   await page.screenshot({ path: join(SHOTS, 'chat-1440.png'), fullPage: true })
 
-  await page.goto(`${base}/#/chat`)
-  await page.locator('.chat-list li').first().waitFor()
-  check('历史对话列表里有这个对话', (await page.locator(`.chat-list a[href="#/chat/${chatId}"]`).count()) === 1)
+  await page.goto(`${base}/#/chat/all`)
+  await page.locator('main li').first().waitFor()
+  check('「全部对话」里有这个对话', (await page.locator(`main a[href="#/chat/${chatId}"]`).count()) === 1)
 
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 } })
   phone.on('pageerror', (e: Error) => errors.push(e.message))
   for (const [name, hash] of [
-    ['list', '#/chat'],
+    ['list', '#/chat/all'],
     ['chat', `#/chat/${chatId}`],
   ] as const) {
     await phone.goto(`${base}/${hash}`)
     await phone
-      .locator(name === 'list' ? '.chat-list li' : '.chat-proposal')
+      .locator(name === 'list' ? 'main li' : '.chat-proposal')
       .first()
       .waitFor()
     widths390[name] = await phone.evaluate(() => document.documentElement.scrollWidth)
