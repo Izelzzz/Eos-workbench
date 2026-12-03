@@ -369,10 +369,17 @@ for (const scheme of ['light', 'dark'] as const)
       ['new', '#/chat', 'heading'],
       ['chat', `#/chat/${MAIN}`, 'proposal'],
       ['all', '#/chat/all', 'list'],
+      ['archived', '#/chat/archived', 'empty'],
     ] as const) {
       const page = await open(width, scheme, hash)
       await (
-        ready === 'heading' ? page.getByRole('heading', { name: '要做什么？' }) : ready === 'proposal' ? page.locator('section[data-slot=card]').first() : page.locator('main li').first()
+        ready === 'heading'
+          ? page.getByRole('heading', { name: '要做什么？' })
+          : ready === 'proposal'
+            ? page.locator('section[data-slot=card]').first()
+            : ready === 'empty'
+              ? page.getByText(/^没有归档的对话。/)
+              : page.locator('main li').first()
       ).waitFor()
       if (width === 390) widths[`${scheme}-${name}`] = await page.evaluate(() => document.documentElement.scrollWidth)
       await stableShot(page, `chats-${name}-${scheme}-${width}.png`)

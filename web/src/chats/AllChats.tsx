@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChatListItem } from '../api.ts'
 import { archiveChat, listChats, restoreChat } from '../api.ts'
 import { ago } from '../format.ts'
-import { Alert, AlertDescription, ArrowLeftIcon, Button, Input, Menu, MenuContent, MenuItem, MenuTrigger, MoreIcon, PlusIcon } from '../ui/index.ts'
+import { Alert, AlertDescription, ArrowLeftIcon, Button, buttonVariants, Input, Menu, MenuContent, MenuItem, MenuTrigger, MoreIcon, PlusIcon } from '../ui/index.ts'
 import { focusRing } from './ChatHome.tsx'
 import { grouped, matches } from './list.ts'
 
@@ -45,7 +45,11 @@ export function AllChats({ archived, onChanged }: { archived: boolean; onChanged
     setBusy(true)
     const r = await (to ? archiveChat(chat.id) : restoreChat(chat.id))
     setBusy(false)
-    if (!r.ok) return setMoveError(`${to ? '没有归档' : '没有恢复'}「${chat.title}」：${r.error}`)
+    if (!r.ok) {
+      // 撤销没成功：按钮又能点了，焦点放回去
+      requestAnimationFrame(() => undo.current?.focus())
+      return setMoveError(`${to ? '没有归档' : '没有恢复'}「${chat.title}」：${r.error}`)
+    }
     setMoveError(undefined)
     setDone({ chat, archived: to })
     await load()
@@ -64,10 +68,11 @@ export function AllChats({ archived, onChanged }: { archived: boolean; onChanged
           {archived ? '回到全部对话' : '回到对话'}
         </a>
         {!archived && (
-          <Button size="sm" className="no-underline" nativeButton={false} render={<a href="#/chat" />}>
+          // 跳到别处用链接，外观借按钮的样式
+          <a href="#/chat" className={buttonVariants({ size: 'sm', className: 'no-underline' })}>
             <PlusIcon />
             新对话
-          </Button>
+          </a>
         )}
       </header>
       <h1 className="m-0 text-title leading-snug font-semibold tracking-title">{archived ? '已归档的对话' : '全部对话'}</h1>
@@ -84,7 +89,7 @@ export function AllChats({ archived, onChanged }: { archived: boolean; onChanged
               {done.archived ? '已归档' : '已恢复'}「{done.chat.title}」
             </span>
             <Button ref={undo} variant="ghost" size="sm" disabled={busy} onClick={() => void move(done.chat, !done.archived)}>
-              撤销
+              {busy ? '正在撤销…' : '撤销'}
             </Button>
           </AlertDescription>
         </Alert>
