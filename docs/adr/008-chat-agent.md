@@ -269,17 +269,41 @@ stateDiagram-v2
 
 **为什么要记下放弃**：卡片要显示用户处理过了。只在页面上藏起来的话，换一台电脑、刷新页面，卡片又变回待确认。
 
+### 归档
+
+人可以把一个对话归档：命令行 `eos chat archive <对话>`，或网页接口。归档只记下时间和操作人（`chats` 的 `archived_at`、`archived_actor`），记录、提议、任务提议和建过的任务都不动。
+
+- 归档的对话不在 `eos chat list` 和 `GET /api/chats` 里，在 `eos chat archived` 和 `GET /api/chats?archived=1` 里。`eos chat show` 和 `GET /api/chats/<id>` 照常能看。
+- 归档的对话不能接着说，也不能重提它里面的提议：开始一轮时核对一次，追加用户的话的同一个事务里再核对一次。
+- 恢复（`eos chat restore <对话>`，或网页接口）清掉这两列，对话回到列表里，可以接着说。保存、放弃提议、按任务提议建任务不看是否归档。
+
+**为什么是归档，不是删除**：对话里有提议的保存记录、建任务的来源，约定的历史和任务都指向它。归档只是从列表里收起来，误操作可以恢复。
+
+### 列表里写办成了什么
+
+对话列表的每一项带 `outcome`（`src/chat/outcome.ts` 的 `outcomeOf`，纯函数）：建了哪些任务、保存了哪些约定的第几版、还有哪些约定提议没处理（被新的一版代替的不算）、几个任务提议还没创建。放弃的、作废的不算。什么都没有时是空数组。`eos chat list` 在每个对话下面打印这一行。
+
+### 提议改了什么
+
+`GET /api/chats/<id>` 的每条约定提议带上它改了什么，由 `src/workflow/changes.ts`（纯函数）按现在的平台状态解析提议内容和当前版本算出来；解析不了时不带。
+
+| 目标 | 带什么 |
+|---|---|
+| 工作流 | `stages`：每个阶段（节点）没改、新增、删掉还是改了，改了的写明改了什么（例如「轮数 5 → 3」「检查：新增 1 条」「角色 developer：提示词改了」）；阶段数和改了几个；阶段以外的改动（说明、约定文档）。`graph`：新版本的流程图，节点按顺序连线，对话不通过、轮数用完、卡点打回的回头连线另外标出 |
+| Agent 模板 | `fields`：改了的字段，一处一条（模型、提示词、可写路径、工具组、技能、MCP 服务等）；新建的模板列出主要设置 |
+
 ### 网页
 
 | 接口 | 做什么 |
 |---|---|
-| `GET /api/chats` | 对话列表 |
-| `GET /api/chats/<id>` | 对话记录（每条回复带读了哪些数据，重提的话带 `revises`）、提议（`viewProposal` 的结果）、任务提议（`viewTaskProposal` 的结果，可以创建时带确认码）、任务用过的仓库（改仓库时选）、用量；整个视图经过遮蔽 |
+| `GET /api/chats` | 没有归档的对话列表，每项带办成了什么（`outcome`）；`?archived=1` 只列归档了的 |
+| `GET /api/chats/<id>` | 对话记录（每条回复带读了哪些数据，重提的话带 `revises`）、提议（`viewProposal` 的结果，加上改了什么，见「提议改了什么」）、任务提议（`viewTaskProposal` 的结果，可以创建时带确认码）、任务用过的仓库（改仓库时选）、用量；整个视图经过遮蔽 |
 | `POST /api/chats` | 新建对话（不带 `chat`）、接着说，或者重提（带 `revises` 提议号；这时带 `chat` 会被拒绝，对话由提议决定）；响应是 `application/x-ndjson`，按行推送进度，最后一行是结果 |
 | `POST /api/chats/proposals/<n>/save` | 保存一条提议，`confirm` 是确认码 |
 | `POST /api/chats/proposals/<n>/drop` | 放弃一条提议 |
 | `POST /api/chats/tasks/<n>/create` | 按任务提议建任务并开始运行；`confirm` 是确认码，`repo`、`workflow`、`request` 是人改过的项。建好了但没能开始运行时，仍返回任务 id，带上原因（`warning`），在任务页续跑 |
 | `POST /api/chats/tasks/<n>/drop` | 放弃一条任务提议 |
+| `POST /api/chats/<id>/archive`、`POST /api/chats/<id>/restore` | 归档、恢复一个对话（见「归档」） |
 
 - 写接口和别的写接口一样，要求同源的 Origin 和 JSON 请求体。
 - 推送的进度来自执行器的 trace 事件：agent 开始读一次数据（工具名和参数），读取出错，某一步写出的文字。工具返回的内容不推。最后一步的文字就是回复。
@@ -316,7 +340,7 @@ Claude Code 经 SDK 的控制通道拿到 MCP 的配置，令牌不在它的命�
 
 ### 对话的存储和续接
 
-- `chats`：每个对话一行，记着这个对话用的执行器：建对话时取 `assistant` 模板的 `executor`，之后每一句和认领回复都交给它，改模板不影响已有的对话（没有记录的用默认执行器）。`chat_messages`：只追加，角色是 user、assistant、error；重提的那句话记下它重提的是哪条提议（`revises`）。`chat_trace`：已遮蔽的事件流。
+- `chats`：每个对话一行，记着这个对话用的执行器和归档的时间、操作人（没有归档时为空）。执行器：建对话时取 `assistant` 模板的 `executor`，之后每一句和认领回复都交给它，改模板不影响已有的对话（没有记录的用默认执行器）。`chat_messages`：只追加，角色是 user、assistant、error；重提的那句话记下它重提的是哪条提议（`revises`）。`chat_trace`：已遮蔽的事件流。
 - assistant 记录带用量、耗时，以及读了哪些数据（工具名和参数，参数存之前遮蔽）。
 - 执行器的会话按 key `chat/<对话 id>` 续接。还没有回复过的对话带上模板的提示词，之后只发用户的话。
 - 平台重启时一句话的调用可能没做完。下一句之前先向执行器认领回复（`findReply`），认领不到就记一条「没有回复」。
@@ -365,7 +389,8 @@ Claude Code 经 SDK 的控制通道拿到 MCP 的配置，令牌不在它的命�
 | 范围 | 文件 |
 |---|---|
 | 执行器接口和 dsh 翻译 | `src/executor/types.ts`、`src/executor/dsh.ts` |
-| 对话 | `src/chat/types.ts`、`store.ts`、`tools.ts`、`proposals.ts`、`tasks.ts`、`save.ts`、`create.ts`、`mcp.ts`、`chat.ts`、`cli.ts` |
+| 对话 | `src/chat/types.ts`、`store.ts`、`tools.ts`、`proposals.ts`、`tasks.ts`、`save.ts`、`create.ts`、`mcp.ts`、`chat.ts`、`cli.ts`、`outcome.ts` |
+| 提议改了什么、流程图 | `src/workflow/changes.ts` |
 | 建任务的检查 | `src/runner/workflow-check.ts`、`src/runner/supervisor.ts` 的 `create` |
 | 网页 | `src/web/chat.ts`、`src/web/server.ts`、`src/web/types.ts`、`web/src/Chat.tsx` |
 | 带版本核对的保存、差异 | `src/store/store.ts` 的 `saveConventionIfLatest`、`src/workflow/diff.ts` |

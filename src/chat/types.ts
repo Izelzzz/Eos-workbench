@@ -9,7 +9,8 @@ export const CHAT_PURPOSE = 'chat'
 /** 谁发的消息：和任务事件的 actor 同一套写法（命令行、网页）。登录做好之后换成具体的人。 */
 export type ChatActor = 'cli' | 'web'
 
-export type ChatSummary = { id: string; title: string; createdAt: number; updatedAt: number; actor: ChatActor; messages: number }
+/** archivedAt：归档的时间；没有归档时没有这一项。归档的对话不在列表里，不能接着说，恢复后照常。 */
+export type ChatSummary = { id: string; title: string; createdAt: number; updatedAt: number; actor: ChatActor; messages: number; archivedAt?: number }
 
 /** 一次模型调用的记录：用量、耗时、读了哪些数据（工具名和参数）。 */
 export type ChatCall = { model?: string; usage: Usage; ms: number; reads: ChatRead[] }

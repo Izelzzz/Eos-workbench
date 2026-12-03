@@ -13,7 +13,12 @@ import type { TaskInput } from '../chat/types.ts'
 import type { CreateInput, Created, Started } from '../runner/supervisor.ts'
 import type { Store } from '../store/store.ts'
 import type { TraceEvent } from '../trace/types.ts'
-import type { ChatStreamLine, ChatView, CreateChatTaskResponse, DropChatProposalResponse } from './types.ts'
+import type { ArchiveChatResponse, ChatListItem, ChatStreamLine, ChatView, CreateChatTaskResponse, DropChatProposalResponse, ProposalChanges } from './types.ts'
+import { outcomeOf } from '../chat/outcome.ts'
+import type { ProposalView } from '../chat/types.ts'
+import { flowGraph, templateChanges, workflowChanges } from '../workflow/changes.ts'
+import { parseTemplate } from '../workflow/agent.ts'
+import { parseWorkflow } from '../workflow/parse.ts'
 
 /** 一个 trace 事件 → 推给页面的一行进度；不需要显示的返回 undefined。工具的返回内容不推（可能很长，读完的结果在回复里）。 */
 export const streamLine = (e: TraceEvent): ChatStreamLine | undefined => {
@@ -48,8 +53,36 @@ export class WebChats {
     return new Chats({ ...this.o, chats: this.chats, data, ...(onEvent === undefined ? {} : { onEvent: (_id, e) => onEvent(e) }) })
   }
 
-  list() {
-    return this.chats.list()
+  /** 对话列表，每个带上办成了什么（outcomeOf）；archived 时只列归档了的。 */
+  list(archived = false): ChatListItem[] {
+    return redactDeep(
+      this.chats.list(archived).map(c => ({ ...c, outcome: outcomeOf(this.chats.proposals(c.id), this.chats.taskProposals(c.id)) })),
+      this.o.redact,
+    )
+  }
+
+  /** 归档（archive 为 true）或恢复一个对话，操作人记成 web。 */
+  archive(id: string, archive: boolean): ArchiveChatResponse {
+    const ok = archive ? this.chats.archive(id, 'web', this.o.now()) : this.chats.restore(id)
+    return ok ? { ok: true } : { ok: false, error: `没有对话 ${id}` }
+  }
+
+  /**
+   * 提议改了什么和画板用的流程图：按现在的平台状态解析提议的内容和当前版本（解析不了的不给，卡片上只显示说明）。
+   * 工作流按阶段列出改动；模板按字段列出改动。
+   */
+  private changesOf(v: ProposalView): ProposalChanges {
+    const lookup = this.o.conventions.lookup()
+    if (v.proposal.kind === 'workflow') {
+      const after = parseWorkflow(v.proposal.content, lookup)
+      if (!after.ok) return {}
+      const before = v.current === undefined ? undefined : parseWorkflow(v.current.content, lookup)
+      return { stages: workflowChanges(before?.ok === true ? before.workflow : undefined, after.workflow), graph: flowGraph(after.workflow) }
+    }
+    const after = parseTemplate(v.proposal.content)
+    if (!after.ok) return {}
+    const before = v.current === undefined ? undefined : parseTemplate(v.current.content)
+    return { fields: templateChanges(before?.ok === true ? before.template : undefined, after.template) }
   }
 
   /** 对话记录、提议（按现在的平台状态算状态和权限）和用量。 */
@@ -57,7 +90,10 @@ export class WebChats {
     const d = this.chats.detail(id)
     if (d === undefined) return undefined
     // 整个视图都经过遮蔽：记录里可能有平台在那之后才持有的凭据值（例如用户把 key 贴进对话、之后又存成凭据）。
-    const proposals = this.chats.proposals(id).map(p => viewProposal(p, this.o.store, this.o.conventions, this.chats))
+    const proposals = this.chats.proposals(id).map(p => {
+      const v = viewProposal(p, this.o.store, this.o.conventions, this.chats)
+      return { ...v, ...this.changesOf(v) }
+    })
     const taskProposals = this.chats.taskProposals(id).map(p => viewTaskProposal(p, this.chats))
     const repos = usedRepos(this.o.store).map(r => r.repo)
     return redactDeep({ ...d, proposals, taskProposals, repos, metrics: this.chats.metrics(id) }, this.o.redact)

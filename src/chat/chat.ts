@@ -101,6 +101,9 @@ const readsIn = (events: TraceEvent[]): ChatRead[] => {
   return events.flatMap(e => (e.kind === 'tool_start' ? [{ tool: ours(e.name) ?? e.name, args: cutArgs(e.args), isError: failed.has(e.id) }] : []))
 }
 
+/** 归档了的对话不能接着说。 */
+const ARCHIVED = '这个对话已经归档：先恢复再接着说'
+
 export class Chats {
   constructor(private readonly o: ChatOptions) {}
 
@@ -152,6 +155,7 @@ export class Chats {
   private async turn(id: string, text: string, actor: ChatActor, revises?: number): Promise<SendResult> {
     const chat = this.o.chats.summary(id)
     if (chat === undefined) return { ok: false, cause: 'input', error: `没有对话 ${id}` }
+    if (chat.archivedAt !== undefined) return { ok: false, cause: 'input', error: ARCHIVED, chat }
     const bad = this.invalid(text)
     if (bad !== undefined) return { ok: false, cause: 'input', error: bad, chat }
     const t = this.o.conventions.lookup()(ASSISTANT)
@@ -168,8 +172,9 @@ export class Chats {
       const log = this.o.chats.log(id)
       const first = !log.some(m => m.role === 'assistant')
       // 能不能重提在追加这句话的同一个事务里核对：别的进程在这之前保存了它，这里就看得到，不会白调一次模型。
+      // 归档了的对话不能接着说：也在这个事务里核对，免得刚被别处归档。
       const appended = this.o.chats.append(id, { at: this.o.now(), role: 'user', text: this.o.redact(text), actor, ...(target === undefined ? {} : { revises: target.id }) }, () =>
-        target === undefined ? undefined : this.unrevisable(this.o.chats.proposal(target.id)!),
+        this.o.chats.summary(id)?.archivedAt !== undefined ? ARCHIVED : target === undefined ? undefined : this.unrevisable(this.o.chats.proposal(target.id)!),
       )
       if (typeof appended === 'string') return { ok: false, cause: 'input', error: appended, chat }
       const seq = appended

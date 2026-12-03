@@ -89,7 +89,7 @@ npm run eos -- run --repo <仓库路径或 GitHub 地址> "<需求>"
 | `doctor` | 检查运行环境 |
 | `web` | 启动网页 |
 | `improve`、`proposals`、`approve`、`reject` | 生成、查看、批准、拒绝改进提案 |
-| `chat new`、`chat send`、`chat list`、`chat show`、`chat save`、`chat revise`、`chat drop`、`chat create`、`chat drop-task` | 和对话 agent 对话；查看它的提议和差异，确认保存、说一句话请它重提，或者放弃；按它提议的任务创建并运行任务（带 show 给的确认码，可以先改仓库、工作流、需求） |
+| `chat new`、`chat send`、`chat list`、`chat show`、`chat save`、`chat revise`、`chat drop`、`chat create`、`chat drop-task`、`chat archive`、`chat archived`、`chat restore` | 和对话 agent 对话；查看它的提议和差异，确认保存、说一句话请它重提，或者放弃；按它提议的任务创建并运行任务（带 show 给的确认码，可以先改仓库、工作流、需求）；归档不再需要的对话，需要时恢复 |
 
 完整的参数见 `npm run eos -- --help`。
 

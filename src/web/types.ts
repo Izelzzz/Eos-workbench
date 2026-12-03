@@ -10,7 +10,8 @@ import type { Comparison } from '../engine/compare.ts'
 import type { Signal } from '../engine/evidence.ts'
 import type { Usage } from '../engine/types.ts'
 import type { Refused } from '../improve/parse.ts'
-import type { ChatDetail, ChatMetrics, ProposalView, TaskProposalView } from '../chat/types.ts'
+import type { ChatDetail, ChatMetrics, ChatSummary, ProposalView, TaskProposalView } from '../chat/types.ts'
+import type { FlowGraph, WorkflowChanges } from '../workflow/changes.ts'
 
 /** 卡点上的一次验收结论。by：human 是人，否则是验收的角色。 */
 export type GateDecision = { round: number; by: string; pass: boolean; comment: string; at: number }
@@ -160,7 +161,18 @@ export type RegisterAppResponse = { ok: true; action: string; fields: Record<str
  * 对话页：对话记录、约定的提议（状态和权限按现在的平台状态算，见 src/chat/save.ts 的 viewProposal）、任务提议（可以创建时带确认码，
  * 见 src/chat/create.ts 的 viewTaskProposal）、任务用过的仓库（卡片上改仓库时选）和用量。
  */
-export type ChatView = ChatDetail & { proposals: ProposalView[]; taskProposals: TaskProposalView[]; repos: string[]; metrics: ChatMetrics }
+/**
+ * 提议改了什么（对话页的卡片用）：工作流是按阶段的改动（stages）和新版本的流程图（graph，画板用）；Agent 模板是按字段的改动（fields）。
+ * 按现在的平台状态解析提议内容，解析不了时都没有。
+ */
+export type ProposalChanges = { stages?: WorkflowChanges; graph?: FlowGraph; fields?: string[] }
+
+export type ChatView = ChatDetail & { proposals: (ProposalView & ProposalChanges)[]; taskProposals: TaskProposalView[]; repos: string[]; metrics: ChatMetrics }
+
+/** 对话列表的一项：outcome 是办成了什么（建了哪些任务、保存了哪些约定、还有什么没处理），什么都没有时是空数组。 */
+export type ChatListItem = ChatSummary & { outcome: string[] }
+
+export type ArchiveChatResponse = { ok: true } | { ok: false; error: string }
 
 /**
  * 发话接口按行推送（application/x-ndjson），一行一个：

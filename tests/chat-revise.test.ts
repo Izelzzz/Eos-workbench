@@ -309,3 +309,42 @@ test('a proposal being revised cannot be dropped; --note and --allow-permissions
   await assert.rejects(fail(['drop', String(prop.id)], { note: '方向不对' }), /只用于 eos chat save/)
   await assert.rejects(fail(['show', first.chat.id], { confirm: 'abc' }), /只用于 eos chat save/)
 })
+
+test('eos chat archive / archived / restore: an archived chat leaves the list, keeps its record and cannot be talked to until restored; the list says what each chat got done', async () => {
+  const p = platform()
+  const tool = `mcp__${MCP_NAME}__${PROPOSE_TOOL}`
+  const a = agent(p, [{ tool, args: { kind: 'workflow', name: 'standard', content: described(p.standard, '第二版'), rationale: '改' } }])
+  const out: string[] = []
+  const run = (args: string[]) =>
+    chatCommand(args, {
+      chats: p.chats,
+      data: p.data,
+      conventions: p.conventions,
+      executor: () => a.ex,
+      dataDir: p.dir,
+      redact: p.redact,
+      now: () => 100,
+      say: s => void out.push(s),
+      fail: s => {
+        throw new Error(s)
+      },
+    })
+  await run(['new', '改一下 standard 的说明'])
+  const id = p.chats.list()[0]!.id
+  out.length = 0
+  await run(['list'])
+  assert.match(out.join('\n'), new RegExp(`${id}[\\s\\S]*\\n    提议修改工作流 standard，还没保存`))
+  out.length = 0
+  await run(['archive', id])
+  assert.match(out.join('\n'), new RegExp(`已归档 ${id}`))
+  out.length = 0
+  await run(['list'])
+  assert.deepEqual(out, ['还没有对话'])
+  out.length = 0
+  await run(['archived'])
+  assert.match(out.join('\n'), new RegExp(id))
+  await assert.rejects(run(['send', id, '还在吗']), /已经归档/)
+  await run(['restore', id])
+  assert.equal(p.chats.list()[0]?.id, id)
+  await assert.rejects(run(['archive', 'cnothere']), /没有对话 cnothere/)
+})

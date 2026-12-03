@@ -36,6 +36,9 @@ import type {
   ChatStreamLine,
   ChatView,
   SaveChatProposalResponse,
+  ChatListItem,
+  ArchiveChatResponse,
+  ProposalChanges,
 } from '../../src/web/types.ts'
 import type { ChatSummary } from '../../src/chat/types.ts'
 import type { CredentialKind } from '../../src/credentials/types.ts'
@@ -116,11 +119,15 @@ export const registerForgeApp = (body: RegisterAppRequest) => post<RegisterAppRe
 export const authorizeForgeUser = (name: string) => post<AuthorizeUserResponse>('/api/forge-apps/authorize', { name })
 export const revokeForgeUser = (name: string) => post<RevokeUserResponse>('/api/forge-apps/revoke', { name })
 
-export type { ChatStreamLine, ChatSummary, ChatView }
+export type { ChatListItem, ChatStreamLine, ChatSummary, ChatView, ProposalChanges }
+export type { FlowGraph, StageChange, WorkflowChanges } from '../../src/workflow/changes.ts'
 export type { ChatMessage } from '../../src/chat/types.ts'
 export type { ProposalView } from '../../src/chat/types.ts'
 
-export const listChats = () => get<ChatSummary[]>('/api/chats')
+/** 对话列表（每个带办成了什么）；archived 时只列归档了的 */
+export const listChats = (archived = false) => get<ChatListItem[]>(archived ? '/api/chats?archived=1' : '/api/chats')
+export const archiveChat = (id: string) => post<ArchiveChatResponse>(`/api/chats/${encodeURIComponent(id)}/archive`, {})
+export const restoreChat = (id: string) => post<ArchiveChatResponse>(`/api/chats/${encodeURIComponent(id)}/restore`, {})
 export const getChat = (id: string) => get<ChatView>(`/api/chats/${encodeURIComponent(id)}`)
 export const saveChatProposal = (id: number, body: { confirm?: string; note?: string }) => post<SaveChatProposalResponse>(`/api/chats/proposals/${id}/save`, body)
 

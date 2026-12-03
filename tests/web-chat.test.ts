@@ -15,7 +15,7 @@ import { Supervisor } from '../src/runner/supervisor.ts'
 import { Store } from '../src/store/store.ts'
 import { WebChats } from '../src/web/chat.ts'
 import { createWebServer } from '../src/web/server.ts'
-import type { ChatStreamLine, ChatView, CreateChatTaskResponse, DropChatProposalResponse, SaveChatProposalResponse } from '../src/web/types.ts'
+import type { ChatListItem, ChatStreamLine, ChatView, CreateChatTaskResponse, DropChatProposalResponse, SaveChatProposalResponse } from '../src/web/types.ts'
 import { execFileSync } from 'node:child_process'
 import { PROPOSE_TASK_TOOL } from '../src/chat/tasks.ts'
 import { acquire } from '../src/runner/lock.ts'
@@ -490,6 +490,66 @@ test('dropping a task proposal while another process is creating from it is refu
       held.release()
     }
     assert.equal((await s.view(chat)).taskProposals[0]!.state, 'pending')
+  } finally {
+    await s.close()
+  }
+})
+
+test('the list says what each chat got done; a workflow proposal shows its changed stages and the flow for the canvas', async () => {
+  const s = await serve(std =>
+    reading(() => ({ kind: 'workflow', name: 'standard', content: std().replace('maxRounds: 5\n    inputs: [spec]', 'maxRounds: 3\n    inputs: [spec]'), rationale: '评审最多 3 轮' })),
+  )
+  try {
+    const done = (await s.say({ text: '评审改成 3 轮' })).at(-1) as Extract<ChatStreamLine, { type: 'done'; ok: true }>
+    const p = (await s.view(done.chat)).proposals[0]!
+    assert.equal(p.stages?.total, 5)
+    assert.equal(p.stages?.changed, 1)
+    assert.deepEqual(
+      p.stages?.stages.filter(x => x.change !== 'same').map(x => [x.id, x.change, x.details]),
+      [['review', 'modified', ['轮数 5 → 3']]],
+    )
+    assert.deepEqual(
+      p.graph?.nodes.map(n => n.id),
+      ['spec', 'build', 'test', 'review', 'deliver'],
+    )
+    assert.ok(p.graph?.edges.some(e => e.kind === 'back' && e.from === 'review' && e.to === 'spec'))
+    assert.equal(p.fields, undefined)
+    const list = async (archived = false) => (await (await fetch(`${s.base}/api/chats${archived ? '?archived=1' : ''}`)).json()) as ChatListItem[]
+    assert.deepEqual((await list()).find(c => c.id === done.chat)?.outcome, ['提议修改工作流 standard，还没保存'])
+    assert.equal((await s.save(p.proposal.id, { confirm: p.code })).ok, true)
+    assert.deepEqual((await list()).find(c => c.id === done.chat)?.outcome, ['保存了工作流 standard 第 2 版'])
+  } finally {
+    await s.close()
+  }
+})
+
+test('archiving takes a chat off the list without touching it; an archived chat cannot be talked to until it is restored', async () => {
+  const s = await serve(() => () => ({ reply: '好的' }))
+  try {
+    const chat = ((await s.say({ text: '你好' })).at(-1) as { chat: string }).chat
+    const list = async (archived = false) => ((await (await fetch(`${s.base}/api/chats${archived ? '?archived=1' : ''}`)).json()) as ChatListItem[]).map(c => c.id)
+    const act = async (what: string, id = chat) => {
+      const res = await s.post(`/api/chats/${id}/${what}`, {})
+      return [res.status, await res.json()] as const
+    }
+    assert.deepEqual(await act('archive'), [200, { ok: true }])
+    assert.deepEqual([await list(), await list(true)], [[], [chat]])
+    const v = await s.view(chat)
+    assert.equal(v.log.length, 2, 'the record stays')
+    assert.equal(typeof v.archivedAt, 'number')
+    const refused = (await s.say({ chat, text: '还在吗' })).at(-1) as Extract<ChatStreamLine, { type: 'done' }>
+    assert.ok(!refused.ok)
+    assert.match(refused.error, /已经归档/)
+    assert.equal((await s.view(chat)).log.length, 2, 'nothing appended')
+    assert.deepEqual(await act('archive'), [200, { ok: true }], 'archiving twice is fine')
+    assert.deepEqual(await act('restore'), [200, { ok: true }])
+    assert.deepEqual([await list(), await list(true)], [[chat], []])
+    assert.equal(((await s.say({ chat, text: '还在吗' })).at(-1) as { ok: boolean }).ok, true)
+    assert.deepEqual(await act('archive', 'cnothere'), [404, { ok: false, error: '没有对话 cnothere' }])
+    // 和别的写操作一样只接受同源的 JSON 请求
+    const cross = await s.post(`/api/chats/${chat}/archive`, {}, 'https://evil.example')
+    assert.equal(cross.status, 403)
+    assert.deepEqual(await list(true), [])
   } finally {
     await s.close()
   }
