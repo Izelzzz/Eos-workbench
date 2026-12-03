@@ -1,4 +1,4 @@
-# Trivy 0.76.2，参数同 .github/scripts/image-scan.sh；镜像 eos-local:scan 由提交 d8acb7a 本地构建；2026-12-03 的漏洞库；退出码 0
+# Trivy 0.76.2，参数同 .github/scripts/image-scan.sh；镜像 eos-local:scan 用提交 d8acb7a 之前的工作区构建（独立审查核对过：镜像里的 package.json、package-lock.json、src/ 和 d8acb7a 逐字节相同）；豁免清单是 d8acb7a 的 23 条版本；2026-12-03 的漏洞库；退出码 0
 2026-12-03T07:40:19Z	INFO	[vuln] Vulnerability scanning is enabled
 2026-12-03T07:40:42Z	INFO	Detected OS	family="ubuntu" version="24.04"
 2026-12-03T07:40:42Z	INFO	[ubuntu] Detecting vulnerabilities...	os_version="24.04" pkg_num=193
