@@ -212,6 +212,8 @@ CI 的目的：把自检清单从「agent 自述」变成「程序证明」。�
 | 事项 | 状态 |
 |---|---|
 | undici 的高危漏洞 | 来自 dsh 的依赖树，等 dsh 发布新的正式版。镜像扫描里逐条豁免，2026-12-25 到期 |
+| 镜像里 npm 自带的 tar 的高危漏洞 | 修复版在 tar 8.x（一条在 7.5.24），等 npm 发布带它的版本后升级 `Dockerfile` 的 `NPM_VERSION`。镜像扫描里逐条豁免，2026-12-31 到期 |
+| `package.json` 里 cross-spawn 的 override（7.1.2） | 修 CVE-2026-137199：MCP SDK 依赖的 cross-spawn 7.0.6 有漏洞。两个 MCP SDK 都要求修复版之后删掉 override |
 | lint 工具的 7 个中危漏洞（minimatch） | 修复版 typescript-eslint 8.73 发布满两周后升级 |
 | CodeQL 的 2 条误报 | 由仓库所有者在 GitHub 上关闭 |
 | 任务 ID 用 `Math.random` 生成（CodeQL 告警） | 归入第 7 项 |
