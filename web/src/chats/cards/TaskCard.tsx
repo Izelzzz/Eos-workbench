@@ -36,8 +36,9 @@ export function TaskCard({ v, repos, onChanged }: { v: View; repos: string[]; on
     setError(undefined)
     const r = await what().catch((e: Error) => ({ ok: false as const, error: `没有发出去：${e.message}` }))
     setBusy(false)
-    if (!r.ok) return setError(r.error)
-    if (r.warning !== undefined) setWarning(r.warning)
+    if (!r.ok) setError(r.error)
+    else if (r.warning !== undefined) setWarning(r.warning)
+    // 失败时也重新读：可能已经在别处创建或放弃了，卡片按现在的状态显示（错误留着：卡片的 key 不变，不会重新挂载）
     onChanged()
   }
   const create = () =>

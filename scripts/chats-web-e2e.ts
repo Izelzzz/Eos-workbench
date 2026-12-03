@@ -91,7 +91,7 @@ const ACT = 'c0f'
 chats.create({ id: ACT, firstMessage: '评审改成 3 轮，建个任务', actor: 'web' }, min(5))
 const actCall = say(ACT, '评审改成 3 轮，测试超时改成 60 秒；再建个任务；reviewer 模板换个模型。', '好的，下面是三处提议。', min(5))
 const reviewer = store.convention('template', 'reviewer')!
-const wfProposal = chats.addProposal(
+chats.addProposal(
   {
     chatId: ACT,
     call: actCall,
@@ -347,6 +347,7 @@ for (const scheme of ['light', 'dark'] as const)
   await task.getByRole('status').filter({ hasText: '已创建任务' }).waitFor({ state: 'attached' })
   await page.waitForTimeout(500)
   const created = chats.taskProposals(ACT)[0]!.created
+  check('建好了但没能开始运行：提示留在卡片上（卡片不重新挂载）', (await task.getByText('任务已创建，但没能开始运行').count()) === 1)
   const style = async (el: any) => el.evaluate((e: Element) => ({ shadow: getComputedStyle(e).boxShadow, bg: getComputedStyle(e).backgroundColor }))
   const handled = await style(task)
   check(
@@ -369,6 +370,11 @@ for (const scheme of ['light', 'dark'] as const)
       JSON.stringify((await wf.locator('li').allInnerTexts()).map((l: string) => l.split('\n').slice(0, 2).join(' '))) === '["修改 test","修改 review"]' &&
       (await wf.locator('li').filter({ hasText: 'review' }).innerText()).includes('轮数 5 → 3'),
     { lines: await wf.locator('li').allInnerTexts(), head: await wf.locator('p').first().innerText() },
+  )
+  await wf.getByRole('button', { name: '看全文和理由' }).click()
+  check(
+    '「看全文和理由」：展开理由和与现在版本的差异',
+    (await wf.getByText('评审 3 轮').count()) === 1 && (await wf.getByText('和现在的第 1 版比').count()) === 1 && (await wf.locator('pre').count()) === 1,
   )
   const save = wf.getByRole('button', { name: '保存', exact: true })
   check('放宽权限：多一块说明，勾选之前「保存」不能点', (await wf.getByText('这次修改会放宽权限。').count()) === 1 && (await save.isDisabled()))

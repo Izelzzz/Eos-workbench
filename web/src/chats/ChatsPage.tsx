@@ -133,12 +133,13 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
   if (route.view === 'all') return <AllChats chats={chats} error={listError} />
 
   const turnBusy = live !== undefined && !live.done
-  // 卡片：确认码变了（权限清单变了）就是另一份要确认的东西，换 key，勾选状态清掉，要重新勾
+  // 卡片的 key 只带提议号：处理之后、确认码变了之后都是同一张卡片（错误、提示留着，收起有动效，读屏能读到结果）；
+  // 确认码变了时勾选由卡片自己清掉
   const cardOf = (c: Card): ReactNode =>
     view === undefined ? null : c.kind === 'proposal' ? (
-      <ProposalCard key={`p-${c.v.proposal.id}-${c.v.code ?? ''}`} v={c.v} busy={turnBusy} onChanged={() => void loadView(view.id)} onRevise={text => send(text, c.v.proposal.id)} />
+      <ProposalCard key={`p-${c.v.proposal.id}`} v={c.v} busy={turnBusy} onChanged={() => void loadView(view.id)} onRevise={text => send(text, c.v.proposal.id)} />
     ) : (
-      <TaskCard key={`t-${c.v.proposal.id}-${c.v.code ?? ''}`} v={c.v} repos={view.repos} onChanged={() => void loadView(view.id)} />
+      <TaskCard key={`t-${c.v.proposal.id}`} v={c.v} repos={view.repos} onChanged={() => void loadView(view.id)} />
     )
 
   const parts: Record<PartId, () => ReactNode> = {

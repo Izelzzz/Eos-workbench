@@ -11,9 +11,7 @@ export const stageLines = (c: WorkflowChanges): StageLine[] =>
     if (s.change === 'same') return []
     if (s.change !== 'added') return [{ id: s.id, change: s.change, details: s.details }]
     // 新增的：前面最近的一个还在的阶段（删掉的不算）
-    const before = c.stages
-      .slice(0, i)
-      .findLast(x => x.change !== 'removed')?.id
+    const before = c.stages.slice(0, i).findLast(x => x.change !== 'removed')?.id
     return [{ id: s.id, change: s.change, where: before === undefined ? '在最前面' : `在 ${before} 之后`, details: s.details }]
   })
 

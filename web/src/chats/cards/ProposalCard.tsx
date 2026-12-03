@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ChatView } from '../../api.ts'
 import { dropChatProposal, saveChatProposal } from '../../api.ts'
+import { Diff } from '../../Conventions.tsx'
 import { Badge, Button, cn, Input, Note } from '../../ui/index.ts'
 import { ChatCard, Collapse } from './ChatCard.tsx'
 import { CHANGE_LABEL, proposalResult, stageLines } from './cards.ts'
@@ -33,8 +34,12 @@ export function ProposalCard({
   const [ask, setAsk] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const [full, setFull] = useState(false)
+  // 确认码变了（看过之后权限清单变了）就是另一份要确认的东西：勾选清掉，要重新勾
+  useEffect(() => setAgreed(false), [v.code])
   const open = v.state === 'pending' || v.state === 'stale' || v.state === 'unanswered'
-  const canAct = v.state === 'pending' && !busy
+  // 这个对话正在回复（可能正在重提这一条）时不能保存、放弃
+  const canAct = v.state === 'pending' && !busy && !turnBusy
   const widens = v.permissions.length > 0
   const what = p.kind === 'workflow' ? '' : 'Agent 模板 '
   const title = `${p.baseVersion === undefined ? '新建' : '修改'}：${what}${p.name}`
@@ -101,6 +106,20 @@ export function ProposalCard({
         </ul>
       )}
       {v.stages === undefined && v.fields === undefined && <p className="m-0 whitespace-pre-wrap text-ink-2 wrap-anywhere">{p.rationale}</p>}
+      {open && (
+        <div className="flex flex-col gap-2">
+          <Button variant="link" className="h-auto self-start px-0 text-sm text-ink-2" aria-expanded={full} onClick={() => setFull(f => !f)}>
+            {full ? '收起全文' : '看全文和理由'}
+          </Button>
+          {full && (
+            <div className="flex min-w-0 flex-col gap-2 text-sm">
+              <p className="m-0 whitespace-pre-wrap text-ink-2 wrap-anywhere">{p.rationale}</p>
+              <p className="m-0 text-ink-3">{v.current === undefined ? '全文（新建）' : `和现在的第 ${v.current.version} 版比`}</p>
+              <Diff before={v.current?.content ?? ''} after={p.content} />
+            </div>
+          )}
+        </div>
+      )}
       {v.state === 'stale' && (
         <Note>
           {p.name} 已经有了第 {v.current?.version ?? '?'} 版，这一版存不了：点「修改」请代理人基于新的版本重提。
@@ -134,7 +153,8 @@ export function ProposalCard({
               value={ask}
               onChange={e => setAsk(e.target.value)}
               onKeyDown={e => {
-                if (e.key === 'Enter') void revise()
+                // 输入法选字时的回车不算
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) void revise()
               }}
             />
             <Button disabled={ask.trim() === '' || turnBusy} onClick={() => void revise()}>
@@ -145,7 +165,7 @@ export function ProposalCard({
       )}
       <Collapse open={open}>
         <footer className="flex flex-wrap items-center justify-between gap-2">
-          <Button variant="ghost" className="-ml-4" disabled={busy || (v.state !== 'pending' && v.state !== 'stale')} onClick={() => void act(() => dropChatProposal(p.id))}>
+          <Button variant="ghost" className="-ml-4" disabled={busy || turnBusy || (v.state !== 'pending' && v.state !== 'stale')} onClick={() => void act(() => dropChatProposal(p.id))}>
             不保存
           </Button>
           <span className="flex flex-wrap gap-2">
