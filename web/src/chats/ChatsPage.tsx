@@ -187,7 +187,9 @@ export function ChatsPage({ route }: { route: ChatRoute }) {
   const parts: Record<PartId, () => ReactNode> = {
     header: () => <ChatHeader key="header" title={id === undefined ? undefined : view?.id === id ? view.title : chats?.find(c => c.id === id)?.title} current={id} recent={chats ?? []} />,
     body: () => (
-      <div key="body" ref={body} className="flex min-h-0 flex-1 flex-col gap-4 px-5 pb-5 md:overflow-y-auto">
+      // relative：记录里绝对定位的东西（卡片上只给读屏的结果）以这里为准、跟着记录滚。不加的话它们按整页定位，
+      // 落在一屏以下，把页面撑得比窗口高，整页能滚，输入框就被顶上去
+      <div key="body" ref={body} className="relative flex min-h-0 flex-1 flex-col gap-4 px-5 pb-5 md:overflow-y-auto">
         <span className="flex-1" />
         {id === undefined ? (
           liveHere === undefined ? (

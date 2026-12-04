@@ -115,7 +115,9 @@ store.addProposal(
     target: { kind: 'workflow', name: 'standard' },
     baseVersion: 12,
     content: 'name: standard',
-    rationale: '开发阶段增加「改动要有对应测试」\n最近 4 个任务在评审时才发现没有补测试。',
+    // 第一行故意写得很长（代理人写的理由常常是一整段）：它是这条提案的标题，工作台的下拉和菜单要放得下
+    rationale:
+      '开发阶段增加「改动要有对应测试」：最近四个任务在评审阶段才发现没有补测试，评审来回了两三轮才通过，建议在开发阶段的检查里加上测试文件和改动文件的对应关系，没有对应测试时直接打回给开发阶段补齐\n最近 4 个任务在评审时才发现没有补测试。',
     evidence: ['t-0140:3'],
     scope: { workflow: 'standard', tasks: ['t-0140'] },
     actor: 'cli',
