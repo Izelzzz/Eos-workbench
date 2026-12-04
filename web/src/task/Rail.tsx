@@ -89,6 +89,7 @@ export function Facts({ task }: { task: TaskDetail }) {
               </span>
               {d.ask !== '' && <span className="whitespace-pre-wrap text-ink-2 wrap-anywhere">{d.ask}</span>}
               <span className="font-medium whitespace-pre-wrap wrap-anywhere">{d.answer}</span>
+              {d.note !== undefined && <span className="text-sm text-ink-3 wrap-anywhere">{d.note}</span>}
             </div>
           ))}
         </section>

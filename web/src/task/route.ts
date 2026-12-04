@@ -4,7 +4,8 @@
 export type TaskRoute = { id: string; node?: string; call?: string; step?: string }
 
 export const parseTaskRoute = (hash: string): TaskRoute | undefined => {
-  const m = /^#\/tasks\/([\w-]+)(?:\?(.*))?$/.exec(hash)
+  // 任务编号后面的其他路径（旧页面也能打开这种地址）忽略，只认 ? 后面的参数
+  const m = /^#\/tasks\/([\w-]+)(?:\/[^?]*)?(?:\?(.*))?$/.exec(hash)
   if (m === null) return undefined
   const q = new URLSearchParams(m[2] ?? '')
   const pick = (k: string) => {

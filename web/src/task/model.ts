@@ -49,7 +49,9 @@ export const currentStage = (stages: StageView[]): string | undefined => (stages
 export const titleOf = (request: string): string => request.split('\n')[0]!.trim()
 
 /** 一个决定：在哪个阶段、什么时候，问的是什么（或验收的是什么），你的回答（或结论） */
-export type Decision = { node: string; at: number; ask: string; answer: string }
+export type Decision = { node: string; at: number; ask: string; answer: string; note?: string }
+
+const CORRECTION: Record<TaskDetail['corrections'][number]['state'], string> = { running: '进行中', done: '完成', failed: '失败，重试后接着做', aborted: '已中止，没做完' }
 
 /**
  * 你做过的决定：回答过的提问、人在卡点上的结论、提交过的修正，按时间先后。
@@ -75,7 +77,9 @@ export const decisionsOf = (t: TaskDetail): Decision[] => {
     for (const s of node.children.filter(s => s.kind === 'note' && /^第 \d+ 次验收(通过|打回)（人）$/.test(s.name)))
       out.push({ node: node.id, at: s.start, ask: s.name.replace(/（人）$/, ''), answer: s.output ?? (s.name.includes('通过') ? '通过' : '打回') })
   }
-  for (const c of t.corrections) out.push({ node: c.node, at: c.at, ask: `第 ${c.round} 次修正`, answer: c.text })
+  // 修正：进行到哪，完成后改到了哪些文件
+  for (const c of t.corrections)
+    out.push({ node: c.node, at: c.at, ask: `第 ${c.round} 次修正`, answer: c.text, note: [CORRECTION[c.state], ...(c.files.length === 0 ? [] : [`改了 ${c.files.join('、')}`])].join(' · ') })
   return out.sort((a, b) => a.at - b.at)
 }
 

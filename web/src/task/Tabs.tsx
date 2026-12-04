@@ -42,7 +42,8 @@ function Process({ node, now }: { node: Span | undefined; now: number }) {
       return next
     })
   return (
-    <div className="split">
+    // 树和它的详情上下排：右边有右栏，主栏放不下两列
+    <div className="flex flex-col gap-3">
       <TraceTree rows={rows} open={open} selected={selected} bounds={boundsOf(node, now)} now={now} onToggle={toggle} onSelect={setSelected} />
       <Detail span={find(node)} now={now} />
     </div>

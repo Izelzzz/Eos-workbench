@@ -17,18 +17,15 @@ const lastAt = (t: TaskDetail, node: string | undefined) => {
  */
 export function Waiting({ task, onDone, notify }: { task: TaskDetail; onDone: (notice?: string) => void; notify: (notice: string) => void }) {
   const base = { taskId: task.id, title: titleOf(task.request), repo: repoOf(task) }
-  // 卡片的提示是按工作台写的：在任务页上不用「到任务页」，做成了也说一声
-  const done = (ok: string) => (notice?: string) =>
-    onDone(notice === undefined ? ok : notice.replace(/，但没有程序接着跑这个任务：到任务页点「继续」。$/, '。没有程序在运行这个任务，点上面的「继续」让它接着跑。'))
   if (task.status === 'waiting_accept' && task.gate?.waiting === true)
     return (
       <GateCard
         key={`${task.gate.node}-${task.gate.round}`}
         item={{ kind: 'gate', ...base, node: task.gate.node, round: task.gate.round, at: lastAt(task, task.gate.node) }}
-        onDone={done('已提交验收结论。')}
+        onDone={onDone}
         reload={() => onDone()}
         notify={notify}
-        taskLink={false}
+        place="task"
       />
     )
   if (task.status === 'waiting_user' && task.question !== undefined)
@@ -36,8 +33,8 @@ export function Waiting({ task, onDone, notify }: { task: TaskDetail; onDone: (n
       <QuestionCard
         key={task.question.id}
         item={{ kind: 'question', ...base, ...(task.question.node === undefined ? {} : { node: task.question.node }), at: lastAt(task, task.question.node), question: task.question }}
-        onDone={done('已回答，任务继续。')}
-        taskLink={false}
+        onDone={onDone}
+        place="task"
       />
     )
   return null

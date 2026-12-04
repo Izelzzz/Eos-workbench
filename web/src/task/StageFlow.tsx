@@ -48,7 +48,7 @@ function StageCard({ data }: NodeProps<StageNode>) {
 }
 const nodeTypes = { stage: StageCard }
 
-// 宽屏一行 5 个，手机一行 2 个（4 个以上一行缩到屏幕宽度时字看不清）；转屏、拉宽窗口时跟着换
+// 宽屏一行 4 个，手机一行 2 个（4 个以上一行缩到屏幕宽度时字看不清）；转屏、拉宽窗口时跟着换
 const WIDE = '(min-width: 768px)'
 const useWide = () =>
   useSyncExternalStore(
@@ -73,7 +73,7 @@ const edgeTypes = { route: RouteLine }
  */
 export default function StageFlow({ graph, stages, current, onPick }: { graph: FlowGraph; stages: StageView[]; current: string | undefined; onPick: (id: string) => void }) {
   const wide = useWide()
-  const { nodes: list, edges: lines } = canvasOf(graph, undefined, wide ? 5 : 2)
+  const { nodes: list, edges: lines } = canvasOf(graph, undefined, wide ? 4 : 2)
   const byId = new Map(stages.map(s => [s.id, s]))
   const nodes: StageNode[] = list.map(n => ({
     id: n.id,
@@ -96,9 +96,9 @@ export default function StageFlow({ graph, stages, current, onPick }: { graph: F
     ...(e.back ? { className: 'back', style: { strokeDasharray: '4 4' } } : {}),
     ...(e.label === undefined ? {} : { label: e.label }),
   }))
-  const rows = Math.ceil(list.length / (wide ? 5 : 2))
+  const rows = Math.ceil(list.length / (wide ? 4 : 2))
   return (
-    <section aria-label="阶段" className={cn('chat-canvas relative overflow-hidden rounded-card border border-line', rows > 1 ? 'h-80' : 'h-56')}>
+    <section aria-label="阶段" className={cn('chat-canvas relative overflow-hidden rounded-card border border-line', wide ? (rows > 1 ? 'h-80' : 'h-56') : 'h-96')}>
       <div className="absolute inset-0">
         <ReactFlow
           nodes={nodes}
@@ -116,7 +116,8 @@ export default function StageFlow({ graph, stages, current, onPick }: { graph: F
           zoomOnScroll={false}
         >
           <Background color="var(--line)" gap={24} size={1.5} />
-          <Controls showInteractive={false} />
+          {/* 手机上缩放按钮会压住左边一列的阶段：用双指缩放 */}
+          {wide && <Controls showInteractive={false} />}
         </ReactFlow>
       </div>
     </section>

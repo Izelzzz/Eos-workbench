@@ -1,8 +1,18 @@
 import { useState } from 'react'
 import type { TaskDetail } from '../api.ts'
-import { ArrowLeftIcon, Button, buttonVariants, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, MoreIcon } from '../ui/index.ts'
+import { ArrowLeftIcon, Badge, Button, buttonVariants, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, MoreIcon } from '../ui/index.ts'
 import { AbortDialog, CorrectionDialog } from './dialogs.tsx'
 import { isLive, span, titleOf } from './model.ts'
+
+/** 任务的状态：标签的样子和文字。等你处理的用强调色（全站只有这个意思用它） */
+const STATUS: Record<TaskDetail['status'], { variant: 'running' | 'accent' | 'success' | 'destructive' | 'pending'; label: string }> = {
+  running: { variant: 'running', label: '进行中' },
+  waiting_user: { variant: 'accent', label: '等你回答' },
+  waiting_accept: { variant: 'accent', label: '等你验收' },
+  done: { variant: 'success', label: '完成' },
+  failed: { variant: 'destructive', label: '失败' },
+  aborted: { variant: 'pending', label: '已中止' },
+}
 
 const repoName = (t: TaskDetail) => (t.remote === undefined ? (t.repo.split('/').filter(Boolean).at(-1) ?? t.repo) : `${t.remote.owner}/${t.remote.name}`)
 
@@ -44,7 +54,10 @@ export function Header({ task, onChanged }: { task: TaskDetail; onChanged: (noti
           </MenuContent>
         </Menu>
       </div>
-      <p className="m-0 text-sm text-ink-3 wrap-anywhere">{facts.join(' · ')}</p>
+      <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-3 wrap-anywhere">
+        <Badge variant={STATUS[task.status].variant}>{STATUS[task.status].label}</Badge>
+        <span className="min-w-0">{facts.join(' · ')}</span>
+      </p>
       <CorrectionDialog task={task} open={dialog === 'correct'} onClose={() => setDialog(undefined)} onDone={onChanged} />
       <AbortDialog task={task} open={dialog === 'abort'} onClose={() => setDialog(undefined)} onDone={onChanged} />
     </header>

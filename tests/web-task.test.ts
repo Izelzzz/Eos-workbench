@@ -94,17 +94,17 @@ test('你做过的决定：回答的提问（调用里的和流程里的）、�
         s('accept.a.q2', 'answer', 26, 'ok', [], { output: '继续' }),
       ]),
     ],
-    corrections: [{ round: 1, node: 'plan', text: '改个名字', at: 50, state: 'done', replies: [], files: [] }],
+    corrections: [{ round: 1, node: 'plan', text: '改个名字', at: 50, state: 'done', replies: [], files: ['a.js', 'b.md'] }],
   })
   assert.deepEqual(
-    decisionsOf(t).map(d => [d.node, d.ask, d.answer]),
+    decisionsOf(t).map(d => [d.node, d.ask, d.answer, ...(d.note === undefined ? [] : [d.note])]),
     [
       ['plan', '用 sum 还是 total？', 'sum'],
       ['build', '', '1. 【命名】用哪个？：sum\n2. 【边界】NaN 怎么办？：抛错'],
       ['accept', '要不要继续？', '继续'],
       ['accept', '第 1 次验收打回', '补测试'],
       ['accept', '第 2 次验收通过', '通过'],
-      ['plan', '第 1 次修正', '改个名字'],
+      ['plan', '第 1 次修正', '改个名字', '完成 · 改了 a.js、b.md'],
     ],
   )
 })
@@ -119,6 +119,6 @@ test('地址：#/tasks/<任务> 照旧能打开；阶段、调用、步骤都可
   assert.deepEqual(parseTaskRoute('#/tasks/t-0142?node=dev&call=c7&step=c7.t.call_1%2Fx'), { id: 't-0142', node: 'dev', call: 'c7', step: 'c7.t.call_1/x' })
   assert.deepEqual(parseTaskRoute('#/tasks/t1?call=c3&node='), { id: 't1', call: 'c3' }, '空的参数当成没写')
   assert.equal(parseTaskRoute('#/tasks'), undefined)
-  assert.equal(parseTaskRoute('#/tasks/t1/x'), undefined)
+  assert.deepEqual(parseTaskRoute('#/tasks/t1/x?node=a'), { id: 't1', node: 'a' }, '任务编号后面多出的路径和旧页面一样忽略')
   for (const r of [{ id: 't1' }, { id: 't1', node: '开发 阶段', call: 'c2', step: 'c2.t.a&b' }]) assert.deepEqual(parseTaskRoute(taskHref(r)), r)
 })

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { TaskDetail } from '../api.ts'
 import { correctTask, taskAction } from '../api.ts'
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldError, FieldGroup, FieldLabel, Select, Textarea } from '../ui/index.ts'
@@ -16,6 +16,10 @@ export function CorrectionDialog({ task, open, onClose, onDone }: Props) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  // 重新打开时不留上一次的错误
+  useEffect(() => {
+    if (open) setError(undefined)
+  }, [open])
   const submit = async () => {
     if (text.trim() === '') return setError('写下要改正或补充的内容')
     setBusy(true)
@@ -73,6 +77,10 @@ export function CorrectionDialog({ task, open, onClose, onDone }: Props) {
 export function AbortDialog({ task, open, onClose, onDone }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  // 重新打开时不留上一次的错误
+  useEffect(() => {
+    if (open) setError(undefined)
+  }, [open])
   const abort = async () => {
     setBusy(true)
     setError(undefined)

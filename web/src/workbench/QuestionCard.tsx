@@ -12,9 +12,9 @@ type Question = Extract<WorkbenchItem, { kind: 'question' }>
 /**
  * 提问卡片：agent 或流程在等你回答。每个问题有选项时选一个或写「其他」，没有时直接写；
  * agent 一次问了几个问题时一步一个问题，最后在汇总上提交（QuestionSteps）。回答后由平台让任务接着跑。
- * taskLink：底部要不要「看任务」（放在任务详情页上时不要：就在这个任务里）
+ * place：卡片放在哪。放在任务详情页上（task）时没有「看任务」（就在这个任务里），处理完的提示也按那一页写
  */
-export function QuestionCard({ item, onDone, taskLink = true }: { item: Question; onDone: (notice?: string) => void; taskLink?: boolean }) {
+export function QuestionCard({ item, onDone, place = 'workbench' }: { item: Question; onDone: (notice?: string) => void; place?: 'workbench' | 'task' }) {
   const q = item.question
   const parts = partsOf(q)
   const [answers, setAnswers] = useState<Reply[]>(parts.map(() => undefined))
@@ -40,6 +40,7 @@ export function QuestionCard({ item, onDone, taskLink = true }: { item: Question
     }
     // 回答后平台自己让任务接着跑（和卡点的结论一样）。它起不来时（resumeNeeded）回答已经记下了：
     // 卡片照样淡出，提示留在区块顶上（卡片下一次刷新就没了，提示不能放在卡片里）
+    if (place === 'task') return onDone(r.resumeNeeded ? '已回答。没有程序在运行这个任务，点上面的「继续」让它接着跑。' : '已回答，任务继续。')
     if (r.resumeNeeded) return onDone(`已回答「${item.title || item.taskId}」，但没有程序接着跑这个任务：到任务页点「继续」。`)
     onDone()
   }
@@ -52,7 +53,7 @@ export function QuestionCard({ item, onDone, taskLink = true }: { item: Question
         </Alert>
       )}
       <CardFooter>
-        {taskLink ? (
+        {place === 'workbench' ? (
           <a
             href={`#/tasks/${item.taskId}`}
             className="mr-auto rounded-sm text-sm text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid"

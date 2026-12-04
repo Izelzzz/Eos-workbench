@@ -5,7 +5,7 @@ import { Header } from './Header.tsx'
 import { currentStage, isLive, stagesOf } from './model.ts'
 import { Notices } from './Notices.tsx'
 import { Facts } from './Rail.tsx'
-import type { TaskRoute } from './route.ts'
+import { taskHref, type TaskRoute } from './route.ts'
 import { Tabs } from './Tabs.tsx'
 import { Waiting } from './Waiting.tsx'
 
@@ -65,6 +65,11 @@ export function TaskPage({ route }: { route: TaskRoute }) {
   const stages = stagesOf(task)
   // 没选过时跟着任务走到的阶段；地址里的阶段不存在时也一样
   const node = picked !== undefined && stages.some(s => s.id === picked) ? picked : currentStage(stages)
+  // 选中的阶段写进地址（不新增历史记录）：刷新、分享链接时还是这个阶段
+  const pick = (id: string) => {
+    setPicked(id)
+    history.replaceState(null, '', taskHref({ id: route.id, node: id }))
+  }
   const changed = (n?: string) => {
     if (n !== undefined) setNotice(n)
     setReload(r => r + 1)
@@ -75,7 +80,7 @@ export function TaskPage({ route }: { route: TaskRoute }) {
     waiting: () => <Waiting key="waiting" task={task} onDone={changed} notify={setNotice} />,
     stages: () => (
       <Suspense key="stages" fallback={<div className="h-56 rounded-card border border-line" />}>
-        <StageFlow graph={task.graph} stages={stages} current={node} onPick={setPicked} />
+        <StageFlow graph={task.graph} stages={stages} current={node} onPick={pick} />
       </Suspense>
     ),
     tabs: () => <Tabs key="tabs" task={task} node={node} now={now} />,
