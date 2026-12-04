@@ -11,9 +11,9 @@ type Question = Extract<WorkbenchItem, { kind: 'question' }>
 
 /**
  * 提问卡片：agent 或流程在等你回答。每个问题有选项时选一个或写「其他」，没有时直接写；
- * agent 一次问了几个问题时一步一个问题，最后在汇总上提交（QuestionSteps）。回答后由平台让任务接着跑
+ * agent 一次问了几个问题时一步一个问题，最后在汇总上提交（QuestionSteps）。回答后由平台让任务接着跑。
+ * taskLink：底部要不要「看任务」（放在任务详情页上时不要：就在这个任务里）
  */
-/** taskLink：底部要不要「看任务」（放在任务详情页上时不要：就在这个任务里） */
 export function QuestionCard({ item, onDone, taskLink = true }: { item: Question; onDone: (notice?: string) => void; taskLink?: boolean }) {
   const q = item.question
   const parts = partsOf(q)

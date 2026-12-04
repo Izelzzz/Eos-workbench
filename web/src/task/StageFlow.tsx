@@ -1,5 +1,6 @@
 import { Background, BaseEdge, Controls, Handle, MarkerType, Position, ReactFlow, type Edge, type EdgeProps, type Node, type NodeProps } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
+import { useSyncExternalStore } from 'react'
 import type { FlowGraph } from '../api.ts'
 import { canvasOf, NODE, routePath, type CanvasEdge } from '../chats/canvas.ts'
 import { AccentDot, CheckIcon, cn, XIcon } from '../ui/index.ts'
@@ -47,6 +48,18 @@ function StageCard({ data }: NodeProps<StageNode>) {
 }
 const nodeTypes = { stage: StageCard }
 
+// 宽屏一行 5 个，手机一行 2 个（4 个以上一行缩到屏幕宽度时字看不清）；转屏、拉宽窗口时跟着换
+const WIDE = '(min-width: 768px)'
+const useWide = () =>
+  useSyncExternalStore(
+    on => {
+      const m = window.matchMedia(WIDE)
+      m.addEventListener('change', on)
+      return () => m.removeEventListener('change', on)
+    },
+    () => window.matchMedia(WIDE).matches,
+  )
+
 /** 回头的线：只走节点之间的空隙（和对话页的画板一样，见 canvas.ts 的 routePath） */
 function RouteLine({ sourceX, sourceY, targetX, targetY, data, label, markerEnd, style }: EdgeProps<RouteEdge>) {
   const r = routePath(sourceX, sourceY, targetX, targetY, data!.route.side, data!.route.lane)
@@ -59,7 +72,7 @@ const edgeTypes = { route: RouteLine }
  * 点一个阶段选中它，下面的过程、产出跟着换。能拖动、缩放，不能改流程
  */
 export default function StageFlow({ graph, stages, current, onPick }: { graph: FlowGraph; stages: StageView[]; current: string | undefined; onPick: (id: string) => void }) {
-  const wide = window.matchMedia('(min-width: 768px)').matches
+  const wide = useWide()
   const { nodes: list, edges: lines } = canvasOf(graph, undefined, wide ? 5 : 2)
   const byId = new Map(stages.map(s => [s.id, s]))
   const nodes: StageNode[] = list.map(n => ({

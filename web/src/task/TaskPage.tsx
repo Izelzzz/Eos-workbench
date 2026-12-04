@@ -29,6 +29,8 @@ export function TaskPage({ route }: { route: TaskRoute }) {
   const [reload, setReload] = useState(0)
   const [notice, setNotice] = useState<string>()
   const [picked, setPicked] = useState<string | undefined>(route.node)
+  // 同一个任务里换了地址里的阶段（例如点了别处带 ?node= 的链接）：跟着换
+  useEffect(() => setPicked(route.node), [route.node])
   // 操作的结果只停留几秒，过时的提示不会一直挂在页面上
   useEffect(() => {
     if (notice === undefined) return
@@ -82,7 +84,9 @@ export function TaskPage({ route }: { route: TaskRoute }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col lg:flex-row">
       <div className="flex min-w-0 flex-1 flex-col gap-8 px-4 py-5 md:px-10 md:py-8">{LAYOUT.main.map(id => parts[id]())}</div>
-      <aside aria-label="任务信息" className="flex min-w-0 flex-none flex-col gap-7 border-t border-line px-4 py-6 md:px-10 lg:w-sm lg:border-t-0 lg:border-l lg:px-7 lg:py-8">{LAYOUT.side.map(id => parts[id]())}</aside>
+      <aside aria-label="任务信息" className="flex min-w-0 flex-none flex-col gap-7 border-t border-line px-4 py-6 md:px-10 lg:w-sm lg:border-t-0 lg:border-l lg:px-7 lg:py-8">
+        {LAYOUT.side.map(id => parts[id]())}
+      </aside>
     </div>
   )
 }

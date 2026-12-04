@@ -42,13 +42,21 @@ export function Notices({ task, notice, error, onChanged }: { task: TaskDetail; 
         <Alert variant="destructive">
           <AlertTitle>失败原因</AlertTitle>
           <AlertDescription className="whitespace-pre-wrap wrap-anywhere">{task.failure}</AlertDescription>
-          {task.status === 'failed' && (
-            <div className="flex pt-2">
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <a
+              href={`/api/tasks/${encodeURIComponent(task.id)}/log`}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-sm text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid"
+            >
+              查看日志
+            </a>
+            {task.status === 'failed' && (
               <Button size="sm" disabled={busy} onClick={() => void act('retry')}>
                 {busy ? '正在重试…' : '重试'}
               </Button>
-            </div>
-          )}
+            )}
+          </div>
         </Alert>
       )}
     </div>
