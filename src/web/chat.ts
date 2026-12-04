@@ -7,7 +7,7 @@ import { ChatStore } from '../chat/store.ts'
 import type { DataSource } from '../chat/tools.ts'
 import type { Conventions } from '../conventions/conventions.ts'
 import { redactDeep } from '../credentials/redact.ts'
-import type { Executor, ExecutorCheck } from '../executor/types.ts'
+import type { Executor, ExecutorCheck, Routing } from '../executor/types.ts'
 import { usedRepos } from '../chat/tasks.ts'
 import type { TaskInput } from '../chat/types.ts'
 import type { CreateInput, Created, Started } from '../runner/supervisor.ts'
@@ -58,6 +58,7 @@ export class WebChats {
       conventions: Conventions
       executor: Executor
       checkExecutor?: ExecutorCheck
+      routing?: Routing
       dataDir: string
       redact: (s: string) => string
       changes: DataSource['changes']

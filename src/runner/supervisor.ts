@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { Conventions } from '../conventions/conventions.ts'
 import { redactDeep, rememberSecret } from '../credentials/redact.ts'
 import type { CheckResult, Task } from '../engine/types.ts'
-import type { Executor, ExecutorCheck } from '../executor/types.ts'
+import type { Executor, ExecutorCheck, Routing } from '../executor/types.ts'
 import type { Store } from '../store/store.ts'
 import { role as roleOf, type Check } from '../workflow/types.ts'
 import { runChecks } from './checks.ts'
@@ -72,6 +72,8 @@ export class Supervisor {
       agentUser?: CheckUser
       /** 角色交给执行器之前核对：执行器没登记、或者做不到角色的能力面时返回原因。创建任务时核对，免得跑到这个角色才失败。不给时不核对。 */
       checkExecutor?: ExecutorCheck
+      /** 平台现在的默认执行器和默认模型（设置页上选的），交给 runner。不给时用注册表自己的默认值。 */
+      routing?: Routing
     },
   ) {
     this.locksDir = join(o.dataDir, 'locks')
@@ -419,6 +421,7 @@ export class Supervisor {
     const done = runTask(id, {
       store: this.o.store,
       executor: this.o.executor,
+      ...(this.o.routing === undefined ? {} : { routing: this.o.routing }),
       wait: opts.wait ?? true,
       log,
       detail: text => appendLog(logPath, redact(text)),

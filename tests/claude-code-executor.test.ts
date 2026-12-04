@@ -6,7 +6,21 @@ import { createServer } from 'node:http'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, describe, test } from 'node:test'
-import { answer, BUILTIN_TOOLS, ClaudeCodeExecutor, claudeCodeHealth, gate, installFact, processEnv, replyAfter, sessionIdFor, toolsFor, traceAfter, type Entry } from '../src/executor/claude-code.ts'
+import {
+  answer,
+  BUILTIN_TOOLS,
+  ClaudeCodeExecutor,
+  claudeCodeHealth,
+  gate,
+  installFact,
+  processEnv,
+  replyAfter,
+  sessionIdFor,
+  toolsFor,
+  traceAfter,
+  type Entry,
+  connectionOf,
+} from '../src/executor/claude-code.ts'
 import { Upstream } from '../src/executor/claude-code-upstream.ts'
 import type { ServiceFacts } from '../src/executor/service-health.ts'
 import type { AgentProfile, AgentSpec } from '../src/executor/types.ts'
@@ -236,12 +250,13 @@ test('自检：没准备好的只提示、只在 eos doctor 里列出，不拦�
     address: { kind: 'ok', host: 'api.anthropic.com', path: '/', loopback: false, official: true },
     credentialsUsable: true,
   }
-  const h = claudeCodeHealth({ install: { missing: true }, landlock: 'unusable', service })
+  const h = claudeCodeHealth({ install: { missing: true }, landlock: 'unusable', service, isDefault: false })
   assert.ok(h.items.every(i => i.status === 'warn' && i.doctorOnly === true))
   assert.equal(h.sandboxed, true, 'Landlock 用不了时拒绝调用，agent 不会在沙箱外运行')
   const ok = claudeCodeHealth({
     install: { version: 'SDK 1' },
     landlock: 'full',
+    isDefault: false,
     service: { ...service, key: { source: 'env' }, address: { kind: 'invalid', env: 'EOS_ANTHROPIC_BASE_URL', error: '错' } },
   })
   assert.deepEqual(
@@ -256,6 +271,7 @@ test('自检：没准备好的只提示、只在 eos doctor 里列出，不拦�
   const other = claudeCodeHealth({
     install: { version: 'SDK 1' },
     landlock: 'full',
+    isDefault: false,
     service: { ...service, address: { kind: 'ok', host: 'gw.example', path: '/', loopback: false, official: false, env: 'EOS_ANTHROPIC_BASE_URL' } },
   })
   assert.deepEqual(other.items.find(i => i.name === 'Anthropic 接口地址')?.doctorOnly, true, '不是默认执行器：别的主机也只在 doctor 里提示')
@@ -493,4 +509,22 @@ test('提问：AskUserQuestion 没有问题时不交给平台，直接放行', a
   const r = await can('AskUserQuestion', { questions: [] }, { signal: new AbortController().signal, toolUseID: 't3' } as never)
   assert.deepEqual(r, { behavior: 'allow', updatedInput: { questions: [], answers: {} } })
   assert.equal(asked, 0)
+})
+
+test('一次调用的地址和 key 来自同一家服务：中途换了服务时不再给 key，不把另一家的 key 发到这个地址；同一家换了 key 用新的', () => {
+  const svc = (id: string, url: string, key: string) => ({
+    service: { id, name: id, api: 'anthropic' as const, baseUrl: url, credential: id },
+    address: { kind: 'ok' as const, url },
+    key: { source: 'credentials' as const, value: key },
+  })
+  let now = svc('gw', 'https://gw.example', 'sk-gw-1')
+  const c = connectionOf({ service: () => now })
+  assert.equal(c.target, 'https://gw.example')
+  assert.equal(c.key(), 'sk-gw-1')
+  now = svc('gw', 'https://gw.example', 'sk-gw-2')
+  assert.equal(c.key(), 'sk-gw-2')
+  now = svc('anthropic', 'https://api.anthropic.com', 'sk-real-anthropic')
+  assert.throws(() => c.key(), /换了模型服务/)
+  // 选的服务不在了：报的是这个原因，不是没有 key
+  assert.throws(() => connectionOf({ service: () => ({ ...now, address: { kind: 'invalid', error: '执行器「x」用的模型服务「gw」不存在了' }, key: { source: 'missing' } }) }), /不存在了/)
 })

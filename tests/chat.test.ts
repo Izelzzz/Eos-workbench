@@ -321,6 +321,40 @@ test('对话的执行器在建对话时按 assistant 模板定下，之后每一
   assert.equal(recovered.at(-1), 'other', '找回交给同一个执行器')
 })
 
+test('模板没写执行器时，建对话时按平台现在的默认执行器定下并记住：之后改了默认执行器，这个对话不换', async () => {
+  const p = platform()
+  const ex = new McpExecutor(() => ({ reply: '好' }))
+  const now = { executor: 'a' }
+  const opts = { ...p.opts(ex), routing: { defaultExecutor: () => now.executor, defaultModel: () => 'm', previousDefault: () => 'old' } }
+  const r = await new Chats(opts).start('你好', 'cli')
+  assert.ok(r.ok, JSON.stringify(r))
+  now.executor = 'b'
+  assert.ok((await new Chats(opts).send(r.chat.id, '接着说', 'cli')).ok)
+  const fresh = await new Chats(opts).start('新的', 'cli')
+  assert.ok(fresh.ok)
+  assert.deepEqual(
+    ex.specs.map(s => s.executor),
+    ['a', 'a', 'b'],
+  )
+})
+
+test('没有记下执行器的旧对话、模板只写了 model 的新对话：用能改默认执行器之前的默认执行器', async () => {
+  const p = platform()
+  const ex = new McpExecutor(() => ({ reply: '好' }))
+  const old = await new Chats(p.opts(ex)).start('旧对话', 'cli')
+  assert.ok(old.ok)
+  const opts = { ...p.opts(ex), routing: { defaultExecutor: () => 'b', defaultModel: () => 'm', previousDefault: () => 'old' } }
+  assert.ok((await new Chats(opts).send(old.chat.id, '接着说', 'cli')).ok)
+  const template = p.store.convention('template', 'assistant')!.content
+  assert.ok(p.conventions.save({ kind: 'template', name: 'assistant', content: template.replace(/^name: assistant$/m, 'name: assistant\nmodel: some-model'), actor: 'web' }, 2).ok)
+  const fresh = await new Chats(opts).start('新的', 'cli')
+  assert.ok(fresh.ok, JSON.stringify(fresh))
+  assert.deepEqual(
+    ex.specs.map(s => s.executor),
+    [undefined, 'old', 'old'],
+  )
+})
+
 test('assistant 模板写了没登记的执行器时，建对话就报错、不建对话；找回回复时执行器出错不当成"没有回复"，修好后还能认领', async () => {
   const p = platform()
   const ex = new McpExecutor(() => ({ reply: '好' }))
