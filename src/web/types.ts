@@ -80,6 +80,8 @@ export type TaskDetail = {
   /** 按阶段的 token 和时长构成，进行中的部分算到服务端处理请求的时刻。 */
   metrics: TaskMetrics
   trace: Span
+  /** 任务创建时的工作流快照画成的流程图（阶段画板用） */
+  graph: FlowGraph
   /** 有 runner 进程正在跑这个任务（看锁文件）。为 false 时回答对话尽头的问题后需要 resume。 */
   runnerAlive: boolean
   /** 创建任务时用的团队约定版本（第 1 块之前创建的任务没有）。 */

@@ -179,6 +179,7 @@ export const runTask = async (id: string, o: RunnerOptions): Promise<Task> => {
       usage: reply.usage,
       ms: reply.ms,
       ...(reply.model === undefined ? {} : { model: reply.model }),
+      ...(reply.executor === undefined ? {} : { executor: reply.executor }),
       ...(reverted.length === 0 ? {} : { reverted }),
     })
   }

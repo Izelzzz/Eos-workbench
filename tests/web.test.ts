@@ -113,6 +113,11 @@ test('lists tasks and returns a detail with the trace tree, replaying calls reco
     assert.equal(plan!.children[0]!.children.length, 1, 'c1 step replayed from the session log')
     assert.equal(build!.children[0]!.status, 'running', 'c2 is in flight with its streamed step')
     assert.deepEqual(s.replayed, ['t1/plan t1/c1 other'], 'only the call without a stored trace is replayed, by the executor of its role')
+    assert.deepEqual(
+      d.graph.nodes.map(n => n.id),
+      d.trace.children.map(n => n.id),
+      'the detail carries the flow graph of the task’s workflow snapshot, one node per stage',
+    )
     await fetch(`${s.base}/api/tasks/t1`)
     assert.equal(s.replayed.length, 1, 'replay of a finished call is cached')
   } finally {

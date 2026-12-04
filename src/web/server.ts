@@ -28,6 +28,7 @@ import type { WebChats } from './chat.ts'
 import { readWorkbench } from './workbench.ts'
 import type { SaveOutcome } from '../chat/save.ts'
 import { buildTrace } from '../trace/build.ts'
+import { flowGraph } from '../workflow/changes.ts'
 import type { TraceEvent } from '../trace/types.ts'
 import type { ConventionKind } from '../store/types.ts'
 import type {
@@ -315,6 +316,7 @@ export const createWebServer = (o: {
       report: report(task),
       metrics: taskMetrics(task, Date.now(), o.store.createdAt(id)),
       trace: buildTrace(task, await traceRows(task)),
+      graph: flowGraph(task.workflow),
       runnerAlive: o.supervisor.running(id),
       ...(meta.conventions === undefined ? {} : { conventions: meta.conventions }),
     }

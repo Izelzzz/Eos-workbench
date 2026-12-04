@@ -137,6 +137,8 @@ export type Entry =
       usage: Usage
       ms: number
       model?: string
+      /** 跑这次调用的执行器（注册表里的名字）。记录执行器之前的任务没有 */
+      executor?: string
       /** 这次调用之后被平台撤销的越界改动（超出角色 writePaths 的路径），没有就不写。 */
       reverted?: string[]
     }
@@ -186,7 +188,7 @@ export type Task = {
 
 export type Event =
   /** reverted：这次调用之后被平台撤销的越界改动，没有越界就不写或给空数组。 */
-  | { kind: 'replied'; call: CallId; sessionId: string; text: string; usage: Usage; ms: number; model?: string; reverted?: string[] }
+  | { kind: 'replied'; call: CallId; sessionId: string; text: string; usage: Usage; ms: number; model?: string; executor?: string; reverted?: string[] }
   | { kind: 'checked'; call: CallId; results: CheckResult[]; ms: number }
   | { kind: 'call_failed'; call: CallId; error: string }
   | { kind: 'asked'; call: CallId; question: { id: string; text: string; options?: string[]; items?: QuestionItem[] } }
