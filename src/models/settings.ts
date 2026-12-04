@@ -14,6 +14,9 @@ export type ModelSettings = { defaultExecutor?: string; executors: Record<string
 
 export const EMPTY: ModelSettings = { executors: {}, services: [] }
 
+/** 最多添加几家模型服务。 */
+export const MAX_SERVICES = 50
+
 /** 添加的服务的 id：custom- 加 8 位十六进制。 */
 export const CUSTOM_ID = /^custom-[0-9a-f]{8}$/
 export const newServiceId = (): string => `custom-${randomBytes(4).toString('hex')}`
@@ -26,7 +29,9 @@ export const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/
 const schema = z.object({
   defaultExecutor: z.string().min(1).max(64).optional(),
   executors: z.record(z.string().min(1).max(64), z.object({ service: z.string().min(1).max(64).optional(), model: z.string().regex(MODEL_NAME).optional() }).strict()),
-  services: z.array(z.object({ id: z.string().regex(CUSTOM_ID), name: z.string().min(1).max(40), api: z.enum(MODEL_APIS as [ModelApi, ...ModelApi[]]), baseUrl: z.string().min(1).max(2048) }).strict()).max(50),
+  services: z
+    .array(z.object({ id: z.string().regex(CUSTOM_ID), name: z.string().min(1).max(40), api: z.enum(MODEL_APIS as [ModelApi, ...ModelApi[]]), baseUrl: z.string().min(1).max(2048) }).strict())
+    .max(MAX_SERVICES),
 })
 
 /** 解析存着的设置。格式不对时（例如别的版本写的）返回原因，调用方当作没有设置并报出来。 */
@@ -44,7 +49,9 @@ export const parseSettings = (raw: string): { ok: true; settings: ModelSettings 
     ok: true,
     settings: {
       ...(s.defaultExecutor === undefined ? {} : { defaultExecutor: s.defaultExecutor }),
-      executors: Object.fromEntries(Object.entries(s.executors).map(([k, v]) => [k, { ...(v.service === undefined ? {} : { service: v.service }), ...(v.model === undefined ? {} : { model: v.model }) }])),
+      executors: Object.fromEntries(
+        Object.entries(s.executors).map(([k, v]) => [k, { ...(v.service === undefined ? {} : { service: v.service }), ...(v.model === undefined ? {} : { model: v.model }) }]),
+      ),
       services: s.services,
     },
   }
@@ -93,6 +100,12 @@ export class ModelSettingsStore {
       if (!r.ok) {
         this.db.exec('ROLLBACK')
         return r
+      }
+      // 写进去的必须读得回来：读不回来时下一次读会当作没有设置，等于悄悄清掉全部选择
+      const back = parseSettings(JSON.stringify(r.settings))
+      if (!back.ok) {
+        this.db.exec('ROLLBACK')
+        return { ok: false, error: back.error }
       }
       this.db
         .prepare('INSERT INTO model_settings (id, value, updated_at) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')

@@ -86,7 +86,16 @@ export const unmet = (name: string, c: Capabilities, n: AgentNeeds): string[] =>
 /**
  * 平台现在的默认值：没写 executor 的调用交给哪个执行器，没写 model 的调用用哪个模型。每次调用时取，设置页上改了之后下一次调用就用新的。
  */
-export type Routing = { defaultExecutor(): string; defaultModel(executor: string): string }
+export type Routing = {
+  defaultExecutor(): string
+  /** 这个执行器现在的默认模型；没登记的执行器是 undefined（不借别的执行器的设置）。 */
+  defaultModel(executor: string): string | undefined
+  /**
+   * 能改默认执行器之前的默认执行器（登记的第一个）。没有记下执行器的旧会话、旧对话都在它里面；
+   * 角色只写了 model、没写 executor 时，模型名也是按它写的。
+   */
+  previousDefault(): string
+}
 
 /** 核对一个 agent 能不能交给某个执行器（不写名字时是默认执行器）：能时 undefined，不能时是原因（没登记，或者做不到的要求）。 */
 export type ExecutorCheck = (executor: string | undefined, needs: AgentNeeds) => string | undefined

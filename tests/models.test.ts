@@ -103,6 +103,10 @@ test('改默认执行器、执行器的服务和默认模型；null 恢复默认
 test('添加的模型服务：地址按同样的规则核对，名字不重复；执行器选了它就用它的 key 和地址；在用时不能删', () => {
   assert.equal(addService(EMPTY, { id: 'custom-00000001', name: '网关', api: 'deepseek', baseUrl: 'http://gw.example/a' }).ok, false, '只接受 https 或本机 http')
   assert.equal(addService(EMPTY, { id: 'custom-00000001', name: 'deepseek', api: 'deepseek', baseUrl: 'https://gw.example/a' }).ok, false, '和内置的重名')
+  assert.equal(addService(EMPTY, { id: 'gw', name: '网关', api: 'deepseek', baseUrl: 'https://gw.example/a' }).ok, false, 'id 的格式')
+  assert.equal(addService(EMPTY, { id: 'custom-00000001', name: '网关', api: 'deepseek', baseUrl: `https://gw.example/${'a'.repeat(2100)}` }).ok, false, '地址太长')
+  const full = { ...EMPTY, services: Array.from({ length: 50 }, (_, i) => ({ id: `custom-${String(i).padStart(8, '0')}`, name: `s${i}`, api: 'deepseek' as const, baseUrl: 'https://gw.example' })) }
+  assert.match(String((addService(full, { id: 'custom-ffffffff', name: '第 51 家', api: 'deepseek', baseUrl: 'https://gw.example' }) as { error: string }).error), /最多添加 50 家/)
   let s = ok(addService(EMPTY, { id: 'custom-00000001', name: '网关', api: 'deepseek', baseUrl: 'https://gw.example/a/' }))
   const svc = allServices(s).at(-1)!
   assert.deepEqual([svc.baseUrl, svc.credential, svc.keyEnv], ['https://gw.example/a', customCredential('custom-00000001'), undefined])
@@ -134,6 +138,9 @@ test('设置存在数据库里：重开后还在；存的格式不对时当作�
   assert.deepEqual(r.settings, EMPTY)
   assert.match(r.error ?? '', /格式不对/)
   ok(b.update(s => setDefaultExecutor(s, 'x', INFO)))
+  assert.deepEqual(b.read(), { settings: { ...EMPTY, defaultExecutor: 'x' } })
+  // 写进去读不回来的设置不写（否则下一次读会当作没有设置）
+  assert.equal(b.update(s => ({ ok: true, settings: { ...s, executors: { x: { model: 'has space' } } } })).ok, false)
   assert.deepEqual(b.read(), { settings: { ...EMPTY, defaultExecutor: 'x' } })
   b.close()
   assert.equal(parseSettings('nope').ok, false)

@@ -78,7 +78,12 @@ export class Executors implements Executor {
   failureHint(error: string, executor?: string): string | undefined {
     const kind = this.kinds.find(k => k.name === (executor ?? this.default))
     if (kind === undefined) return undefined
-    return kind.failureHints(this.ctxFor(kind).service().service).find(h => h.test.test(error))?.fix
+    try {
+      return kind.failureHints(this.ctxFor(kind).service().service).find(h => h.test.test(error))?.fix
+    } catch {
+      // 取不到服务（例如读不出设置）：没有具体的修法，由平台按通用的表给；不能让报错的路径再出错
+      return undefined
+    }
   }
 
   async traceOf(key: string, nonce: string, executor?: string): Promise<TraceEvent[]> {

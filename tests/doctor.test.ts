@@ -521,7 +521,7 @@ test('模型服务的两项按是不是默认执行器定轻重：默认的拦�
     g.map(i => [i.name, i.status]),
     [['模型服务「custom-ffffffff」 接口地址', 'fail']],
   )
-  assert.match(g[0]!.fix ?? '', /在设置页的「执行器」里给它另选一家模型服务/)
+  assert.match(g[0]!.fix ?? '', /在设置页给这个执行器另选一家模型服务/)
   assert.deepEqual(
     items({ service: gone, isDefault: false }).map(i => [i.status, i.doctorOnly]),
     [['warn', true]],

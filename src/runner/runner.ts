@@ -7,7 +7,7 @@ import type { AgentProfile, Executor, Routing } from '../executor/types.ts'
 import type { Store } from '../store/store.ts'
 import { role as roleOf, type Role } from '../workflow/types.ts'
 import { explain } from '../engine/failure.ts'
-import { describePosition } from '../engine/machine.ts'
+import { describePosition, sessionOf } from '../engine/machine.ts'
 
 /**
  * 任务里一个角色的能力面（技能另外按任务快照给）。runner 交给执行器的、建任务时核对执行器做不做得到的，都用这一份。
@@ -106,33 +106,36 @@ export const runTask = async (id: string, o: RunnerOptions): Promise<Task> => {
 
   /**
    * 这次调用交给哪个执行器、用哪个模型。
-   * - 已经发出过（崩溃后续跑）：按 call_start 里记下的，不按现在的设置；
-   * - 角色写了 executor、model：用角色的；
-   * - 执行器：这个会话之前的调用用的哪个就还用哪个（会话在那个执行器里，换了就丢掉上下文），新会话用现在的默认执行器；
-   * - 模型：现在给这个执行器设的默认模型（同一个会话里换模型不丢上下文）。
+   * - 已经发出过、还没失败过（崩溃后续跑）：按 call_start 里记下的，不按现在的设置；失败后重试的按现在的设置重新定（改了设置才修得好）；
+   * - 角色写了 executor：用它；只写了 model：用能改默认执行器之前的默认执行器（模型名是按它写的）；
+   * - 都没写：这个会话之前用的执行器（会话在那个执行器里，换了就丢掉上下文），新会话用现在的默认执行器；
+   * - 模型：角色写的，否则现在给那个执行器设的默认模型（同一个会话里换模型不丢上下文）。
    * 没有 routing（测试）且角色没写时是 undefined，由注册表按它的默认值定。
    */
-  const routeOf = (call: Call, role: { executor?: string; model?: string }): { executor?: string; model?: string } => {
+  const routeOf = (task: Task, call: Call, role: { executor?: string; model?: string }): { executor?: string; model?: string } => {
     const starts = o.store.callStarts(id)
-    const mine = starts.filter(s => s.call === call.id && s.event.executor !== undefined).at(-1)?.event
-    if (mine !== undefined) return { executor: mine.executor, ...(mine.model === undefined ? {} : { model: mine.model }) }
-    const executor = role.executor ?? sessionExecutor(starts, call.session) ?? o.routing?.defaultExecutor()
+    const failedAt = Math.max(-Infinity, ...o.store.events(id).flatMap(e => (e.accepted && e.event?.kind === 'call_failed' && e.event.call === call.id ? [e.at] : [])))
+    const sent = starts.filter(s => s.call === call.id && s.event.executor !== undefined && s.event.t > failedAt).at(-1)?.event
+    if (sent !== undefined) return { executor: sent.executor, ...(sent.model === undefined ? {} : { model: sent.model }) }
+    const executor = role.executor ?? sessionExecutor(task, call.session) ?? (role.model !== undefined ? o.routing?.previousDefault() : undefined) ?? o.routing?.defaultExecutor()
     const model = role.model ?? (executor === undefined ? undefined : o.routing?.defaultModel(executor))
     return { ...(executor === undefined ? {} : { executor }), ...(model === undefined ? {} : { model }) }
   }
-  /** 这个会话之前的调用用的执行器：先看 call_start 的记录，再看调用日志（记录执行器之前的调用只有日志里有，按会话所属的节点认）。 */
-  const sessionExecutor = (starts: ReturnType<Store['callStarts']>, session: string): string | undefined => {
-    const started = starts.filter(s => s.event.call?.session === session && s.event.executor !== undefined).at(-1)?.event.executor
-    if (started !== undefined) return started
-    const logged = o.store.get(id)?.log.flatMap(e => (e.type === 'call' && e.node === session && e.executor !== undefined ? [e.executor] : []))
-    return logged?.at(-1)
+  /**
+   * 这个会话之前有回复的调用用的执行器（按调用实际所在的会话认）。没有回复的调用（失败了的）不算：会话只在有过回复后才在那个执行器里。
+   * 会话里有过调用、却没有记下执行器（能改默认执行器之前的任务）：那时的默认执行器。
+   */
+  const sessionExecutor = (task: Task, session: string): string | undefined => {
+    const earlier = task.log.flatMap(e => (e.type === 'call' && sessionOf(task.workflow, e) === session ? [e] : []))
+    if (earlier.length === 0) return undefined
+    return earlier.flatMap(e => (e.executor === undefined ? [] : [e.executor])).at(-1) ?? o.routing?.previousDefault()
   }
 
   const execute = async (task: Task, call: Call): Promise<void> => {
     const role = roleOf(task.workflow, call.role)
     const key = keyOf(id, call.session)
     const nonce = nonceOf(id, call)
-    const { executor, model } = routeOf(call, role)
+    const { executor, model } = routeOf(task, call, role)
     // 找回时交给这次调用实际用的执行器：发出前记在 call_start 里，续跑时按记录找，不按现在的设置（设置页上可能改过默认执行器）
     const recovered = await o.executor.findReply(key, nonce, executor)
     if (recovered !== undefined) {

@@ -139,36 +139,43 @@ const checkUser = resolveCheckUser(process.env)
 const agentUser = resolveCheckUser(process.env, undefined, AGENT_USER_ENV)
 /** 执行器作为数据交给模型设置（src/models/choice.ts）：名字、接口类型、默认的服务和模型。 */
 const INFO: ExecutorInfo[] = EXECUTORS.map(k => ({ name: k.name, api: k.api, defaultService: k.defaultService, defaultModel: k.defaultModel }))
-const infoOf = (name: string): ExecutorInfo => INFO.find(i => i.name === name) ?? INFO[0]!
+const infoOf = (name: string): ExecutorInfo | undefined => INFO.find(i => i.name === name)
 /**
  * 设置页上的模型选择。运行时每次读数据库（Web 上改了之后下一次调用就用新的）；数据库还不存在时（第一次运行）是空的，不为此建数据目录。
  * 存的格式不对时当作空的，启动检查和 eos doctor 里提示（settingsItems）。
  */
 let settingsStore: ModelSettingsStore | undefined
 const readSettings = (): { settings: ModelSettings; error?: string } => {
-  if (settingsStore === undefined && !existsSync(dbPath)) return { settings: EMPTY }
-  settingsStore ??= new ModelSettingsStore(dbPath)
-  return settingsStore.read()
+  try {
+    if (settingsStore === undefined && !existsSync(dbPath)) return { settings: EMPTY }
+    settingsStore ??= new ModelSettingsStore(dbPath)
+    return settingsStore.read()
+  } catch (e) {
+    // 数据库打不开、被锁：按没有设置处理，由启动检查报出来，不让 doctor 和调用因此崩溃
+    return { settings: EMPTY, error: `读不出模型设置：${(e as Error).message}` }
+  }
 }
 const settings = (): ModelSettings => readSettings().settings
 const settingsItems = (): HealthItem[] => {
-  let error: string | undefined
-  try {
-    error = readSettings().error
-  } catch (e) {
-    error = `读不出模型设置：${(e as Error).message}`
-  }
+  const error = readSettings().error
   return error === undefined ? [] : [{ name: '模型设置', status: 'warn', detail: `${error}：按没有设置处理（默认执行器、模型服务、默认模型都用执行器自己的默认值）`, fix: '在设置页重新选择' }]
 }
 /** 现在的默认执行器和默认模型：每次调用时取。 */
-const routing: Routing = { defaultExecutor: () => defaultExecutor(settings(), INFO), defaultModel: name => defaultModelFor(infoOf(name), settings()) }
+const routing: Routing = {
+  defaultExecutor: () => defaultExecutor(settings(), INFO),
+  defaultModel: name => {
+    const info = infoOf(name)
+    return info === undefined ? undefined : defaultModelFor(info, settings())
+  },
+  previousDefault: () => INFO[0]!.name,
+}
 const check = (name: string | undefined, needs: AgentNeeds) => checkExecutor(name, needs, EXECUTORS, routing.defaultExecutor())
 /**
  * 执行器现在用哪家模型服务的状态。选的那家不在了、接口类型对不上时，地址记成不能用（自检报出来，调用时报错），key 不取。
  */
 const serviceState = (kind: ExecutorKind, resolve: (svc: ModelService) => ServiceState): ServiceState => {
   const s = settings()
-  const chosen = serviceFor(infoOf(kind.name), s)
+  const chosen = serviceFor(infoOf(kind.name)!, s)
   if (chosen.ok) return resolve(chosen.service)
   const id = s.executors[kind.name]?.service ?? kind.defaultService
   return {

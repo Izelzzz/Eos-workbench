@@ -432,7 +432,8 @@ const routed = () => {
   ex.send = async p => {
     const spec = (p as unknown as { spec: { executor?: string; model?: string } }).spec
     sends.push([p.nonce, spec.executor, spec.model])
-    return send(p)
+    // 和注册表一样在回复上带上跑它的执行器
+    return { ...(await send(p)), ...(spec.executor === undefined ? {} : { executor: spec.executor }) }
   }
   const find = ex.findReply.bind(ex)
   ex.findReply = async (key, nonce, executor) => {
@@ -446,7 +447,7 @@ test('没写执行器的角色用调用时的默认执行器；会话已经开�
   const { store } = setup()
   const { ex, sends } = routed()
   const current = { executor: 'a', model: { a: 'a-1', b: 'b-1' } as Record<string, string> }
-  const routing = { defaultExecutor: () => current.executor, defaultModel: (name: string) => current.model[name]! }
+  const routing = { defaultExecutor: () => current.executor, defaultModel: (name: string) => current.model[name]!, previousDefault: () => 'a' }
   const script = ex.send.bind(ex)
   ex.send = async p => {
     const r = await script(p)
@@ -481,7 +482,7 @@ test('发出之后、回复之前平台崩溃：续跑时按记下的执行器�
   store.appendTrace('t', first.id, [
     { kind: 'call_start', t: 1, call: { node: first.node, role: first.role, purpose: first.purpose, prompt: first.prompt, session: first.session }, executor: 'a', model: 'a-1' },
   ])
-  const routing = { defaultExecutor: () => 'b', defaultModel: (name: string) => `${name}-now` }
+  const routing = { defaultExecutor: () => 'b', defaultModel: (name: string) => `${name}-now`, previousDefault: () => 'a' }
   const task = await runTask('t', { store, executor: ex, routing, pollMs: 1 })
   assert.equal(task.status, 'done')
   assert.deepEqual(finds[0], ['t/c1', 'a'], '找回问的是发出时的执行器')
@@ -494,4 +495,38 @@ test('没有 routing、角色也没写时不填执行器和模型，由注册表
   const { ex, sends } = routed()
   await runTask('t', { store, executor: ex, pollMs: 1 })
   assert.ok(sends.every(([, executor, model]) => executor === undefined && model === undefined))
+})
+
+test('调用失败后重试：按重试时的设置重新定执行器和模型（改了设置才修得好），不沿用失败那次记下的', async () => {
+  const { store } = setup()
+  const { ex, sends } = routed()
+  const current = { executor: 'a' }
+  const routing = { defaultExecutor: () => current.executor, defaultModel: (name: string) => `${name}-m`, previousDefault: () => 'a' }
+  const send = ex.send.bind(ex)
+  let failOnce = true
+  ex.send = async p => {
+    if (failOnce) {
+      failOnce = false
+      throw new Error('model not found')
+    }
+    return send(p)
+  }
+  assert.equal((await runTask('t', { store, executor: ex, routing, pollMs: 1 })).status, 'failed')
+  current.executor = 'b'
+  assert.equal(store.dispatch('t', { kind: 'retry' }, Date.now() + 1, 'cli').accepted, true)
+  await new Promise(r => setTimeout(r, 5))
+  assert.equal((await runTask('t', { store, executor: ex, routing, pollMs: 1 })).status, 'done')
+  assert.deepEqual(sends[0], ['t/c1', 'b', 'b-m'])
+})
+
+test('能改默认执行器之前的会话（调用日志里没有执行器）：修正时留在当时的默认执行器，不换到现在的', async () => {
+  ;(reviewOnce as any).n = 0
+  const { store } = setup()
+  const old = new FakeExecutor(reviewOnce)
+  assert.equal((await runTask('t', { store, executor: old, pollMs: 1 })).status, 'done')
+  assert.equal(store.dispatch('t', { kind: 'corrected', node: 'build' as never, text: '再补一个测试' }, Date.now(), 'cli').accepted, true)
+  const { ex, sends } = routed()
+  const routing = { defaultExecutor: () => 'b', defaultModel: (name: string) => `${name}-m`, previousDefault: () => 'a' }
+  await runTask('t', { store, executor: ex, routing, pollMs: 1 })
+  assert.deepEqual(sends[0]?.slice(1), ['a', 'a-m'])
 })

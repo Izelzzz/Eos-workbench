@@ -330,7 +330,7 @@ test('每个执行器的上下文按那种执行器给（ctxFor 收到的是那�
 test('注册表按 routing 定默认执行器和默认模型：每次调用时取，改了之后下一次调用就用新的；写了的不改', async () => {
   const made: MemoryExecutor[] = []
   const now = { executor: 'b', model: 'm1' }
-  const reg = new Executors(ctxFor, [kind('a', made), kind('b', made)], { defaultExecutor: () => now.executor, defaultModel: name => `${name}-${now.model}` })
+  const reg = new Executors(ctxFor, [kind('a', made), kind('b', made)], { defaultExecutor: () => now.executor, defaultModel: name => `${name}-${now.model}`, previousDefault: () => 'a' })
   const noModel: AgentSpec = { write: 'worktree', cwd: '/w', profile: spec('/w').profile }
   const first = await reg.send({ key: 't/dev', spec: noModel, prompt: '默认', nonce: 'n1', ask })
   assert.deepEqual([first.executor, first.model], ['b', 'b-m1'])
@@ -351,7 +351,7 @@ test('失败的修法按执行器现在用的模型服务说：添加的服务�
   const custom = { id: 'custom-0000abcd', name: '网关', api: 'deepseek' as const, baseUrl: 'https://gw.example/anthropic', credential: 'model-service.custom-0000abcd' }
   for (const k of EXECUTORS) {
     const fix = k.failureHints(custom).find(h => h.test.test('Request failed with status 401 Unauthorized'))?.fix ?? ''
-    assert.match(fix, /网关 API key 无效或过期：在设置页的「模型服务」里更换 网关 的 key（凭据 model-service\.custom-0000abcd）$/, k.name)
+    assert.match(fix, /网关 API key 无效或过期：在设置页更换 网关 的 key（凭据 model-service\.custom-0000abcd）$/, k.name)
     const net = k.failureHints(custom).find(h => h.test.test('fetch failed'))?.fix ?? ''
     assert.match(net, /能否访问 gw\.example）/, k.name)
   }

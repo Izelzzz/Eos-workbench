@@ -67,7 +67,7 @@ const addressItems = (f: ServiceFacts, strict: boolean): HealthItem[] => {
   const a = f.address
   // 环境变量写错是部署配置错了，一律拦下；选的服务不在了（设置页上的选择）只拦默认执行器，别的执行器在调用时报错
   if (a.kind === 'invalid' && a.env === undefined)
-    return [{ name, status: strict ? 'fail' : 'warn', detail: a.error, fix: '在设置页的「执行器」里给它另选一家模型服务', ...(strict ? {} : { doctorOnly: true as const }) }]
+    return [{ name, status: strict ? 'fail' : 'warn', detail: a.error, fix: '在设置页给这个执行器另选一家模型服务', ...(strict ? {} : { doctorOnly: true as const }) }]
   if (a.kind === 'invalid') return [{ name, status: 'fail', detail: a.error, fix: `改正环境变量 ${a.env}（https 地址，或本机的 http 地址，不带用户名和密码）；用官方接口时删掉它` }]
   if (a.env === undefined) return []
   if (a.official) return [{ name, status: 'ok', detail: `${a.env} 指向官方接口 ${a.host}${a.path}` }]
@@ -90,7 +90,7 @@ const addressItems = (f: ServiceFacts, strict: boolean): HealthItem[] => {
  * auth、network：各执行器自己认得的错误文字（不同执行器报出来的写法不一样）。
  */
 export const serviceHints = (svc: ModelService, test: { auth: RegExp; balance: RegExp; network: RegExp }): FailureHint[] => {
-  const where = `在设置页的「模型服务」里更换 ${svc.name} 的 key（凭据 ${svc.credential}）${svc.keyEnv === undefined ? '' : `，或改启动平台的环境变量 ${svc.keyEnv} 后重启平台`}`
+  const where = `在设置页更换 ${svc.name} 的 key${svc.credential === '' ? '' : `（凭据 ${svc.credential}）`}${svc.keyEnv === undefined ? '' : `，或改启动平台的环境变量 ${svc.keyEnv} 后重启平台`}`
   const host = new URL(svc.baseUrl).host
   return [
     { test: test.auth, fix: `${svc.name} API key 无效或过期：${where}` },

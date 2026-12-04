@@ -1,7 +1,7 @@
 // 模型设置怎么生效、怎么改：纯逻辑，不读写文件、不访问网络。
 // 执行器以数据（ExecutorInfo）给进来：名字、能接的接口类型、默认的模型服务和模型。这里不认识任何一个执行器。
 import { BUILTIN_SERVICES, checkBaseUrl, findService, type ModelApi, type ModelService } from './services.ts'
-import { customCredential, MODEL_NAME, type CustomService, type ExecutorChoice, type ModelSettings } from './settings.ts'
+import { CUSTOM_ID, customCredential, MAX_SERVICES, MODEL_NAME, type CustomService, type ExecutorChoice, type ModelSettings } from './settings.ts'
 
 export type ExecutorInfo = { name: string; api: ModelApi; defaultService: string; defaultModel: string }
 
@@ -70,6 +70,9 @@ export const chooseFor = (s: ModelSettings, name: string, change: { service?: st
 export const addService = (s: ModelSettings, p: { id: string; name: string; api: ModelApi; baseUrl: string }): Changed => {
   const name = p.name.trim()
   if (name === '' || name.length > 40) return { ok: false, error: '名字不能为空，最长 40 个字符' }
+  if (!CUSTOM_ID.test(p.id)) return { ok: false, error: `模型服务的 id 不对：${p.id}` }
+  if (s.services.length >= MAX_SERVICES) return { ok: false, error: `最多添加 ${MAX_SERVICES} 家模型服务` }
+  if (p.baseUrl.length > 2048) return { ok: false, error: '接口地址太长' }
   if (allServices(s).some(x => x.name.toLowerCase() === name.toLowerCase())) return { ok: false, error: `已经有名为「${name}」的模型服务` }
   if (allServices(s).some(x => x.id === p.id)) return { ok: false, error: `已经有 id 为「${p.id}」的模型服务` }
   let baseUrl: string

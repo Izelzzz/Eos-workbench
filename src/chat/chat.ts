@@ -122,7 +122,9 @@ export class Chats {
     const bad = this.invalid(text)
     if (bad !== undefined) return { ok: false, cause: 'input', error: bad }
     // 执行器在建对话时定下：会话在那个执行器里，之后改了模板的 executor 或默认执行器也不换（换了就续接不上，也找不回回复）。
-    const executor = this.o.conventions.lookup()(ASSISTANT)?.template.executor ?? this.o.routing?.defaultExecutor()
+    // 模板只写了 model 时，模型名是按能改默认执行器之前的默认执行器写的，用它
+    const template = this.o.conventions.lookup()(ASSISTANT)?.template
+    const executor = template?.executor ?? (template?.model !== undefined ? this.o.routing?.previousDefault() : this.o.routing?.defaultExecutor())
     const problem = this.o.checkExecutor?.(executor, CHAT_NEEDS)
     if (problem !== undefined) return { ok: false, cause: 'config', error: `Agent 模板「${ASSISTANT}」：${problem}` }
     const id = `c${this.o.now().toString(36)}${randomBytes(4).toString('hex')}`
@@ -184,7 +186,7 @@ export class Chats {
       // 重提的对话一定已经有过回复（提议所在的那一轮有回复），不会是第一句。
       const said = target === undefined ? text : revisePrompt(target, text, this.o.redact)
       const prompt = first ? `${t.template.prompt.trimEnd()}\n\n# 用户说\n\n${said}` : said
-      const executor = this.o.chats.executorOf(id)
+      const executor = this.executorOf(id)
       return await this.call(
         id,
         seq,
@@ -313,11 +315,16 @@ export class Chats {
    * 最后一条是用户的话、后面没有结果：那次调用没做完（平台重启或进程被杀）。向执行器认领回复，认领不到就记下来。
    * 执行器出错（例如建不起来）时什么都不记、返回原因：不是"没有回复"，修好之后下一句还能认领。
    */
+  /** 对话的执行器：建对话时记下的；没有记下的旧对话在能改默认执行器之前的默认执行器里。 */
+  private executorOf(id: string): string | undefined {
+    return this.o.chats.executorOf(id) ?? this.o.routing?.previousDefault()
+  }
+
   private async recover(id: string): Promise<string | undefined> {
     const last = this.o.chats.log(id).at(-1)
     if (last?.role !== 'user') return
     const nonce = nonceOf(id, last.seq)
-    const executor = this.o.chats.executorOf(id)
+    const executor = this.executorOf(id)
     let found: Reply | undefined
     try {
       found = await this.o.executor.findReply(keyOf(id), nonce, executor)
