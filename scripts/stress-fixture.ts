@@ -63,8 +63,10 @@ export const buildStress = (dir: string, { empty = false }: { empty?: boolean } 
     git(repo, 'worktree', 'add', '-q', '-b', `eos/${id}`, worktree)
     return { repo, worktree, branch: `eos/${id}`, baseSha }
   }
-  const plain = workflow({ maxRounds: 2, escalate: false })
-  const gated = workflow({ maxRounds: 2, escalate: false, gate: 'human' })
+  // 工作流的名字用合法的最长长度（32 个字符，src/workflow/agent.ts）：任务列表的「工作流」一列不能把需求挤掉
+  const LONG_WORKFLOW = 'release-and-security-scanning-v2'
+  const plain = { ...workflow({ maxRounds: 2, escalate: false }), name: LONG_WORKFLOW }
+  const gated = { ...workflow({ maxRounds: 2, escalate: false, gate: 'human' }), name: LONG_WORKFLOW }
   const reply = (id: string, i: number, text: string, at: number) => {
     const r = store.dispatch(id, { kind: 'replied', call: `c${i}` as never, sessionId: 's', text, usage: zero, ms: 1 }, at, 'executor')
     if (!r.accepted) throw new Error(`${id} 的第 ${i} 个回复没被接受`)
