@@ -52,6 +52,10 @@ const others: [string, string, string, number][] = [
 ]
 for (const [id, title, reply, ago] of others) {
   chats.create({ id, firstMessage: title, actor: 'web' }, min(ago))
+  // c0b 是一段很长的对话（复现宽屏下记录很长时输入框被顶上去）：前面多说了 14 轮，时间都在最后一轮之前，列表的顺序不变
+  if (id === 'c0b')
+    for (let k = 14; k > 0; k--)
+      say(id, `第 ${15 - k} 轮：安全扫描放在哪个阶段之后？`, `放在测试之后、评审之前比较合适。扫描失败时交回开发修复，最多 2 轮。（第 ${15 - k} 轮的回复）`, min(ago) - k * 60_000)
   say(id, title, reply, min(ago))
 }
 const MAIN = 'c0a'
@@ -89,6 +93,8 @@ g('add', '.')
 g('commit', '-q', '-m', 'init')
 const ACT = 'c0f'
 chats.create({ id: ACT, firstMessage: '评审改成 3 轮，建个任务', actor: 'web' }, min(5))
+// 卡片前面先聊了几轮：卡片在记录的下面、一屏放不下（复现 1920×1080 下输入框被顶上去）
+for (let k = 8; k > 0; k--) say(ACT, `先看看评审这一步：第 ${9 - k} 个问题`, `评审这一步现在最多 5 轮，最近的任务平均 2.4 轮通过。（第 ${9 - k} 轮的回复）`, min(5) - k * 20_000)
 const actCall = say(ACT, '评审改成 3 轮，测试超时改成 60 秒；再建个任务；reviewer 模板换个模型。', '好的，下面是三处提议。', min(5))
 const reviewer = store.convention('template', 'reviewer')!
 chats.addProposal(
@@ -98,7 +104,12 @@ chats.addProposal(
     kind: 'workflow',
     name: 'standard',
     baseVersion: standard.version,
-    content: standard.content.replace('maxRounds: 5\n    inputs: [spec]', 'maxRounds: 3\n    inputs: [spec]').replaceAll('timeoutSec: 600', 'timeoutSec: 60'),
+    // 另外改了 spec 的工作说明和整个工作流的说明：卡片上不写「工作说明改了」「说明改了」这种不说改成什么的话
+    content: standard.content
+      .replace('maxRounds: 5\n    inputs: [spec]', 'maxRounds: 3\n    inputs: [spec]')
+      .replaceAll('timeoutSec: 600', 'timeoutSec: 60')
+      .replace('task: 为下面的需求写规格', 'task: 先读相关代码，再为下面的需求写规格')
+      .replace('description: 标准交付：', 'description: 标准交付流程：'),
     rationale: '评审 3 轮',
     permissions: [],
   },
@@ -385,6 +396,45 @@ for (const scheme of ['light', 'dark'] as const)
       await stableShot(page, `chats-${name}-${scheme}-${width}.png`)
       await page.context().close()
     }
+// ---- 输入框一直贴在窗口底部（宽屏）：记录很长、窗口矮、滚过之后、从画板回来之后，页面都不比窗口高，输入框不会被顶上去 ----
+for (const [width, height, chat] of [
+  [1920, 1080, 'c0b'],
+  [1920, 1080, 'c0f'],
+  [1920, 600, MAIN],
+  [1440, 900, 'c0b'],
+] as const) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })
+  const page = await context.newPage()
+  await page.clock.setFixedTime(new Date(NOON))
+  await page.goto(`${base}/#/chat/${chat}`)
+  await page.locator('[data-msg=assistant]').first().waitFor()
+  await page.waitForTimeout(500)
+  const state = async () => {
+    const box = await composerBox(page)
+    return { ...(await page.evaluate(() => ({ docH: document.documentElement.scrollHeight, vh: innerHeight, scrollY }))), composerBottom: box === null ? 0 : Math.round(box.y + box.height) }
+  }
+  const atBottom = (s: { docH: number; vh: number; scrollY: number; composerBottom: number }) => s.docH === s.vh && s.scrollY === 0 && s.composerBottom > s.vh - 40
+  const opened = await state()
+  await page.mouse.move(width / 2, height / 2)
+  await page.mouse.wheel(0, 3000)
+  await page.waitForTimeout(400)
+  const wheeled = await state()
+  let back = wheeled
+  if (chat === MAIN) {
+    await page.getByRole('button', { name: '在画板里看整个流程' }).click()
+    await page.locator('.react-flow__node').first().waitFor()
+    await page.getByRole('button', { name: '回到对话' }).click()
+    await page.waitForTimeout(500)
+    back = await state()
+  }
+  check(`${width}×${height}（对话 ${chat}）：页面不比窗口高，输入框贴在底部；滚过${chat === MAIN ? '、从画板回来' : ''}之后也是`, atBottom(opened) && atBottom(wheeled) && atBottom(back), {
+    opened,
+    wheeled,
+    back,
+  })
+  await context.close()
+}
+
 // ---- 画板（对话 c0a 的工作流修改）：整页看整个流程，节点、连线、回头的虚线；只读；回到对话 ----
 {
   const page = await open(1440, 'light', `#/chat/${MAIN}`)
@@ -535,16 +585,24 @@ for (const scheme of ['light', 'dark'] as const)
 
   const wf = card('修改：standard')
   check(
-    '工作流修改卡片：「5 个阶段，改了 2 个」；只列改到的阶段，一处一行（修改的小标签、阶段名、改了什么）',
-    (await wf.locator('p > span').first().innerText()) === '5 个阶段，改了 2 个' &&
-      JSON.stringify((await wf.locator('li').allInnerTexts()).map((l: string) => l.split('\n').slice(0, 2).join(' '))) === '["修改 test","修改 review"]' &&
+    '工作流修改卡片：「5 个阶段，改了 3 个」；只列改到的阶段，一处一行（修改的小标签、阶段名、改了什么）；只改了工作说明的 spec 只写阶段名',
+    (await wf.locator('p > span').first().innerText()) === '5 个阶段，改了 3 个' &&
+      JSON.stringify((await wf.locator('li').allInnerTexts()).map((l: string) => l.split('\n').slice(0, 2).join(' '))) === '["修改 spec","修改 test","修改 review"]' &&
+      (await wf.locator('li').filter({ hasText: 'spec' }).innerText()) === '修改\nspec' &&
       (await wf.locator('li').filter({ hasText: 'review' }).innerText()).includes('轮数 5 → 3'),
     { lines: await wf.locator('li').allInnerTexts(), head: await wf.locator('p > span').first().innerText() },
   )
-  await wf.getByRole('button', { name: '看全文和理由' }).click()
   check(
-    '「看全文和理由」：展开理由和与现在版本的差异',
-    (await wf.getByText('评审 3 轮').count()) === 1 && (await wf.getByText('和现在的第 1 版比').count()) === 1 && (await wf.locator('pre').count()) === 1,
+    '工作流修改卡片上没有「工作说明改了」「说明改了」（只说改了、不说改成什么）',
+    !(await wf.innerText()).includes('工作说明改了') && !(await wf.innerText()).includes('说明改了') && !(await wf.innerText()).includes('另外：'),
+    await wf.innerText(),
+  )
+  check(
+    '工作流修改卡片：理由和与现在版本的差异默认展开（按钮是「收起全文」）',
+    (await wf.locator('button[aria-expanded=true]', { hasText: '收起全文' }).count()) === 1 &&
+      (await wf.getByText('评审 3 轮').count()) === 1 &&
+      (await wf.getByText('和现在的第 1 版比').count()) === 1 &&
+      (await wf.locator('pre').count()) === 1,
   )
   const save = wf.getByRole('button', { name: '保存', exact: true })
   check('放宽权限：多一块说明，勾选之前「保存」不能点', (await wf.getByText('这次修改会放宽权限。').count()) === 1 && (await save.isDisabled()))
@@ -554,6 +612,10 @@ for (const scheme of ['light', 'dark'] as const)
   check('勾选后保存成新版本（操作人 web），卡片变成处理过的', store.convention('workflow', 'standard')?.version === 2 && store.convention('workflow', 'standard')?.actor === 'web')
 
   const tpl = card('修改：Agent 模板 reviewer')
+  check(
+    '模板的提议：全文和理由照旧收起（只有修改工作流的默认展开）',
+    (await tpl.locator('button[aria-expanded=false]', { hasText: '看全文和理由' }).count()) === 1 && (await tpl.locator('pre').count()) === 0,
+  )
   check(
     '模板的提议：按字段一处一行',
     (await tpl.locator('li').allInnerTexts()).some((t: string) => t.includes('模型 默认 → deepseek-pro')),
