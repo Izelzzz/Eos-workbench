@@ -87,7 +87,8 @@ for (const data of ['stress', 'empty'] as const) {
         console.log(`${problems.length === 0 ? 'ok  ' : 'FAIL'} ${data} ${p.name} ${width} ${scheme}${problems.length === 0 ? '' : ` ${JSON.stringify(problems.slice(0, 3))}`}`)
         if (problems.length > 0) {
           const file = `${data}-${p.name}-${scheme}-${width}.png`
-          await page.screenshot({ path: join(out, file), fullPage: true })
+          // 只截一屏：几十条数据的整页图太大
+          await page.screenshot({ path: join(out, file) })
           shots.push(file)
         }
         await context.close()
