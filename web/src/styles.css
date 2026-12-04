@@ -188,6 +188,8 @@ span.diff-add { color: var(--ok); } span.diff-del { color: var(--error); }
 .improve textarea { width: 100%; resize: vertical; }
 .improve .refused { margin: 6px 0 0; padding-left: 20px; }
 .proposal .rationale { margin: 0; white-space: pre-wrap; }
+/* 改进详情页：宽屏上一行文字不要太长（一行中文约 50 个字，差异里一行代码约 100 个字符） */
+.improve.proposal { max-width: 880px; }
 .signals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .signal-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 .signal-text { margin: 4px 0 0; padding: 8px 10px; background: var(--fill); border-radius: var(--radius-md); font: var(--text-code)/1.5 var(--font-mono); white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; }
