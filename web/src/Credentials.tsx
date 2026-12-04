@@ -104,7 +104,7 @@ export function Credentials() {
             <tr>
               <th>名字</th>
               <th>类型</th>
-              <th className="fp">状态</th>
+              <th>状态</th>
               <th>更新</th>
               <th />
             </tr>
@@ -114,7 +114,7 @@ export function Credentials() {
               <tr key={i.name}>
                 <td className="mono">{i.name}</td>
                 <td>{KIND[i.kind]}</td>
-                <td className="mono fp">
+                <td>
                   {data.keyId === undefined || i.kind === 'unknown' ? '—' : staleNames.has(i.name) ? '读不出来 ⚠' : '可用'}
                 </td>
                 <td>{i.updatedAt > 0 ? ago(i.updatedAt) : '—'}</td>

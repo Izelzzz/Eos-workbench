@@ -130,7 +130,6 @@ checks['换了密钥后页面列出读不出来的凭据，说去掉 EOS_MASTER_
 checks['读不出来的凭据状态写「读不出来」'] = (await page.locator('table.tasks tbody tr', { hasText: 'github.com' }).innerText()).includes('读不出来')
 checks['换了密钥后仍能保存（保存按钮可用）'] = !(await page.getByRole('button', { name: '保存' }).isDisabled())
 checks['换了密钥后页面上没有「主密钥」这个词'] = !(await page.locator('body').innerText()).includes('主密钥')
-await page.screenshot({ path: join(out, '5-stale.png') })
 await shots(base2, '5-stale', 'text=github.com 读不出来')
 await page.getByLabel('名字').fill('github.com')
 await page.getByLabel('值').fill(VALUE)

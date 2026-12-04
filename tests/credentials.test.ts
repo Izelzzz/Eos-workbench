@@ -116,6 +116,8 @@ test('stale：列出用另一把密钥保存的凭据和怎么读回来；没有
   new Credentials(path, K2).put(LOCAL_OWNER, 'github.com', 'token', SECRET)
   const c = new Credentials(path, K2, Date.now, { explainOther: id => `用 ${id} 存的` })
   assert.deepEqual(c.stale(LOCAL_OWNER), [{ name: 'deepseek', explain: `用 ${K1.id} 存的` }])
+  new Credentials(path, K1).put(LOCAL_OWNER, 'github-app.github.com', 'github-app', '{"id":1}')
+  assert.match(c.stale(LOCAL_OWNER).find(s => s.name === 'github-app.github.com')?.explain ?? '', /到代码托管页重新注册、授权/)
   assert.equal(c.keyError, undefined)
   const none = new Credentials(path, undefined, Date.now, { keyError: '坏了' })
   assert.deepEqual(none.stale(LOCAL_OWNER), [])

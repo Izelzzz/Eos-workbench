@@ -80,9 +80,12 @@ export class Credentials {
   stale(owner: Owner): { name: string; explain: string }[] {
     const key = this.key
     if (key === undefined) return []
-    return this.list(owner).flatMap(i =>
-      i.kind !== 'unknown' && i.keyId !== key.id ? [{ name: i.name, explain: this.opts.explainOther?.(i.keyId) ?? '换回原来的密钥，或者删掉这条凭据重新录入' }] : [],
-    )
+    return this.list(owner).flatMap(i => {
+      if (i.kind === 'unknown' || i.keyId === key.id) return []
+      const explain = this.opts.explainOther?.(i.keyId) ?? '换回原来的密钥，或者删掉这条凭据重新录入'
+      // GitHub App 和用户授权不能在凭据页手工录入：删掉后要到代码托管页重新注册、授权。
+      return [{ name: i.name, explain: i.kind === 'github-app' || i.kind === 'github-user' ? `${explain}（GitHub App 和用户授权删掉后，到代码托管页重新注册、授权）` : explain }]
+    })
   }
 
   /** 当前主密钥的指纹；没有主密钥时是 undefined。 */
