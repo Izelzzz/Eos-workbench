@@ -1,0 +1,73 @@
+{
+  "commit": "d3a0acdaf5e86c81a59d9773a811afb5f1b12522",
+  "uncommitted": [
+    "?? docs/e2e/task-detail-b/gate-web/1-list.png",
+    "?? docs/e2e/task-detail-b/gate-web/10-correction-dialog.png",
+    "?? docs/e2e/task-detail-b/gate-web/11-correction.png",
+    "?? docs/e2e/task-detail-b/gate-web/12-correction-390.png",
+    "?? docs/e2e/task-detail-b/gate-web/2-list-filtered.png",
+    "?? docs/e2e/task-detail-b/gate-web/3-gate-round1.png",
+    "?? docs/e2e/task-detail-b/gate-web/4-gate-round2.png",
+    "?? docs/e2e/task-detail-b/gate-web/5-list-390.png",
+    "?? docs/e2e/task-detail-b/gate-web/6-gate-390.png",
+    "?? docs/e2e/task-detail-b/gate-web/7-task-390.png",
+    "?? docs/e2e/task-detail-b/gate-web/8-done.png",
+    "?? docs/e2e/task-detail-b/gate-web/9-list-filter-after-accept.png",
+    "?? docs/e2e/task-detail-b/pages/__tasks_t-0142-dark-1440.png",
+    "?? docs/e2e/task-detail-b/pages/__tasks_t-0142-dark-390.png",
+    "?? docs/e2e/task-detail-b/pages/__tasks_t-0142-light-1440.png",
+    "?? docs/e2e/task-detail-b/pages/__tasks_t-0142-light-390.png",
+    "?? docs/e2e/task-detail-b/pages/__tasks_t-0147-dark-1440.png",
+    "?? docs/e2e/task-detail-b/pages/__tasks_t-0147-dark-390.png",
+    "?? docs/e2e/task-detail-b/pages/__tasks_t-0147-light-1440.png",
+    "?? docs/e2e/task-detail-b/pages/__tasks_t-0147-light-390.png",
+    "?? docs/e2e/task-detail-b/pages/__tasks_t-0149-dark-1440.png",
+    "?? docs/e2e/task-detail-b/pages/__tasks_t-0149-dark-390.png",
+    "?? docs/e2e/task-detail-b/pages/__tasks_t-0149-light-1440.png",
+    "?? docs/e2e/task-detail-b/pages/__tasks_t-0149-light-390.png",
+    "?? docs/e2e/task-detail-b/pages/__tasks_t261204080745zuz-dark-1440.png",
+    "?? docs/e2e/task-detail-b/pages/__tasks_t261204080745zuz-dark-390.png",
+    "?? docs/e2e/task-detail-b/pages/__tasks_t261204080745zuz-light-1440.png",
+    "?? docs/e2e/task-detail-b/pages/__tasks_t261204080745zuz-light-390.png",
+    "?? docs/e2e/task-detail-b/pages/overflow.txt"
+  ],
+  "task": "t261204083737f2g",
+  "checks": {
+    "列表能看出等验收的任务（提示条、行标记），能筛出只看等验收的": true,
+    "任务页显示等你验收的卡片：第几次、被验收节点的说明；画板上卡点是等你验收": true,
+    "任务页的改动里有被验收的文件": true,
+    "不写意见打回：「打回修改」不能点": true,
+    "页面上打回后交回开发修改，改完回到卡点（第 2 次），卡片显示打回过，右栏的决定里有打回的意见": true,
+    "页面上通过后任务完成": true,
+    "结论来自网页（actor 是 web），先打回后通过": true,
+    "修改提交到了任务分支": true,
+    "390 宽度：任务列表没有横向滚动": true,
+    "390 宽度：任务页没有横向滚动": true,
+    "筛选打开时任务被通过（没有等验收的了）：还能切回显示全部": true,
+    "从「更多」提交修正：默认交给 build，交给它原来的会话，改完回到完成；右栏的决定里有这次修正，改动里有改到的文件": true,
+    "390 宽度：有修正记录的任务页没有横向滚动": true,
+    "页面没有报错": true
+  },
+  "round2Text": "验收\n·\nrepo\n·\naccept 第 2 次验收\n·\n2 秒前\n\n在 src/math.js 实现 sum：求一个数字数组的总和。\n\n人验收：确认 sum 的实现和注释都清楚。\n\n改动\n1 个文件，+8 −1\n之前\n打回过 1 次\n「build」的说明：按验收意见在 sum 上方补了 JSDoc 注释。\n打回\n通过",
+  "correctionText": "需求\n\n在 src/math.js 实现 sum：求一个数字数组的总和。\n\n仓库\n/home/user/Eos-workbench/.eos/gate-web-work/repo\n分支\neos/t261204083737f2g\n基线\n706a532e90f8\n工作流\ngate-web 第 1 版\n你做过的决定\naccept · 12/4 08:37\n第 1 次验收打回\n请在 sum 上方补一段 JSDoc 注释，写明参数、返回值和会抛出的错误。\naccept · 12/4 08:37\n第 2 次验收通过\n通过\nbuild · 12/4 08:37\n第 1 次修正\n补充：在 README.md 里写一段 sum 的用法示例。",
+  "narrowCorrection": {
+    "scrollWidth": 390,
+    "innerWidth": 390
+  },
+  "narrowList": {
+    "scrollWidth": 390,
+    "innerWidth": 390
+  },
+  "narrowTask": {
+    "scrollWidth": 390,
+    "innerWidth": 390
+  },
+  "errors": [],
+  "calls": [
+    "c1 produce@plan",
+    "c2 produce@build",
+    "c3 critique@review",
+    "c4 amend@accept",
+    "c5 correct@build"
+  ]
+}
