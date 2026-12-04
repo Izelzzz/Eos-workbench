@@ -196,7 +196,7 @@ test('model key: the credential wins over the env var; env is the fallback; an u
   const otherKey = new Credentials(path, newKey())
   const r = resolveModelKey(otherKey, 'deepseek', 'from-env')
   assert.equal(r.source, 'error')
-  assert.match((r as { error: string }).error, /另一个主密钥/)
+  assert.match((r as { error: string }).error, /另一把密钥/)
   assert.equal(resolveModelKey(new Credentials(path, undefined), 'deepseek', 'from-env').source, 'error')
 })
 

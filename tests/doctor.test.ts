@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { parseMasterKey } from '../src/credentials/key.ts'
@@ -27,7 +27,8 @@ const withDsh = (d: Partial<DshFacts>, f: Omit<Facts, 'executors'>): Facts => ({
 const platform: Omit<Facts, 'executors'> = {
   node: '24.10.0',
   nodeRequired: '>=24.9.0',
-  masterKey: { kind: 'ok', id: '0123456789abcdef' },
+  masterKey: { kind: 'ok', id: '0123456789abcdef', source: { kind: 'file', path: '/srv/eos/secrets/master-key', created: false } },
+  staleCredentials: [],
   git: { version: '2.43.0' },
   dataDir: '/srv/eos',
   checkUser: { kind: 'none' },
@@ -70,7 +71,8 @@ test('Node 版本不够是 ⚠（只提示），其余不满足是 ✗；每项�
     {
       node: '22.23.5',
       nodeRequired: '>=24.9.0',
-      masterKey: { kind: 'invalid', error: 'EOS_MASTER_KEY 不是 base64 编码' },
+      masterKey: { kind: 'fail', error: 'EOS_MASTER_KEY 不是 base64 编码' },
+      staleCredentials: [],
       git: { missing: true },
       dataDir: '/srv/eos',
       dataDirError: '没有写权限（EACCES）',
@@ -91,15 +93,15 @@ test('Node 版本不够是 ⚠（只提示），其余不满足是 ✗；每项�
   const text = formatItems(items)
   assert.match(text, /⚠ Node：22\.23\.5，低于 Eos 要求的 >=24\.9\.0.*；照常启动，但可能遇到兼容问题\n  怎么修：安装 Node 24\.9\.0/)
   assert.match(text, /✗ DeepSeek API key：凭据存储里没有 deepseek，也没有设置环境变量 DEEPSEEK_API_KEY\n  怎么修：在 Web 的「凭据」页添加名为 deepseek/)
-  // 没有主密钥时凭据存储存不进凭据：说清楚为什么里面没有
+  // 密钥用不了时凭据存储存不进凭据：说清楚为什么里面没有
   assert.match(
     formatItems(evaluate(withDsh({ modelKey: { source: 'missing' }, credentialsUsable: false }, platform))),
-    /✗ DeepSeek API key：凭据存储里没有 deepseek：主密钥 EOS_MASTER_KEY 没有设置或无效（见「凭据主密钥」一项），凭据存储存不进凭据；也没有设置环境变量 DEEPSEEK_API_KEY\n  怎么修：/,
+    /✗ DeepSeek API key：凭据存储里没有 deepseek：平台加密凭据用的密钥用不了（见「凭据主密钥」一项），凭据存储存不进凭据；也没有设置环境变量 DEEPSEEK_API_KEY\n  怎么修：/,
   )
   assert.equal(dshFacts({ ...ctx({ source: 'missing' }), credentialsUsable: false }).credentialsUsable, false)
   assert.match(
     text,
-    /✗ 凭据主密钥：EOS_MASTER_KEY 不是 base64 编码\n  怎么修：平台用主密钥加密保存凭据。设置方法：① 生成：openssl rand -base64 32.*备份到这台服务器以外的地方.*② 启动平台时交给它：read -rs EOS_MASTER_KEY; EOS_MASTER_KEY=\$EOS_MASTER_KEY npm run eos -- web.*不要把值写进这台服务器上的文件.*③ Docker 部署：写进宿主机上的 \.env/,
+    /✗ 凭据主密钥：EOS_MASTER_KEY 不是 base64 编码\n  怎么修：平台用一把密钥加密保存凭据，没有设置 EOS_MASTER_KEY 时自己生成/,
   )
   assert.match(text, /✗ git：找不到 git 命令/)
   assert.match(text, /✗ 数据目录：\/srv\/eos：没有写权限（EACCES）\n  怎么修：用 --data/)
@@ -114,10 +116,29 @@ test('engines 读不出或写法认不出时给出提示；git 运行失败和�
   assert.match(formatItems(evaluate({ ...good, git: { error: 'permission denied' } })), /✗ git：git 运行失败：permission denied\n  怎么修：/)
 })
 
-test('没设置主密钥只提示（⚠），写明怎么生成；doctor 只显示指纹', () => {
-  const text = formatItems(evaluate({ ...good, masterKey: { kind: 'missing' } }))
-  assert.match(text, /⚠ 凭据主密钥：没有设置 EOS_MASTER_KEY，不能保存或读取凭据\n  怎么修：平台用主密钥加密保存凭据。设置方法：① 生成/)
-  assert.match(formatItems(evaluate(good)), /✓ 凭据主密钥：已设置 EOS_MASTER_KEY（指纹 0123456789abcdef）/)
+test('主密钥显示来源和指纹：自动生成的文件、环境变量；用不了时是 ✗', () => {
+  assert.match(formatItems(evaluate(good)), /✓ 凭据主密钥：平台自动生成，存在 \/srv\/eos\/secrets\/master-key（指纹 0123456789abcdef）/)
+  const created = { ...good, masterKey: { kind: 'ok' as const, id: '0123456789abcdef', source: { kind: 'file' as const, path: '/srv/eos/secrets/master-key', created: true } } }
+  assert.match(formatItems(evaluate(created)), /✓ 凭据主密钥：这次启动时由平台自动生成，存在/)
+  const env = { ...good, masterKey: { kind: 'ok' as const, id: '0123456789abcdef', source: { kind: 'env' as const } } }
+  assert.match(formatItems(evaluate(env)), /✓ 凭据主密钥：来自环境变量 EOS_MASTER_KEY（指纹 0123456789abcdef）/)
+  const failed = evaluate({ ...good, masterKey: { kind: 'fail', error: '/srv/eos/secrets/master-key 不属于平台的用户' } }).find(i => i.name === '凭据主密钥')!
+  assert.equal(failed.status, 'fail')
+  assert.equal(failed.doctorOnly, undefined, '用不了时拦下启动，不悄悄换一把新的')
+})
+
+test('换过密钥后解不开的凭据：列出名字，按原因分组说怎么读回来；启动时也提示', () => {
+  assert.ok(!evaluate(good).some(i => i.name === '凭据'))
+  const stale = evaluate({
+    ...good,
+    staleCredentials: [
+      { name: 'deepseek', explain: '去掉 EOS_MASTER_KEY 后重启平台就能读回来' },
+      { name: 'github.com', explain: '去掉 EOS_MASTER_KEY 后重启平台就能读回来' },
+      { name: 'old', explain: '把 EOS_MASTER_KEY 改回原来的值' },
+    ],
+  }).find(i => i.name === '凭据')!
+  assert.deepEqual([stale.status, stale.doctorOnly], ['warn', undefined])
+  assert.match(formatItems([stale]), /^⚠ 凭据：有 3 条凭据是用另一把密钥保存的，现在读不出来，用到它们的任务会失败\n  怎么修：deepseek、github\.com：去掉 EOS_MASTER_KEY 后重启平台就能读回来\n  old：把 EOS_MASTER_KEY 改回原来的值$/)
 })
 
 test('沙箱按实际生效的后端报告：bwrap、Landlock（完整 / 部分）、都不可用、非 Linux', () => {
@@ -136,8 +157,10 @@ test('沙箱按实际生效的后端报告：bwrap、Landlock（完整 / 部分�
 
 const isolationOf = (f: Facts) => formatItems(evaluate(f).filter(i => i.name === '凭据隔离'))
 
-test('设置了主密钥时如实说明谁能读到；没有独立用户时是 ⚠；没设置主密钥时不提示', () => {
-  const isolation = (s: DshFacts['sandbox']) => formatItems(evaluate(withDsh({ sandbox: s }, platform)).filter(i => i.name === '凭据隔离'))
+test('如实说明谁能读到主密钥：没有独立用户时是 ⚠，自动生成的文件 agent 能读到；主密钥用不了时不提示', () => {
+  assert.match(isolationOf(good), /^⚠ 凭据隔离：agent 和平台是同一个用户，能读到数据目录里的密钥文件（沙箱只限制写，不限制读）；.*\n  怎么修：.*不要在共用的服务器上保存真实凭据/)
+  const fromEnv: Omit<Facts, 'executors'> = { ...platform, masterKey: { kind: 'ok', id: '0123456789abcdef', source: { kind: 'env' } } }
+  const isolation = (s: DshFacts['sandbox']) => formatItems(evaluate(withDsh({ sandbox: s }, fromEnv)).filter(i => i.name === '凭据隔离'))
   for (const s of [{ backend: 'bwrap' }, { backend: 'landlock', enforcement: 'full' }] as const) {
     assert.match(
       isolation(s),
@@ -145,7 +168,7 @@ test('设置了主密钥时如实说明谁能读到；没有独立用户时是 �
     )
   }
   assert.match(isolation({ backend: 'none' }), /^⚠ 凭据隔离：没有可用的沙箱，agent 和平台是同一个用户，能读到主密钥；没有可用的沙箱，agent 能读到执行器进程（dsh）环境里的模型 key；检查命令/)
-  assert.ok(!evaluate({ ...good, masterKey: { kind: 'missing' } }).some(i => i.name === '凭据隔离'))
+  assert.ok(!evaluate({ ...good, masterKey: { kind: 'fail', error: 'x' } }).some(i => i.name === '凭据隔离'))
   assert.match(isolationOf({ ...good, executors: [] }), /没有可用的沙箱/, '没有执行器报告时不当作有沙箱')
 })
 
@@ -157,7 +180,7 @@ test('检查命令和 agent 都换了用户、沙箱可用时凭据隔离是 ✓
   assert.match(text, /✓ agent 的用户：执行器进程（dsh）和 agent 以 eos-agent 运行，没有任何特权，读不到平台进程的环境/)
   assert.match(
     text,
-    /✓ 凭据隔离：agent 以 eos-agent 运行，读不到平台进程环境里的主密钥；agent 和执行器进程（dsh）是同一个用户，读不到执行器进程环境里的模型 key 靠沙箱挡住；检查命令以 eos-check 运行，主密钥和模型 key 都读不到/,
+    /✓ 凭据隔离：agent 以 eos-agent 运行，读不到平台的主密钥；agent 和执行器进程（dsh）是同一个用户，读不到执行器进程环境里的模型 key 靠沙箱挡住；检查命令以 eos-check 运行，主密钥和模型 key 都读不到/,
   )
   const checkOnly = evaluate({ ...both, agentUser: { kind: 'none' } }).find(i => i.name === '凭据隔离')
   assert.equal(checkOnly?.status, 'warn')
@@ -187,7 +210,8 @@ test('gather：设置了 agent 的用户但执行器切换不过去（dsh 没有
       root: ROOT,
       dataDir: join(tmp(), 'data'),
       executors: [{ name: 'dsh', health: health({}) }],
-      masterKey: { kind: 'missing' },
+      masterKey: { kind: 'fail', error: 'x' },
+      staleCredentials: [],
       checkUser: { kind: 'none' },
       agentUser: { kind: 'ok', user },
     })
@@ -211,7 +235,8 @@ test('gather：设置了检查命令的用户时真的切换一次；系统里�
     root: ROOT,
     dataDir: join(tmp(), 'data'),
     executors: noExecutors,
-    masterKey: { kind: 'missing' },
+    masterKey: { kind: 'fail', error: 'x' },
+      staleCredentials: [],
     checkUser: { kind: 'invalid', error: 'EOS_CHECK_USER=nobody-here，但系统里没有这个用户' },
     agentUser: { kind: 'none' },
   })
@@ -222,7 +247,8 @@ test('gather：设置了检查命令的用户时真的切换一次；系统里�
       root: ROOT,
       dataDir: join(tmp(), 'data'),
       executors: noExecutors,
-      masterKey: { kind: 'missing' },
+      masterKey: { kind: 'fail', error: 'x' },
+      staleCredentials: [],
       checkUser: { kind: 'ok', user: { name: 'nobody', gid: 65534, home: '/nonexistent' } },
       agentUser: { kind: 'none' },
     })
@@ -256,7 +282,8 @@ test('gather：读 package.json 的 engines；执行器的自检原样带上；�
     root: ROOT,
     dataDir: join(tmp(), 'data'),
     executors,
-    masterKey: { kind: 'missing' },
+    masterKey: { kind: 'fail', error: 'x' },
+      staleCredentials: [],
     checkUser: { kind: 'none' },
     agentUser: { kind: 'none' },
   })
@@ -268,7 +295,7 @@ test('gather：读 package.json 的 engines；执行器的自检原样带上；�
   assert.ok(existsSync(f.dataDir), '和别的命令一样会建出数据目录')
   const file = join(tmp(), 'a-file')
   writeFileSync(file, '')
-  const blocked = gather({ root: ROOT, dataDir: join(file, 'data'), executors: noExecutors, masterKey: { kind: 'missing' }, checkUser: { kind: 'none' }, agentUser: { kind: 'none' } })
+  const blocked = gather({ root: ROOT, dataDir: join(file, 'data'), executors: noExecutors, masterKey: { kind: 'fail', error: 'x' }, staleCredentials: [], checkUser: { kind: 'none' }, agentUser: { kind: 'none' } })
   assert.equal(blocked.dataDirError, '路径里有一段不是目录（是普通文件）（ENOTDIR）')
 })
 
@@ -296,7 +323,7 @@ test('主密钥格式不对时 doctor 报 ✗，输出里没有主密钥本身',
   assert.equal(r.status, 1)
   assert.match(r.stdout, /✗ 凭据主密钥：EOS_MASTER_KEY 不是 base64 编码/)
   const ok = cli(['doctor', '--data', join(tmp(), 'data')], { DEEPSEEK_API_KEY: 'k', EOS_MASTER_KEY: KEY })
-  assert.match(ok.stdout, /✓ 凭据主密钥：已设置 EOS_MASTER_KEY（指纹 [0-9a-f]{16}）/)
+  assert.match(ok.stdout, /✓ 凭据主密钥：来自环境变量 EOS_MASTER_KEY（指纹 [0-9a-f]{16}）/)
   assert.ok(!ok.stdout.includes(KEY) && !ok.stderr.includes(KEY))
 })
 
@@ -331,12 +358,46 @@ test('Node 版本不够时只提示，命令照常执行；版本够时不提示
   else assert.doesNotMatch(r.stderr, /启动前检查有提示/)
 })
 
-test('凭据主密钥没设置、凭据隔离的 ⚠ 只在 doctor 里列出，启动时不提示', () => {
+test('凭据隔离的 ⚠ 只在 doctor 里列出，启动时不提示；没设置 EOS_MASTER_KEY 时 doctor 显示自动生成的密钥', () => {
   for (const env of [{ DEEPSEEK_API_KEY: 'k' }, { DEEPSEEK_API_KEY: 'k', EOS_MASTER_KEY: KEY }]) {
     const r = cli(['run', '--repo', join(tmp(), 'not-there'), '--data', join(tmp(), 'data'), '需求'], env)
     assert.doesNotMatch(r.stderr, /凭据主密钥|凭据隔离/)
     const d = cli(['doctor', '--data', join(tmp(), 'data')], env)
-    assert.match(d.stdout, 'EOS_MASTER_KEY' in env ? /⚠ 凭据隔离/ : /⚠ 凭据主密钥/)
+    assert.match(d.stdout, /⚠ 凭据隔离/)
+    assert.match(d.stdout, 'EOS_MASTER_KEY' in env ? /✓ 凭据主密钥：来自环境变量/ : /✓ 凭据主密钥：这次启动时由平台自动生成，存在 .*secrets\/master-key/)
+  }
+})
+
+test('自动生成和 EOS_MASTER_KEY 来回换：doctor 和读凭据的报错指出哪几条要重新录入、怎么换回去；不泄露密钥', () => {
+  const data = join(tmp(), 'data')
+  // 先不设 EOS_MASTER_KEY：平台自己生成，凭据用它加密。
+  assert.equal(cli(['doctor', '--data', data], { DEEPSEEK_API_KEY: 'k' }).status, 0)
+  const file = parseMasterKey(readFileSync(join(data, 'secrets', 'master-key'), 'utf8'))
+  assert.equal(file.kind, 'ok')
+  const c = new Credentials(join(data, 'eos.db'), file.kind === 'ok' ? file.key : undefined)
+  assert.ok(c.put(LOCAL_OWNER, 'deepseek', 'api-key', 'sk-stored-key-0000').ok)
+  assert.ok(c.put(LOCAL_OWNER, 'github.com', 'token', 'ghp-stored-token-0000').ok)
+  c.close()
+  // 后来设了 EOS_MASTER_KEY：两条都解不开，说去掉它就能读回来。
+  const withEnv = cli(['doctor', '--data', data], { DEEPSEEK_API_KEY: 'k', EOS_MASTER_KEY: KEY })
+  assert.match(withEnv.stdout, /⚠ 凭据：有 2 条凭据是用另一把密钥保存的，现在读不出来[^\n]*\n  怎么修：deepseek、github\.com：保存它时平台用的是自己生成的密钥（数据目录里的 secrets\/master-key），现在设置了 EOS_MASTER_KEY，用的是另一把。去掉 EOS_MASTER_KEY 后重启平台就能读回来；找不回原来的密钥时，删掉这条凭据重新录入/)
+  assert.match(withEnv.stdout, /✗ DeepSeek API key：凭据存储里的 deepseek 读不出来：凭据 deepseek 是用另一把密钥加密的.*去掉 EOS_MASTER_KEY 后重启平台就能读回来/)
+  // 去掉环境变量：又能读了。
+  const back = cli(['doctor', '--data', data], { DEEPSEEK_API_KEY: 'k' })
+  assert.doesNotMatch(back.stdout, /⚠ 凭据：/)
+  assert.match(back.stdout, /✓ DeepSeek API key：来自凭据存储/)
+  // 反过来：用 EOS_MASTER_KEY 存的，后来去掉了它。
+  const other = join(tmp(), 'data')
+  mkdirSync(other, { recursive: true })
+  const env = parseMasterKey(KEY)
+  const d = new Credentials(join(other, 'eos.db'), env.kind === 'ok' ? env.key : undefined)
+  assert.ok(d.put(LOCAL_OWNER, 'deepseek', 'api-key', 'sk-stored-key-0000').ok)
+  d.close()
+  const without = cli(['doctor', '--data', other], { DEEPSEEK_API_KEY: 'k' })
+  assert.match(without.stdout, /怎么修：deepseek：保存它时用的是另一把密钥（多半是当时设置的 EOS_MASTER_KEY），现在没有设置 EOS_MASTER_KEY，平台用的是自己生成的密钥。把原来的 EOS_MASTER_KEY 设回去后重启平台就能读回来/)
+  for (const r of [withEnv, back, without]) {
+    const out = r.stdout + r.stderr
+    assert.ok(!out.includes(KEY) && !out.includes(file.kind === 'ok' ? file.key.key.toString('base64') : 'x') && !out.includes('sk-stored-key-0000'))
   }
 })
 

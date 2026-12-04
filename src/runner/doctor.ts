@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { accessSync, constants, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { GENERATE_HINT, MASTER_KEY_ENV, type MasterKeyState } from '../credentials/key.ts'
+import { describeSource, GENERATE_HINT, type KeySource, type MasterKeyState } from '../credentials/key.ts'
 import type { Health, HealthItem, HealthStatus } from '../executor/types.ts'
 import { AGENT_USER_ENV, CHECK_USER_ENV, probeSwitch, type CheckUserState } from './check-user.ts'
 import { droppedProxies } from './checks.ts'
@@ -22,8 +22,10 @@ export type Facts = {
   node: string
   /** Eos 的 package.json 里 engines.node，例如 ">=24.9.0"；读不出来时是 undefined。 */
   nodeRequired?: string
-  /** 凭据主密钥：只有状态和指纹，没有密钥本身。 */
-  masterKey: { kind: 'ok'; id: string } | { kind: 'missing' } | { kind: 'invalid'; error: string }
+  /** 凭据主密钥：只有来源和指纹，没有密钥本身。 */
+  masterKey: { kind: 'ok'; id: string; source: KeySource } | { kind: 'fail'; error: string }
+  /** 保存时用的是另一把密钥、现在解不开的凭据，和怎么读回来（key.ts 的 explainOtherKey）。 */
+  staleCredentials: { name: string; explain: string }[]
   /** git 的版本号，或者 git 找不到、运行失败的原因。 */
   git: { version: string } | { missing: true } | { error: string }
   dataDir: string
@@ -67,13 +69,30 @@ const nodeItem = (f: Facts): Item => {
       }
 }
 
-/** 没设置只提示：现在还没有功能离不开凭据。设置了但格式不对一定是配错了，拦下。 */
+/**
+ * 平台自己生成、或者从 EOS_MASTER_KEY 读到的密钥：✓ 时写明来源和指纹。
+ * 用不了（数据目录写不了、密钥文件坏了或不是平台的、EOS_MASTER_KEY 格式不对）时 ✗：不能悄悄换一把新的，否则存过的凭据都解不开。
+ */
 const masterKeyItem = (f: Facts): Item =>
   f.masterKey.kind === 'ok'
-    ? { name: '凭据主密钥', status: 'ok', detail: `已设置 ${MASTER_KEY_ENV}（指纹 ${f.masterKey.id}）` }
-    : f.masterKey.kind === 'missing'
-      ? { name: '凭据主密钥', status: 'warn', detail: `没有设置 ${MASTER_KEY_ENV}，不能保存或读取凭据`, fix: GENERATE_HINT, doctorOnly: true }
-      : { name: '凭据主密钥', status: 'fail', detail: f.masterKey.error, fix: GENERATE_HINT }
+    ? { name: '凭据主密钥', status: 'ok', detail: `${describeSource(f.masterKey.source)}（指纹 ${f.masterKey.id}）` }
+    : { name: '凭据主密钥', status: 'fail', detail: f.masterKey.error, fix: GENERATE_HINT }
+
+/** 换过密钥（自动生成和 EOS_MASTER_KEY 来回换）后解不开的凭据：列出名字，按原因分组说怎么读回来。 */
+const staleItem = (f: Facts): Item[] => {
+  if (f.staleCredentials.length === 0) return []
+  const groups = new Map<string, string[]>()
+  for (const c of f.staleCredentials) groups.set(c.explain, [...(groups.get(c.explain) ?? []), c.name])
+  const [first, ...rest] = [...groups].map(([explain, names]) => `${names.join('、')}：${explain}`)
+  return [
+    {
+      name: '凭据',
+      status: 'warn',
+      detail: `有 ${f.staleCredentials.length} 条凭据是用另一把密钥保存的，现在读不出来，用到它们的任务会失败`,
+      fix: [first, ...rest].join('\n  '),
+    },
+  ]
+}
 
 /** 执行器进程的说法：带上登记的执行器名字，例如「执行器进程（dsh）」。 */
 const executorProcess = (f: Facts): string => (f.executors.length === 0 ? '执行器进程' : `执行器进程（${f.executors.map(e => e.name).join('、')}）`)
@@ -139,21 +158,25 @@ const agentUserItem = (f: Facts): Item[] => {
 }
 
 /**
- * 设置了主密钥时说明谁能读到两样凭据：平台进程启动时的环境（/proc/<pid>/environ）里一直有主密钥，读出后删不掉；执行器进程的环境里有模型 key。
- * 别的用户的进程读不到；同一个用户的进程只靠沙箱挡住。agent 是执行器启动的，和执行器进程总是同一个用户，所以模型 key 对 agent 总是只靠沙箱。
+ * 说明谁能读到两样凭据。主密钥在哪取决于来源：EOS_MASTER_KEY 在平台进程启动时的环境（/proc/<pid>/environ）里，读出后删不掉；
+ * 自动生成的在数据目录的密钥文件里，只有平台用户能读，但沙箱只限制写、不限制读。执行器进程的环境里有模型 key。
+ * 别的用户的进程两样都读不到；同一个用户的进程：环境靠沙箱挡住，文件挡不住。agent 和执行器进程总是同一个用户，所以模型 key 对 agent 总是只靠沙箱。
  * 检查命令和 agent 都换成独立的用户、沙箱也在时是 ✓。
  */
 const isolationItem = (f: Facts): Item[] => {
   if (f.masterKey.kind !== 'ok') return []
+  const inFile = f.masterKey.source.kind === 'file'
   // 没有任何执行器报告时不能说有沙箱
   const sandboxed = f.executors.length > 0 && f.executors.every(e => e.health.sandboxed)
   const checks = f.checkUser.kind === 'ok' ? `检查命令以 ${f.checkUser.name} 运行，主密钥和模型 key 都读不到` : '检查命令（npm test 等）和平台是同一个用户、不在沙箱里，主密钥和模型 key 都能读到'
   const agentMaster =
     f.agentUser.kind === 'ok'
-      ? `agent 以 ${f.agentUser.name} 运行，读不到平台进程环境里的主密钥`
-      : sandboxed
-        ? 'agent 和平台是同一个用户，读不到主密钥只靠沙箱挡住'
-        : '没有可用的沙箱，agent 和平台是同一个用户，能读到主密钥'
+      ? `agent 以 ${f.agentUser.name} 运行，读不到平台的主密钥`
+      : inFile
+        ? 'agent 和平台是同一个用户，能读到数据目录里的密钥文件（沙箱只限制写，不限制读）'
+        : sandboxed
+          ? 'agent 和平台是同一个用户，读不到主密钥只靠沙箱挡住'
+          : '没有可用的沙箱，agent 和平台是同一个用户，能读到主密钥'
   const agentModel = sandboxed ? `agent 和${executorProcess(f)}是同一个用户，读不到执行器进程环境里的模型 key 靠沙箱挡住` : `没有可用的沙箱，agent 能读到${executorProcess(f)}环境里的模型 key`
   const detail = `${agentMaster}；${agentModel}；${checks}`
   const ok = f.checkUser.kind === 'ok' && f.agentUser.kind === 'ok' && sandboxed
@@ -164,7 +187,7 @@ const isolationItem = (f: Facts): Item[] => {
       status: 'warn',
       doctorOnly: true,
       detail,
-      fix: '用独立的用户运行检查命令和 agent（Docker 部署就是这样，见 docs/deploy.md「用户和权限」），并让沙箱可用；在那之前只在可信的仓库和需求上使用',
+      fix: '用独立的用户运行检查命令和 agent（Docker 部署就是这样，见 docs/deploy.md「用户和权限」），并让沙箱可用；在那之前不要在共用的服务器上保存真实凭据，只在可信的仓库和需求上使用',
     },
   ]
 }
@@ -173,6 +196,7 @@ export const evaluate = (f: Facts): Item[] => [
   nodeItem(f),
   ...f.executors.flatMap(e => e.health.items),
   masterKeyItem(f),
+  ...staleItem(f),
   ...checkUserItem(f),
   ...agentUserItem(f),
   ...proxyItem(f),
@@ -245,7 +269,7 @@ const hasCapKill = (): boolean => {
 
 /** 收集事实。root 是仓库目录（package.json 和 node_modules 所在）。会建出数据目录（和别的命令一样）。 */
 export const gather = (
-  o: { root: string; dataDir: string; executors: Facts['executors']; masterKey: MasterKeyState; checkUser: CheckUserState; agentUser: CheckUserState },
+  o: { root: string; dataDir: string; executors: Facts['executors']; masterKey: MasterKeyState; staleCredentials: Facts['staleCredentials']; checkUser: CheckUserState; agentUser: CheckUserState },
   env: NodeJS.ProcessEnv = process.env,
 ): Facts => {
   const required = nodeRequired(o.root)
@@ -267,7 +291,8 @@ export const gather = (
   return {
     node: process.versions.node,
     ...(required === undefined ? {} : { nodeRequired: required }),
-    masterKey: o.masterKey.kind === 'ok' ? { kind: 'ok', id: o.masterKey.key.id } : o.masterKey,
+    masterKey: o.masterKey.kind === 'ok' ? { kind: 'ok', id: o.masterKey.key.id, source: o.masterKey.source } : o.masterKey,
+    staleCredentials: o.staleCredentials,
     git: gitState(),
     executors: o.executors,
     dataDir: o.dataDir,

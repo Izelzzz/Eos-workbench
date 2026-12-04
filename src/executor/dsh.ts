@@ -19,7 +19,6 @@ import { zeroUsage } from '../engine/types.ts'
 import type { DeepSeekHarness as Harness, HarnessSession } from '../../vendor/dsh-sdk-client/index.ts'
 import { DeepSeekHarness } from '../../vendor/dsh-sdk-client/index.ts'
 import type { DeepSeekHarnessOptions } from '../../vendor/dsh-sdk-client/types.ts'
-import { MASTER_KEY_ENV } from '../credentials/key.ts'
 import type { ModelKey } from '../credentials/model-key.ts'
 import { AGENT_USER_ENV, asUser, type CheckUser } from '../runner/check-user.ts'
 import type { TraceEvent } from '../trace/types.ts'
@@ -1026,7 +1025,7 @@ const sandboxItem = (f: DshFacts): HealthItem => {
   }
 }
 
-const MODEL_KEY_FIX = `在 Web 的「凭据」页添加名为 ${MODEL_KEY_CREDENTIAL}、类型为「模型 API key」的凭据（需要先设置主密钥 ${MASTER_KEY_ENV}）；或在启动平台的环境里设置 ${MODEL_KEY_ENV}=<你的 key>`
+const MODEL_KEY_FIX = `在 Web 的「凭据」页添加名为 ${MODEL_KEY_CREDENTIAL}、类型为「模型 API key」的凭据；或在启动平台的环境里设置 ${MODEL_KEY_ENV}=<你的 key>`
 
 /** 凭据存储优先；里面没有才用环境变量。只检查有没有，不检查是否有效。 */
 const modelKeyItem = (f: DshFacts): HealthItem => {
@@ -1040,10 +1039,10 @@ const modelKeyItem = (f: DshFacts): HealthItem => {
       return {
         name,
         status: 'fail',
-        // 主密钥没设置或无效时凭据存储存不进凭据：说清楚为什么里面没有，免得以为是存了没读到
+        // 平台的密钥用不了时凭据存储存不进凭据：说清楚为什么里面没有，免得以为是存了没读到
         detail: f.credentialsUsable
           ? `凭据存储里没有 ${MODEL_KEY_CREDENTIAL}，也没有设置环境变量 ${MODEL_KEY_ENV}`
-          : `凭据存储里没有 ${MODEL_KEY_CREDENTIAL}：主密钥 ${MASTER_KEY_ENV} 没有设置或无效（见「凭据主密钥」一项），凭据存储存不进凭据；也没有设置环境变量 ${MODEL_KEY_ENV}`,
+          : `凭据存储里没有 ${MODEL_KEY_CREDENTIAL}：平台加密凭据用的密钥用不了（见「凭据主密钥」一项），凭据存储存不进凭据；也没有设置环境变量 ${MODEL_KEY_ENV}`,
         fix: MODEL_KEY_FIX,
       }
     case 'error':

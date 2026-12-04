@@ -292,7 +292,7 @@ test('凭据存在但读不出来（没有主密钥）：先匿名试；私有�
   cleanup.push(() => noKey.close())
   const sup = new Supervisor({ store: r.store, executor: new FakeExecutor(async () => '回复'), dataDir: r.data, credentials: noKey, forges: [r.forge] })
   const err = (await sup.create({ repo: r.url, workflow: 'feature', request: '需求' })) as { error: string }
-  assert.match(err.error, new RegExp(`这是私有仓库或需要登录.*（没用上的凭据：没有设置主密钥`))
+  assert.match(err.error, new RegExp(`这是私有仓库或需要登录.*（没用上的凭据：平台加密凭据用的密钥用不了`))
   assert.ok(
     r.requests().every(q => q.auth === null),
     '没带令牌',
@@ -1102,7 +1102,7 @@ test('没有主密钥时不能发起注册：注册完存不了私钥，GitHub �
   const web = await webOn(r, new Credentials(join(r.data, 'eos.db'), undefined))
   const res = await web.post('/api/forge-apps/register', { name: `github-app.${r.credential}`, appName: 'eos' })
   assert.equal(res.status, 409)
-  assert.match((await res.json()).error, /没有主密钥/)
+  assert.match((await res.json()).error, /平台加密凭据用的密钥用不了/)
 })
 
 /** 注册一个 App（模拟 GitHub）并装到 acme/app，返回 Web 服务；OAuth 的测试都从这里开始。 */

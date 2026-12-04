@@ -11,10 +11,12 @@ import { formatReport, report } from './engine/report.ts'
 import type { Task } from './engine/types.ts'
 import { checkExecutor, Executors, healthOf, modelKeySpecs } from './executor/registry.ts'
 import type { ExecutorContext, ExecutorKind, ModelKeySpec } from './executor/types.ts'
-import { takeMasterKey } from './credentials/key.ts'
+import { explainOtherKey, takeMasterKey, type MasterKeyState } from './credentials/key.ts'
+import { resolveMasterKey } from './credentials/key-file.ts'
 import { resolveModelKey, takeKeyEnv, type ModelKey } from './credentials/model-key.ts'
 import { knownSecrets, redacting, redactText } from './credentials/redact.ts'
 import { Credentials } from './credentials/store.ts'
+import { LOCAL_OWNER } from './credentials/types.ts'
 import { AGENT_USER_ENV, resolveCheckUser } from './runner/check-user.ts'
 import { evaluate, formatItems, gather } from './runner/doctor.ts'
 import { appendLog, processLogPath, taskLogPath } from './runner/logs.ts'
@@ -77,13 +79,31 @@ const { values, positionals } = parseArgs({
   },
 })
 
-// 主密钥最先读出并从 process.env 删掉：之后起的任何子进程（执行器、git、检查命令）都继承不到它。
-const masterKey = takeMasterKey(process.env)
+const dataDir = resolve(values.data ?? process.env.EOS_HOME ?? join(homedir(), '.eos'))
+// 主密钥最先定下：设置了 EOS_MASTER_KEY 就读出并从 process.env 删掉，之后起的任何子进程（执行器、git、检查命令）都继承不到它；
+// 没有设置时用数据目录里的密钥文件，没有就生成（key-file.ts）。只看帮助时不碰数据目录。
+const masterKey: MasterKeyState = values.help || positionals[0] === undefined ? (takeMasterKey(process.env), { kind: 'fail', error: '只显示帮助' }) : resolveMasterKey(process.env, dataDir)
 // 环境变量里的模型 key 也一样（每个执行器声明自己的变量）：读出后删掉，只交给那个执行器，git 和检查命令都拿不到。
 const envModelKeys = new Map(modelKeySpecs().map(s => [s.env, takeKeyEnv(process.env, s.env)]))
-const dataDir = resolve(values.data ?? process.env.EOS_HOME ?? join(homedir(), '.eos'))
 const dbPath = join(dataDir, 'eos.db')
-const openCredentials = () => new Credentials(dbPath, masterKey.kind === 'ok' ? masterKey.key : undefined)
+const openCredentials = () =>
+  masterKey.kind === 'ok'
+    ? new Credentials(dbPath, masterKey.key, Date.now, { explainOther: id => explainOtherKey(masterKey.source, id) })
+    : new Credentials(dbPath, undefined, Date.now, { keyError: masterKey.error })
+/** 保存时用的密钥和现在的不同、解不开的凭据（给启动检查和 doctor 看）。数据库还不存在、打不开时当作没有：数据库的问题由别的检查报出。 */
+const staleCredentials = (): { name: string; explain: string }[] => {
+  if (masterKey.kind !== 'ok' || !existsSync(dbPath)) return []
+  let c: Credentials | undefined
+  try {
+    c = openCredentials()
+    const { key, source } = masterKey
+    return c.list(LOCAL_OWNER).flatMap(i => (i.kind !== 'unknown' && i.keyId !== key.id ? [{ name: i.name, explain: explainOtherKey(source, i.keyId) }] : []))
+  } catch {
+    return []
+  } finally {
+    c?.close()
+  }
+}
 /**
  * 启动时的模型 key（给启动检查和 doctor 看）。凭据存储先于环境变量；数据库还不存在时（第一次运行）凭据存储一定是空的，不为此建数据目录。
  * 数据库打不开（损坏、没有权限）时记成读不出来，由检查项报出，而不是直接崩溃。
@@ -126,7 +146,7 @@ const executorContext =
     credentialsUsable: masterKey.kind === 'ok',
     ...(agentUser.kind === 'ok' ? { agentUser: agentUser.user } : {}),
   })
-const startupChecks = () => evaluate(gather({ root: ROOT, dataDir, executors: healthOf(executorContext(startupModelKey)), masterKey, checkUser, agentUser }))
+const startupChecks = () => evaluate(gather({ root: ROOT, dataDir, executors: healthOf(executorContext(startupModelKey)), masterKey, staleCredentials: staleCredentials(), checkUser, agentUser }))
 if (positionals[0] === 'doctor' && !values.help) {
   const items = startupChecks()
   say(`Eos 环境检查（数据目录 ${dataDir}）\n${formatItems(items)}`)
