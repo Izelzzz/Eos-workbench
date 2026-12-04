@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, chownSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { after, test } from 'node:test'
@@ -171,6 +171,18 @@ test('密钥文件：权限被放宽就收回；内容坏了、是符号链接�
   mkdirSync(data2)
   symlinkSync(join(data, 'secrets'), join(data2, 'secrets'))
   assert.match((resolveMasterKey({}, data2) as { error: string }).error, /secrets 是符号链接/)
+})
+
+test('密钥目录或文件不属于平台的用户：报错，不重新生成、不改权限', { skip: process.getuid?.() !== 0 && '需要 root 才能改属主' }, () => {
+  const data = join(tmp(), 'data')
+  assert.equal(resolveMasterKey({}, data).kind, 'ok')
+  const before = readFileSync(keyFilePath(data), 'utf8')
+  chownSync(keyFilePath(data), 65534, 65534)
+  assert.match((resolveMasterKey({}, data) as { error: string }).error, /master-key 不属于平台的用户（uid 0，它属于 uid 65534）/)
+  assert.equal(readFileSync(keyFilePath(data), 'utf8'), before)
+  chownSync(keyFilePath(data), 0, 0)
+  chownSync(join(data, 'secrets'), 65534, 65534)
+  assert.match((resolveMasterKey({}, data) as { error: string }).error, /secrets 不属于平台的用户/)
 })
 
 test('两个进程同时第一次启动：只生成一把，都读到同一把', () => {
