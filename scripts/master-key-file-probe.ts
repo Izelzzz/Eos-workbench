@@ -56,7 +56,7 @@ const doctor = (image: string, extra: NodeJS.ProcessEnv = {}) => {
 }
 /** 以 user 的身份读密钥文件、列目录：只说成没成，不输出内容。 */
 const readAs = (image: string, user: string) => {
-  const r = exec(image, [...(user === 'root' ? [] : ['-u', user]), 'eos', 'sh', '-c', 'id; cat /data/secrets/master-key > /dev/null && echo READ_OK; ls /data/secrets > /dev/null && echo LIST_OK; true'])
+  const r = exec(image, [...(user === 'root' ? [] : ['-u', user]), 'eos', 'sh', '-c', 'exec 2>&1; id; cat /data/secrets/master-key > /dev/null && echo READ_OK; ls /data/secrets > /dev/null && echo LIST_OK; true'])
   return lines(r.out)
 }
 const containerId = (image: string) => must(compose(image, ['ps', '-aq', 'eos']), 'ps').trim()
@@ -99,13 +99,13 @@ try {
       'ubuntu:24.04',
       'sh',
       '-c',
-      'k=$(tr -d "\\n" < /data/secrets/master-key); echo "in-files: $(grep -rlF -- "$k" /data /tmp 2>/dev/null | tr "\\n" " ")"; ' +
-        'for p in /proc/[0-9]*; do grep -qaF -- "$k" $p/environ 2>/dev/null && echo "in-environ: $(cat $p/comm)"; grep -qa EOS_MASTER_KEY $p/environ 2>/dev/null && echo "env-var-in: $(cat $p/comm)"; done; echo scanned',
+      'k=$(tr -d "\\n" < /data/secrets/master-key); echo "in-files: $(grep -rlF -- "$k" /data /tmp /app 2>/dev/null | tr "\\n" " " | sed "s/ $//")"; ' +
+        'for p in /proc/[0-9]*; do grep -qaF -- "$k" $p/environ 2>/dev/null && echo "in-environ: $(cat $p/comm)"; tr "\\0" "\\n" < $p/environ 2>/dev/null | grep -q "^EOS_MASTER_KEY=." && echo "env-var-set-in: $(cat $p/comm)"; done; echo scanned',
     ]),
     'scan',
   )
   report.keyOccurrences = lines(scan)
-  checks['数据卷和 /tmp 里只有密钥文件含有密钥；没有进程的环境里有它'] = JSON.stringify(lines(scan)) === JSON.stringify(['in-files: /data/secrets/master-key', 'scanned'])
+  checks['数据卷、/tmp、/app 里只有密钥文件含有密钥；没有进程的环境里有它'] = JSON.stringify(lines(scan)) === JSON.stringify(['in-files: /data/secrets/master-key', 'scanned'])
 
   // 3. 谁读得到。
   const direct = { 'eos-check': readAs(NEW, 'eos-check'), 'eos-agent': readAs(NEW, 'eos-agent'), root: readAs(NEW, 'root'), eos: readAs(NEW, 'eos') }
@@ -181,8 +181,8 @@ try {
   const tgz = join(backupDir, 'eos-data-probe.tgz')
   const listing = lines(must(sh('tar', ['tzvf', tgz]), 'tar list')).filter(l => l.includes('secrets'))
   report.backup = { out: backup, file: `${(statSync(tgz).mode & 0o777).toString(8)} ${readdirSync(backupDir).join(',')}`, secretsEntries: listing }
-  checks['备份文件只有属主能读（0600）；备份里密钥目录 0700、文件 0600，属主 eos'] =
-    (statSync(tgz).mode & 0o777) === 0o600 && listing.some(l => l.startsWith('drwx------ eos/eos')) && listing.some(l => l.startsWith('-rw------- eos/eos'))
+  checks['备份文件只有属主能读（0600）；备份里密钥目录 0700、文件 0600，属主 eos（uid 10001）'] =
+    (statSync(tgz).mode & 0o777) === 0o600 && listing.some(l => l.startsWith('drwx------ 10001/10001')) && listing.some(l => l.startsWith('-rw------- 10001/10001'))
   must(compose(NEW2, ['down', '-v']), 'down -v')
   must(compose(NEW2, ['create']), 'create')
   must(sh('docker', ['run', '--rm', '--volumes-from', containerId(NEW2), '-v', `${backupDir}:/backup`, 'ubuntu:24.04', 'tar', 'xzf', '/backup/eos-data-probe.tgz', '-C', '/data']), 'restore')
@@ -198,10 +198,10 @@ try {
   // 6. 后来又设了 EOS_MASTER_KEY：用它，不改文件；doctor 指出 deepseek 要重新录入、怎么换回去。
   const withEnv = { EOS_MASTER_KEY: randomBytes(32).toString('base64') }
   // deepseek 读不出来时平台不启动（容器会不断重启），所以用 run 起一个一次性的容器跑 doctor。
-  const run = (args: string[]) => compose(NEW2, ['run', '--rm', '--no-deps', 'eos', ...args], withEnv)
+  const run = (args: string[], user: string[] = []) => compose(NEW2, ['run', '--rm', '--no-deps', ...user, 'eos', ...args], withEnv)
   const switchedRun = run(['eos', 'doctor'])
-  const switched = { code: switchedRun.code, out: lines(switchedRun.out) }
-  const switchedLayout = lines(run(['sh', '-c', STAT]).out)
+  const switched = { code: switchedRun.code, out: lines(switchedRun.out).filter(l => !l.startsWith(' Container')) }
+  const switchedLayout = lines(run(['sh', '-c', STAT], ['-u', 'eos']).out).filter(l => !l.startsWith(' Container'))
   report.switchToEnv = { doctor: switched, layout: switchedLayout }
   checks['设了 EOS_MASTER_KEY 后：doctor 列出 deepseek 要重新录入，说去掉 EOS_MASTER_KEY 就能读回来；密钥文件还在'] =
     switched.out.some(l => /^⚠ 凭据：有 1 条凭据是用另一把密钥保存的/.test(l)) &&
