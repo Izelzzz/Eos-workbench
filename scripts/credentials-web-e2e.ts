@@ -1,6 +1,7 @@
-// 凭据页的 E2E：启动真实的 eos web（带主密钥），用 Playwright 在页面上保存、替换、删除凭据，截图。
-// 核对：页面、接口响应、服务的输出、数据目录里的所有文件（数据库、WAL、日志）都找不到凭据的值；
-// 再不带主密钥启动一次，截图页面上的说明，并确认保存按钮不可用。结果写到 <输出目录>/report.json。
+// 凭据页的 E2E：启动真实的 eos web（不设 EOS_MASTER_KEY，平台自己生成密钥），用 Playwright 在页面上保存、替换、删除凭据，截图。
+// 核对：页面、接口响应、服务的输出、数据目录里的所有文件（数据库、WAL、日志）都找不到凭据的值；页面上没有「主密钥」这个词。
+// 再设上另一把 EOS_MASTER_KEY 启动一次：页面列出读不出来的凭据、说怎么读回来；重新录入后提示消失。
+// 截图：1440 宽和 390 宽，亮色和暗色。结果写到 <输出目录>/report.json。
 // 用法：node --import tsx scripts/credentials-web-e2e.ts <输出目录>
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -28,7 +29,7 @@ process.on('exit', () => {
 const start = (port: number, withKey: boolean) =>
   new Promise<{ p: ChildProcess; output: () => string }>((resolve, reject) => {
     let output = ''
-    const env = { ...process.env, DEEPSEEK_API_KEY: 'unused-in-this-e2e', ...(withKey ? { EOS_MASTER_KEY: key } : {}) }
+    const env: NodeJS.ProcessEnv = { ...process.env, DEEPSEEK_API_KEY: 'unused-in-this-e2e', ...(withKey ? { EOS_MASTER_KEY: key } : {}) }
     if (!withKey) delete env.EOS_MASTER_KEY
     const p = spawn(process.execPath, ['--import', 'tsx', join(ROOT, 'src', 'cli.ts'), 'web', '--port', String(port), '--data', data], { cwd: ROOT, env })
     servers.push(p)
@@ -52,8 +53,8 @@ const responses: string[] = []
 const browser = await chromium.launch()
 const errors: string[] = []
 
-const withPage = async (base: string, scale = 2) => {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: scale })
+const withPage = async (base: string, width = 1440, colorScheme: 'light' | 'dark' = 'light') => {
+  const page = await browser.newPage({ viewport: { width, height: 860 }, deviceScaleFactor: 2, colorScheme })
   page.on('pageerror', (e: Error) => errors.push(`pageerror: ${e.message}`))
   page.on('console', (m: any) => {
     if (m.type() === 'error') errors.push(`console: ${m.text()}`)
@@ -65,8 +66,20 @@ const withPage = async (base: string, scale = 2) => {
   return page
 }
 
-// 1. 带主密钥：保存、替换、删除。
-const a = await start(4391, true)
+/** 当前页面的 1440/390 × 亮/暗 四张截图。 */
+const shots = async (base: string, name: string, ready: string) => {
+  for (const width of [1440, 390])
+    for (const scheme of ['light', 'dark'] as const) {
+      const p = await withPage(base, width, scheme)
+      await p.waitForSelector(ready)
+      await p.screenshot({ path: join(out, `${name}-${width}-${scheme}.png`), fullPage: true })
+      if (width === 390) checks[`${name}：390 宽没有横向滚动（${scheme}）`] = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 0)
+      await p.close()
+    }
+}
+
+// 1. 不设 EOS_MASTER_KEY：平台自己生成密钥，直接保存、替换、删除。
+const a = await start(4391, false)
 const base = 'http://127.0.0.1:4391'
 let page = await withPage(base)
 await page.waitForSelector('text=还没有凭据。')
@@ -99,31 +112,34 @@ page.once('dialog', (d: any) => d.accept())
 await page.locator('table.tasks tbody tr', { hasText: 'deepseek' }).getByRole('button', { name: '删除' }).click()
 await page.waitForSelector('text=已删除凭据 deepseek')
 checks['删除后列表只剩一条'] = (await page.locator('table.tasks tbody tr').count()) === 1
+checks['页面上没有「主密钥」这个词'] = !(await page.locator('body').innerText()).includes('主密钥')
+checks['可用的凭据状态写「可用」'] = (await page.locator('table.tasks tbody tr', { hasText: 'github.com' }).innerText()).includes('可用')
 await page.screenshot({ path: join(out, '3-deleted.png') })
-// 390 宽：没有横向滚动。
-const narrow = await browser.newPage({ viewport: { width: 390, height: 800 }, deviceScaleFactor: 2 })
-await narrow.goto(`${base}/#/credentials`)
-await narrow.waitForSelector('table.tasks tbody tr')
-checks['390 宽没有横向滚动'] = await narrow.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 0)
-await narrow.screenshot({ path: join(out, '4-390.png'), fullPage: true })
+await shots(base, '4-auto-key', 'table.tasks tbody tr')
 a.p.kill('SIGTERM')
 await new Promise(r => a.p.once('exit', r))
 const serverOutput = a.output()
 
-// 2. 不带主密钥：页面说明怎么设置，保存按钮不可用。
-const b = await start(4392, false)
-page = await withPage('http://127.0.0.1:4392')
-await page.waitForSelector('text=平台没有主密钥，不能保存凭据')
-checks['没有主密钥时页面写明怎么设置'] = (await page.locator('.error').innerText()).includes('openssl rand -base64 32')
-checks['没有主密钥时保存按钮不可用'] = await page.getByRole('button', { name: '保存' }).isDisabled()
-checks['没有主密钥时仍能列出已有凭据'] = (await page.locator('table.tasks tbody tr').count()) === 1
-await page.screenshot({ path: join(out, '5-no-master-key.png') })
-const narrowNoKey = await browser.newPage({ viewport: { width: 390, height: 800 }, deviceScaleFactor: 2 })
-await narrowNoKey.goto('http://127.0.0.1:4392/#/credentials')
-await narrowNoKey.waitForSelector('text=平台没有主密钥，不能保存凭据')
-checks['没有主密钥时 390 宽没有横向滚动'] = await narrowNoKey.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 0)
-checks['没有主密钥时不把凭据标成"主密钥不同"'] = !(await page.locator('table.tasks').innerText()).includes('⚠')
-await narrowNoKey.screenshot({ path: join(out, '6-no-master-key-390.png'), fullPage: true })
+// 2. 后来设了 EOS_MASTER_KEY（和自动生成的不同）：github.com 读不出来，页面说怎么读回来；重新录入后提示消失。
+const b = await start(4392, true)
+const base2 = 'http://127.0.0.1:4392'
+page = await withPage(base2)
+await page.waitForSelector('text=github.com 读不出来')
+const staleText = await page.locator('.error').innerText()
+checks['换了密钥后页面列出读不出来的凭据，说去掉 EOS_MASTER_KEY 就能读回来'] = /github\.com 读不出来，用到的任务会失败：保存它时平台用的是自己生成的密钥.*去掉 EOS_MASTER_KEY 后重启平台就能读回来/.test(staleText)
+checks['读不出来的凭据状态写「读不出来」'] = (await page.locator('table.tasks tbody tr', { hasText: 'github.com' }).innerText()).includes('读不出来')
+checks['换了密钥后仍能保存（保存按钮可用）'] = !(await page.getByRole('button', { name: '保存' }).isDisabled())
+checks['换了密钥后页面上没有「主密钥」这个词'] = !(await page.locator('body').innerText()).includes('主密钥')
+await page.screenshot({ path: join(out, '5-stale.png') })
+await shots(base2, '5-stale', 'text=github.com 读不出来')
+await page.getByLabel('名字').fill('github.com')
+await page.getByLabel('值').fill(VALUE)
+await page.getByRole('button', { name: '保存' }).click()
+await page.waitForSelector('text=已替换凭据 github.com')
+await page.waitForSelector('text=github.com 读不出来', { state: 'detached' })
+checks['重新录入后提示消失，状态是「可用」'] =
+  (await page.locator('.error').count()) === 0 && (await page.locator('table.tasks tbody tr', { hasText: 'github.com' }).innerText()).includes('可用')
+await page.screenshot({ path: join(out, '6-re-entered.png') })
 b.p.kill('SIGTERM')
 await new Promise(r => b.p.once('exit', r))
 await browser.close()

@@ -876,7 +876,7 @@ test('凭据：保存、替换、删除；列表和所有响应里都没有值',
     return { status: res.status, body: JSON.parse(text) }
   }
   try {
-    assert.deepEqual((await call(fetch(`${s.base}/api/credentials`))).body, { usable: true, keyId: KEY.id, items: [] })
+    assert.deepEqual((await call(fetch(`${s.base}/api/credentials`))).body, { usable: true, keyId: KEY.id, stale: [], items: [] })
     assert.deepEqual(await call(postTo(s.base, '/api/credentials', { name: 'github.com', kind: 'token', value: VALUE })), { status: 200, body: { ok: true } })
     assert.deepEqual(s.credentials.get(LOCAL_OWNER, 'github.com'), { kind: 'ok', value: VALUE }, '存进了凭据存储')
     const list = (await call(fetch(`${s.base}/api/credentials`))).body as CredentialsResponse

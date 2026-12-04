@@ -71,6 +71,20 @@ export class Credentials {
     return this.key !== undefined
   }
 
+  /** 主密钥用不了的原因（平台启动时得到的）；能用时是 undefined。 */
+  get keyError(): string | undefined {
+    return this.key === undefined ? this.opts.keyError : undefined
+  }
+
+  /** 保存时用的是另一把主密钥、现在解不开的凭据，和怎么读回来。没有主密钥时是空的：那时哪条都解不开，原因另说。 */
+  stale(owner: Owner): { name: string; explain: string }[] {
+    const key = this.key
+    if (key === undefined) return []
+    return this.list(owner).flatMap(i =>
+      i.kind !== 'unknown' && i.keyId !== key.id ? [{ name: i.name, explain: this.opts.explainOther?.(i.keyId) ?? '换回原来的密钥，或者删掉这条凭据重新录入' }] : [],
+    )
+  }
+
   /** 当前主密钥的指纹；没有主密钥时是 undefined。 */
   get keyId(): string | undefined {
     return this.key?.id

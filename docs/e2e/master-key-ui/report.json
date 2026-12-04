@@ -1,0 +1,36 @@
+{
+  "checks": {
+    "值输入框是密码框，截图里看不到明文": true,
+    "保存后输入框清空": true,
+    "列表显示两条凭据和类型": true,
+    "同名保存是替换，类型沿用原来的": true,
+    "页面 HTML 里没有值（刷新后）": true,
+    "删除后列表只剩一条": true,
+    "页面上没有「主密钥」这个词": true,
+    "可用的凭据状态写「可用」": true,
+    "4-auto-key：390 宽没有横向滚动（light）": true,
+    "4-auto-key：390 宽没有横向滚动（dark）": true,
+    "换了密钥后页面列出读不出来的凭据，说去掉 EOS_MASTER_KEY 就能读回来": true,
+    "读不出来的凭据状态写「读不出来」": true,
+    "换了密钥后仍能保存（保存按钮可用）": true,
+    "换了密钥后页面上没有「主密钥」这个词": true,
+    "5-stale：390 宽没有横向滚动（light）": true,
+    "5-stale：390 宽没有横向滚动（dark）": true,
+    "重新录入后提示消失，状态是「可用」": true,
+    "接口响应里没有值": true,
+    "服务的输出里没有值": true,
+    "数据目录（数据库、WAL、日志）里没有值": true,
+    "页面没有报错": true
+  },
+  "passed": 21,
+  "total": 21,
+  "responses": 32,
+  "dataFiles": [
+    "eos.db",
+    "eos.db-shm",
+    "eos.db-wal",
+    "logs/eos.log",
+    "secrets/master-key"
+  ],
+  "errors": []
+}

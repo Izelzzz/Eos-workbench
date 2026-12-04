@@ -34,6 +34,12 @@ export function Credentials() {
     void load()
   }, [])
 
+  // 换过密钥（自动生成和 EOS_MASTER_KEY 来回换）后读不出来的凭据：按怎么读回来分组，每组一条提示。
+  const staleNames = new Set((data?.stale ?? []).map(s => s.name))
+  const staleGroups = [
+    ...(data?.stale ?? []).reduce((m, s) => m.set(s.explain, [...(m.get(s.explain) ?? []), s.name]), new Map<string, string[]>()),
+  ]
+
   const existing = data?.items.find(i => i.name === name)?.kind
   // GitHub App 的凭据（id 和私钥）由 GitHub 接入的注册流程写入，这里只能删除，不能用表单覆盖。
   // 用户授权同样只能在代码托管页得到（授权、撤销）。
@@ -75,17 +81,17 @@ export function Credentials() {
 
   return (
     <div className="credentials">
-      <p className="muted">平台加密保存的模型 API key 和 Git 令牌，只由平台使用，agent 看不到。保存后不再显示值，只能替换或删除。</p>
+      <p className="muted">平台加密保存的模型 API key 和 Git 令牌，只由平台使用。保存后不再显示值，只能替换或删除。</p>
       {data !== undefined && !data.usable && (
         <p className="error" role="alert">
-          平台没有主密钥，不能保存凭据。{data.hint}
+          加密凭据用的密钥用不了，不能保存凭据。{data.hint}
         </p>
       )}
-      {data?.keyId !== undefined && (
-        <p className="muted">
-          主密钥指纹 <span className="mono">{data.keyId}</span>
+      {staleGroups.map(([explain, names]) => (
+        <p key={explain} className="error" role="alert">
+          {names.join('、')} 读不出来，用到的任务会失败：{explain}。
         </p>
-      )}
+      ))}
       {data === undefined ? (
         error ? null : (
           <p className="muted">加载中…</p>
@@ -98,7 +104,7 @@ export function Credentials() {
             <tr>
               <th>名字</th>
               <th>类型</th>
-              <th className="fp">主密钥指纹</th>
+              <th className="fp">状态</th>
               <th>更新</th>
               <th />
             </tr>
@@ -109,7 +115,7 @@ export function Credentials() {
                 <td className="mono">{i.name}</td>
                 <td>{KIND[i.kind]}</td>
                 <td className="mono fp">
-                  {data.keyId === undefined || i.keyId === data.keyId ? i.keyId || '—' : <span title="和当前主密钥不同：换回原来的主密钥，或重新录入">{i.keyId || '—'} ⚠</span>}
+                  {data.keyId === undefined || i.kind === 'unknown' ? '—' : staleNames.has(i.name) ? '读不出来 ⚠' : '可用'}
                 </td>
                 <td>{i.updatedAt > 0 ? ago(i.updatedAt) : '—'}</td>
                 <td>
