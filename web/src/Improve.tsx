@@ -139,10 +139,10 @@ function List() {
                 <tr>
                   <th>提案</th>
                   <th>状态</th>
-                  <th>要改的约定</th>
+                  <th className="col-target">要改的约定</th>
                   <th>理由</th>
-                  <th>证据</th>
-                  <th>生成</th>
+                  <th className="col-evidence">证据</th>
+                  <th className="col-updated">生成</th>
                 </tr>
               </thead>
               <tbody>
@@ -154,12 +154,12 @@ function List() {
                     <td>
                       <span className={`pill ${PILL[p.status]}`}>{STATUS_NAMES[p.status]}</span>
                     </td>
-                    <td>
+                    <td className="col-target">
                       {KIND_NAMES[p.target.kind]}「{p.target.name}」<span className="muted"> 第 {p.baseVersion} 版</span>
                     </td>
                     <td className="request">{firstLine(p.rationale)}</td>
-                    <td>{p.evidence.length} 条</td>
-                    <td className="muted">{ago(p.createdAt)}</td>
+                    <td className="col-evidence">{p.evidence.length} 条</td>
+                    <td className="muted col-updated">{ago(p.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>
