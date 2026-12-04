@@ -144,4 +144,7 @@ test('设置存在数据库里：重开后还在；存的格式不对时当作�
   assert.deepEqual(b.read(), { settings: { ...EMPTY, defaultExecutor: 'x' } })
   b.close()
   assert.equal(parseSettings('nope').ok, false)
+  // 手改或旧版本写的明文 http 地址：读出时不认，key 不会明文发出去
+  assert.equal(parseSettings(JSON.stringify({ executors: {}, services: [{ id: 'custom-00000001', name: 'g', api: 'deepseek', baseUrl: 'http://gw.example/a' }] })).ok, false)
+  assert.equal(parseSettings(JSON.stringify({ executors: {}, services: [{ id: 'custom-00000001', name: 'g', api: 'deepseek', baseUrl: 'https://gw.example/a' }] })).ok, true)
 })

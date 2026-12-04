@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
-import { MODEL_APIS, type ModelApi } from './services.ts'
+import { checkBaseUrl, MODEL_APIS, type ModelApi } from './services.ts'
 
 /** 添加的模型服务：key 存在凭据存储里，凭据名由 id 定（customCredential），没有环境变量。 */
 export type CustomService = { id: string; name: string; api: ModelApi; baseUrl: string }
@@ -30,7 +30,27 @@ const schema = z.object({
   defaultExecutor: z.string().min(1).max(64).optional(),
   executors: z.record(z.string().min(1).max(64), z.object({ service: z.string().min(1).max(64).optional(), model: z.string().regex(MODEL_NAME).optional() }).strict()),
   services: z
-    .array(z.object({ id: z.string().regex(CUSTOM_ID), name: z.string().min(1).max(40), api: z.enum(MODEL_APIS as [ModelApi, ...ModelApi[]]), baseUrl: z.string().min(1).max(2048) }).strict())
+    .array(
+      z
+        .object({
+          id: z.string().regex(CUSTOM_ID),
+          name: z.string().min(1).max(40),
+          api: z.enum(MODEL_APIS as [ModelApi, ...ModelApi[]]),
+          baseUrl: z
+            .string()
+            .min(1)
+            .max(2048)
+            // 读出时再核对一次地址：手改或旧版本写的 http 地址不能让 key 明文发出去
+            .refine(u => {
+              try {
+                return checkBaseUrl(u, '接口地址') === u
+              } catch {
+                return false
+              }
+            }, '添加的模型服务的接口地址不合规'),
+        })
+        .strict(),
+    )
     .max(MAX_SERVICES),
 })
 

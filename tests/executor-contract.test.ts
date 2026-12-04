@@ -341,6 +341,10 @@ test('注册表按 routing 定默认执行器和默认模型：每次调用时�
   const pinned = await reg.send({ key: 't/dev3', spec: { ...spec('/w'), executor: 'b', model: 'fixed' }, prompt: '写了', nonce: 'n1', ask })
   assert.deepEqual([pinned.executor, pinned.model], ['b', 'fixed'])
   assert.equal(reg.failureHint('HTTP 401'), 'a 的 key 无效', '不写名字的修法也按现在的默认执行器给')
+  // 只写了模型、没写执行器：交给能改默认执行器之前的默认执行器（模型名是按它写的）
+  now.executor = 'b'
+  const modelOnly = await reg.send({ key: 't/improve', spec: { ...noModel, model: 'a-only' }, prompt: '只写了模型', nonce: 'n1', ask })
+  assert.deepEqual([modelOnly.executor, modelOnly.model], ['a', 'a-only'])
   const skills = needsOf({ builtinTools: 'standard', denyTools: [], mcp: [], background: true, skills: ['s'] })
   const kinds = [kind('a', []), kind('b', [], { capabilities: { skills: false } })]
   assert.equal(checkExecutor(undefined, skills, kinds, 'a'), undefined)

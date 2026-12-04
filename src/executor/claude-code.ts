@@ -347,6 +347,11 @@ export type ClaudeCodeOptions = {
   modelKey: () => string
   /** 模型服务的接口地址：每次调用开始时取，这次调用的请求都转发到这里。 */
   target: string | (() => string)
+  /**
+   * 地址和取 key 的函数一起取（同一次读到的模型服务）。给了时代替 target、modelKey。
+   * key 在每次转发时取，但只取这次调用开始时那家服务的：调用中途换了服务时报错，不把别家的 key 发到这个地址。
+   */
+  connection?: () => { target: string; key: () => string }
   env?: NodeJS.ProcessEnv
   /** agent 的用户（部署镜像里设置）：Claude Code 进程以它运行，会话目录属于它。 */
   agentUser?: CheckUser
@@ -502,8 +507,10 @@ export class ClaudeCodeExecutor implements Executor {
     const enforcement = this.sandbox()
     if (enforcement === 'unusable') throw new Error('这台机器上 Landlock 用不了：Claude Code 执行器只在 Landlock 下运行 agent，拒绝这次调用（见 eos doctor 的「Claude Code 沙箱」一项）')
     // 没有 key 时不起进程：先取一次，取不到就报错（转发时还会每次重新取）
-    this.o.modelKey()
-    const target = typeof this.o.target === 'string' ? this.o.target : this.o.target()
+    const conn = this.o.connection?.()
+    const key = conn?.key ?? this.o.modelKey
+    key()
+    const target = conn?.target ?? (typeof this.o.target === 'string' ? this.o.target : this.o.target())
     const id = sessionIdFor(p.key)
     const log = await this.readLog(id)
     if (log !== undefined) {
@@ -521,7 +528,7 @@ export class ClaudeCodeExecutor implements Executor {
     const set = this.running.get(where) ?? new Set()
     set.add(entry)
     this.running.set(where, set)
-    const grant = this.upstream.grant(this.o.modelKey, target)
+    const grant = this.upstream.grant(key, target)
     const stderr = { tail: '' }
     const exited: Promise<void>[] = []
     try {
@@ -711,6 +718,25 @@ export const failureHints = (svc: ModelService): FailureHint[] => [
   { test: /Claude Code 出错|没有给出这一轮的结果就退出/, fix: 'Claude Code 进程意外退出：直接重试；反复出现时看日志里 Claude Code 的报错' },
 ]
 
+/**
+ * 这次调用连哪个地址、用哪家的 key：同一次读到的模型服务。key 在每次转发时重新取（换了 key 之后的请求用新的），
+ * 但只取这家服务的：调用中途执行器换了服务（或地址）时报错，不把另一家的 key 发到这个地址。地址先于 key 核对。
+ */
+export const connectionOf = (ctx: Pick<ExecutorContext, 'service'>): { target: string; key: () => string } => {
+  const st = ctx.service()
+  const target = addressValue(st)
+  const id = st.service.id
+  keyValue(st)
+  return {
+    target,
+    key: () => {
+      const now = ctx.service()
+      if (now.service.id !== id || addressValue(now) !== target) throw new Error('这次调用开始后执行器换了模型服务：剩下的请求不再转发，重试这一步')
+      return keyValue(now)
+    },
+  }
+}
+
 export const claudeCode: ExecutorKind = {
   name: NAME,
   capabilities: CAPABILITIES,
@@ -723,6 +749,7 @@ export const claudeCode: ExecutorKind = {
       home: join(ctx.dataDir, NAME),
       modelKey: () => keyValue(ctx.service()),
       target: () => addressValue(ctx.service()),
+      connection: () => connectionOf(ctx),
       env: ctx.env,
       ...(ctx.agentUser === undefined ? {} : { agentUser: ctx.agentUser }),
     }),

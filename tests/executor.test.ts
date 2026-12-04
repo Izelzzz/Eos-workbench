@@ -925,3 +925,37 @@ test('dsh 一次问几个问题：整组交给平台；回答是某个选项时�
   })
   await ex.close()
 })
+
+test('the same session asked with another model (the default model changed) is reopened in a process for that model, after the old idle process is closed', async () => {
+  const { created, createHarness } = fakeHarnesses()
+  const ex = new DshExecutor({ dshHome: tmpHome(), dshBin: 'dsh', modelKey: () => 'sk-same-key-000000', createHarness })
+  const send = (nonce: string, model: string) =>
+    ex.send({ key: '/data/worktrees/t1/build', nonce, prompt: '做事', spec: { model, write: 'worktree', cwd: '/data/worktrees/t1', profile: bare }, ask: async q => q.items.map(() => '') })
+  await send('c1', 'deepseek-flash')
+  await send('c2', 'deepseek-flash')
+  assert.equal(created.length, 1)
+  await send('c3', 'deepseek-v4-pro')
+  assert.deepEqual(
+    created.map(c => [c.model, c.closed]),
+    [
+      ['deepseek-flash', true],
+      ['deepseek-v4-pro', false],
+    ],
+  )
+  await ex.close()
+})
+
+test('with a connection, the key and the address come from one read of the model service', async () => {
+  const { created, createHarness } = fakeHarnesses()
+  let reads = 0
+  const ex = new DshExecutor({
+    dshHome: tmpHome(),
+    dshBin: 'dsh',
+    modelKey: () => 'sk-unused-0000000',
+    connection: () => (reads++, { key: 'sk-conn-key-000000', baseUrl: 'http://127.0.0.1:7/anthropic' }),
+    createHarness,
+  })
+  await ex.send({ key: '/w/build', nonce: 'c1', prompt: '做事', spec: { model: 'deepseek-flash', write: 'worktree', cwd: '/w', profile: bare }, ask: async q => q.items.map(() => '') })
+  assert.deepEqual([created[0]!.key, created[0]!.baseUrl, reads], ['sk-conn-key-000000', 'http://127.0.0.1:7/anthropic', 1])
+  await ex.close()
+})

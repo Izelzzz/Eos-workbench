@@ -311,15 +311,15 @@ export class Chats {
     return { ok: false, cause: 'upstream', error, chat: this.o.chats.summary(id)! }
   }
 
-  /**
-   * 最后一条是用户的话、后面没有结果：那次调用没做完（平台重启或进程被杀）。向执行器认领回复，认领不到就记下来。
-   * 执行器出错（例如建不起来）时什么都不记、返回原因：不是"没有回复"，修好之后下一句还能认领。
-   */
   /** 对话的执行器：建对话时记下的；没有记下的旧对话在能改默认执行器之前的默认执行器里。 */
   private executorOf(id: string): string | undefined {
     return this.o.chats.executorOf(id) ?? this.o.routing?.previousDefault()
   }
 
+  /**
+   * 最后一条是用户的话、后面没有结果：那次调用没做完（平台重启或进程被杀）。向执行器认领回复，认领不到就记下来。
+   * 执行器出错（例如建不起来）时什么都不记、返回原因：不是"没有回复"，修好之后下一句还能认领。
+   */
   private async recover(id: string): Promise<string | undefined> {
     const last = this.o.chats.log(id).at(-1)
     if (last?.role !== 'user') return

@@ -59,7 +59,8 @@ export class Executors implements Executor {
 
   /** 执行器做不到这次调用的能力面时直接报错，不交给它（执行器自己也不该悄悄忽略，这里是兜底）。 */
   async send(p: { key: string; spec: AgentSpec; prompt: string; nonce: string; ask: AskHandler; onEvent?: (e: TraceEvent) => void }): Promise<Reply> {
-    const name = p.spec.executor ?? this.default
+    // 只写了模型、没写执行器（例如改进提案的模板）：模型名是按能改默认执行器之前的默认执行器写的，交给它
+    const name = p.spec.executor ?? (p.spec.model !== undefined && this.routing !== undefined ? this.routing.previousDefault() : this.default)
     const problem = checkExecutor(name, needsOf(p.spec.profile), this.kinds)
     if (problem !== undefined) throw new Error(problem)
     const model = p.spec.model ?? this.routing?.defaultModel(name)
