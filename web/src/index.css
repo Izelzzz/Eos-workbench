@@ -14,6 +14,7 @@
 @source "./shell";
 @source "./workbench";
 @source "./chats";
+@source "./task";
 @import "./tokens.css";
 
 /* 能滚动但不显示滚动条（工作台「等你处理」的卡片列，按设计稿） */

@@ -118,6 +118,11 @@ test('lists tasks and returns a detail with the trace tree, replaying calls reco
       d.trace.children.map(n => n.id),
       'the detail carries the flow graph of the task’s workflow snapshot, one node per stage',
     )
+    assert.deepEqual(
+      d.outputs.map(o => o.node),
+      d.trace.children.flatMap(n => (n.meta['验收检查']?.includes('文件') ? [n.id] : [])),
+      'outputs list the files the workflow asks each stage to deliver',
+    )
     await fetch(`${s.base}/api/tasks/t1`)
     assert.equal(s.replayed.length, 1, 'replay of a finished call is cached')
   } finally {
