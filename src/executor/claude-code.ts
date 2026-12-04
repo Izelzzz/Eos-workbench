@@ -18,18 +18,17 @@ import { zeroUsage } from '../engine/types.ts'
 import { asUser, withoutCaps, type CheckUser } from '../runner/check-user.ts'
 import type { TraceEvent } from '../trace/types.ts'
 import type { ToolGroup } from '../workflow/types.ts'
-import { anthropicBaseUrl, Upstream } from './claude-code-upstream.ts'
+import { addressValue, keyValue } from '../models/services.ts'
+import { Upstream } from './claude-code-upstream.ts'
 import { confined, landlockProbe, type LandlockEnforcement } from './landlock.ts'
-import type { AgentMcp, AgentProfile, AgentSpec, AskHandler, Capabilities, Executor, ExecutorContext, ExecutorKind, FailureHint, Health, HealthItem, ModelKeySpec, Reply } from './types.ts'
+import { serviceFacts, serviceItems, type ServiceFacts } from './service-health.ts'
+import type { AgentMcp, AgentProfile, AgentSpec, AskHandler, Capabilities, Executor, ExecutorContext, ExecutorKind, FailureHint, Health, HealthItem, Reply } from './types.ts'
 import { isHttpMcp } from './types.ts'
 
 export const NAME = 'claude-code'
 
 /** 角色没写 model 时用的模型。 */
 export const DEFAULT_MODEL = 'claude-sonnet-5-5'
-
-/** Claude Code 要的模型 key：凭据存储里叫 anthropic，或者平台启动时的 ANTHROPIC_API_KEY。只交给平台的上游，不交给 Claude Code 进程。 */
-export const MODEL_KEY: ModelKeySpec = { credential: 'anthropic', env: 'ANTHROPIC_API_KEY', label: 'Anthropic API key' }
 
 /**
  * 工具组到 Claude Code 工具名（PoC 的默认工具表，poc/claude-code/README.md）。TaskStop 停后台命令和子 agent，两组都放。
@@ -346,8 +345,8 @@ export type ClaudeCodeOptions = {
   home: string
   /** 模型 key：每次转发时取，在 Web 上换了 key 之后的请求就用新的。只交给上游。 */
   modelKey: () => string
-  /** 模型接口地址（anthropicBaseUrl）。 */
-  target: string
+  /** 模型服务的接口地址：每次调用开始时取，这次调用的请求都转发到这里。 */
+  target: string | (() => string)
   env?: NodeJS.ProcessEnv
   /** agent 的用户（部署镜像里设置）：Claude Code 进程以它运行，会话目录属于它。 */
   agentUser?: CheckUser
@@ -364,7 +363,7 @@ export class ClaudeCodeExecutor implements Executor {
   private enforcement: LandlockEnforcement | undefined
 
   constructor(private readonly o: ClaudeCodeOptions) {
-    this.upstream = new Upstream(o.target)
+    this.upstream = new Upstream()
   }
 
   get sessionsRoot(): string {
@@ -504,6 +503,7 @@ export class ClaudeCodeExecutor implements Executor {
     if (enforcement === 'unusable') throw new Error('这台机器上 Landlock 用不了：Claude Code 执行器只在 Landlock 下运行 agent，拒绝这次调用（见 eos doctor 的「Claude Code 沙箱」一项）')
     // 没有 key 时不起进程：先取一次，取不到就报错（转发时还会每次重新取）
     this.o.modelKey()
+    const target = typeof this.o.target === 'string' ? this.o.target : this.o.target()
     const id = sessionIdFor(p.key)
     const log = await this.readLog(id)
     if (log !== undefined) {
@@ -521,7 +521,7 @@ export class ClaudeCodeExecutor implements Executor {
     const set = this.running.get(where) ?? new Set()
     set.add(entry)
     this.running.set(where, set)
-    const grant = this.upstream.grant(this.o.modelKey)
+    const grant = this.upstream.grant(this.o.modelKey, target)
     const stderr = { tail: '' }
     const exited: Promise<void>[] = []
     try {
@@ -648,13 +648,9 @@ export type ClaudeCodeFacts = {
   /** SDK 和它带的 Claude Code 版本；没装好时 missing。 */
   install: { version: string } | { missing: true }
   landlock: LandlockEnforcement
-  modelKey: { source: 'credentials' | 'env' | 'missing' } | { source: 'error'; error: string }
-  credentialsUsable: boolean
-  /** EOS_ANTHROPIC_BASE_URL：没设置时没有；设了时是主机，或者校验失败的原因。 */
-  baseUrl?: { kind: 'ok'; host: string; official: boolean } | { kind: 'invalid'; error: string }
+  /** 用的模型服务：key 的来源（没有 key 本身）和接口地址。 */
+  service: ServiceFacts
 }
-
-const OFFICIAL_HOST = 'api.anthropic.com'
 
 /**
  * 不是每个部署都用 Claude Code：没准备好的地方只提示（warn），不拦下平台启动，并且只在 eos doctor 里列出。
@@ -668,26 +664,7 @@ export const claudeCodeHealth = (f: ClaudeCodeFacts): Health => {
       ? { name: 'Claude Code', status: 'ok', detail: f.install.version }
       : note('Claude Code', '没有安装，或安装不完整：用 claude-code 执行器的角色跑不起来', '在仓库目录运行 npm install'),
   )
-  const key = MODEL_KEY
-  switch (f.modelKey.source) {
-    case 'credentials':
-      items.push({ name: key.label, status: 'ok', detail: `来自凭据存储（凭据 ${key.credential}）` })
-      break
-    case 'env':
-      items.push({ name: key.label, status: 'ok', detail: `来自环境变量 ${key.env}（凭据存储里没有 ${key.credential}）` })
-      break
-    case 'missing':
-      items.push(
-        note(
-          key.label,
-          `没有设置：用 claude-code 执行器的角色跑不起来${f.credentialsUsable ? '' : '（平台加密凭据用的密钥用不了，凭据存储存不进凭据，见「凭据主密钥」一项）'}`,
-          `在 Web 的「凭据」页添加名为 ${key.credential}、类型为「模型 API key」的凭据；或在启动平台的环境里设置 ${key.env}=<你的 key>`,
-        ),
-      )
-      break
-    case 'error':
-      items.push(note(key.label, `凭据存储里的 ${key.credential} 读不出来：${f.modelKey.error}`, `修好或删掉这条凭据后重新录入`))
-  }
+  items.push(...serviceItems(f.service, { strict: false, who: ` ${NAME} 执行器` }))
   items.push(
     f.landlock === 'full'
       ? { name: 'Claude Code 沙箱', status: 'ok', detail: 'Landlock：agent 只能写自己的会话目录和 /tmp，可写的 agent 还能写自己的 worktree；读不到别的进程的环境，各任务共用 /tmp' }
@@ -695,11 +672,6 @@ export const claudeCodeHealth = (f: ClaudeCodeFacts): Health => {
         ? note('Claude Code 沙箱', 'Landlock，但内核的 Landlock 版本较旧，只能限制一部分写操作', '换用较新的内核')
         : note('Claude Code 沙箱', 'Landlock 用不了：Claude Code 执行器拒绝调用', '使用启用了 Landlock 的 Linux 内核（5.13 以上，LSM 列表里有 landlock）'),
   )
-  if (f.baseUrl !== undefined) {
-    if (f.baseUrl.kind === 'invalid') items.push({ name: 'Anthropic 接口地址', status: 'fail', detail: f.baseUrl.error, fix: '改正环境变量 EOS_ANTHROPIC_BASE_URL；用官方接口时删掉它' })
-    else if (!f.baseUrl.official)
-      items.push(note('Anthropic 接口地址', `EOS_ANTHROPIC_BASE_URL 指向 ${f.baseUrl.host}：模型请求和 Anthropic API key 都会发到这台主机`, '确认这是你信任的网关；不需要时删掉它'))
-  }
   // Landlock 用不了时执行器拒绝调用，agent 不会在沙箱外运行。
   return { items, sandboxed: true }
 }
@@ -717,43 +689,24 @@ export const installFact = (root: string, platform: string = process.platform, a
   }
 }
 
-const baseUrlFact = (env: NodeJS.ProcessEnv): Pick<ClaudeCodeFacts, 'baseUrl'> => {
-  if ((env.EOS_ANTHROPIC_BASE_URL ?? '') === '') return {}
-  try {
-    const host = new URL(anthropicBaseUrl(env)).host
-    return { baseUrl: { kind: 'ok', host, official: host === OFFICIAL_HOST } }
-  } catch (e) {
-    return { baseUrl: { kind: 'invalid', error: (e as Error).message } }
-  }
-}
-
 export const claudeCodeFacts = (ctx: ExecutorContext, landlock: () => LandlockEnforcement = landlockProbe): ClaudeCodeFacts => {
-  const k = ctx.modelKey()
   return {
     install: installFact(ctx.root),
     landlock: landlock(),
-    modelKey: k.source === 'credentials' || k.source === 'env' ? { source: k.source } : k,
-    credentialsUsable: ctx.credentialsUsable,
-    ...baseUrlFact(ctx.env),
+    service: serviceFacts(ctx.service(), ctx.credentialsUsable),
   }
-}
-
-const currentKey = (ctx: ExecutorContext): string => {
-  const k = ctx.modelKey()
-  if (k.source === 'credentials' || k.source === 'env') return k.value
-  throw new Error(k.source === 'error' ? `Anthropic API key 读不出来：${k.error}` : `没有可用的 Anthropic API key：凭据存储里没有 ${MODEL_KEY.credential}，也没有设置 ${MODEL_KEY.env}`)
 }
 
 /** Claude Code 的错误怎么修：key 在哪设置、模型接口是哪个主机。 */
 export const FAILURE_HINTS: FailureHint[] = [
   {
     test: /\b401\b|unauthori[sz]ed|invalid[ _-]?(x-)?api[ _-]?key|authentication/i,
-    fix: `Anthropic API key 无效或过期：在 Web 的「凭据」页更新 ${MODEL_KEY.credential}，或改启动平台的环境变量 ${MODEL_KEY.env} 后重启平台`,
+    fix: 'Anthropic API key 无效或过期：在 Web 的「凭据」页更新 anthropic，或改启动平台的环境变量 ANTHROPIC_API_KEY 后重启平台',
   },
   { test: /credit balance|billing|\b402\b/i, fix: 'Anthropic 账户余额不足：充值后重试' },
   {
     test: /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up|network|(connection|socket|other side) closed|转发到模型接口失败/i,
-    fix: `连不上模型服务：检查平台所在机器的网络和代理设置（能否访问 ${OFFICIAL_HOST}，或 EOS_ANTHROPIC_BASE_URL 指向的地址）`,
+    fix: '连不上模型服务：检查平台所在机器的网络和代理设置（能否访问 api.anthropic.com，或 EOS_ANTHROPIC_BASE_URL 指向的地址）',
   },
   { test: /Landlock 用不了/, fix: '这台机器上 Landlock 用不了：换用启用了 Landlock 的 Linux 内核（5.13 以上），或者让这个角色改用别的执行器' },
   { test: /Claude Code 出错|没有给出这一轮的结果就退出/, fix: 'Claude Code 进程意外退出：直接重试；反复出现时看日志里 Claude Code 的报错' },
@@ -762,13 +715,15 @@ export const FAILURE_HINTS: FailureHint[] = [
 export const claudeCode: ExecutorKind = {
   name: NAME,
   capabilities: CAPABILITIES,
-  modelKey: MODEL_KEY,
+  api: 'anthropic',
+  defaultService: 'anthropic',
+  defaultModel: DEFAULT_MODEL,
   failureHints: FAILURE_HINTS,
   create: ctx =>
     new ClaudeCodeExecutor({
       home: join(ctx.dataDir, NAME),
-      modelKey: () => currentKey(ctx),
-      target: anthropicBaseUrl(ctx.env),
+      modelKey: () => keyValue(ctx.service()),
+      target: () => addressValue(ctx.service()),
       env: ctx.env,
       ...(ctx.agentUser === undefined ? {} : { agentUser: ctx.agentUser }),
     }),

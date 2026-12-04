@@ -1,6 +1,6 @@
 // 执行器接口：引擎、runner、对话 agent 只认这个接口。每种执行器在 src/executor/ 下自己的文件里实现它，
 // 在 registry.ts 里按名字登记；别的模块不知道有哪些执行器。
-import type { ModelKey } from '../credentials/model-key.ts'
+import type { ModelApi, ServiceState } from '../models/services.ts'
 import type { Usage } from '../engine/types.ts'
 import type { CheckUser } from '../runner/check-user.ts'
 import type { TraceEvent } from '../trace/types.ts'
@@ -140,31 +140,33 @@ export type HealthItem = { name: string; status: HealthStatus; detail: string; f
  */
 export type Health = { items: HealthItem[]; sandboxed: boolean; agentUser?: string }
 
-/**
- * 执行器要的模型 key：凭据存储里的名字、平台启动时从环境变量里取走的变量名、在 doctor 里显示的名字。
- * 平台按这个声明取 key、交给执行器；key 怎么交给执行器自己的进程（环境变量、配置）由执行器决定。
- */
-export type ModelKeySpec = { credential: string; env: string; label: string }
-
 /** 平台交给执行器的环境：建执行器和自检都只用这些。 */
 export type ExecutorContext = {
   /** Eos 的安装目录（package.json、node_modules 所在）。 */
   root: string
   dataDir: string
   env: NodeJS.ProcessEnv
-  /** 这个执行器声明的模型 key 现在的来源和值（凭据存储优先，环境变量其次）：每次取都重新读，在 Web 上换了 key 之后取到的是新的。 */
-  modelKey: () => ModelKey
+  /**
+   * 这个执行器用的模型服务现在的地址、key 的来源和值（凭据存储优先，环境变量其次）：每次取都重新解析，
+   * 在 Web 上换了 key 之后取到的是新的。key 怎么交给执行器自己的进程由执行器决定（ADR-009「谁能读到模型 key」）。
+   */
+  service: () => ServiceState
   /** 平台的凭据存储能不能存取凭据（设置了有效的主密钥）。不能时，自检里说清凭据存储里为什么没有执行器要的 key。 */
   credentialsUsable: boolean
   /** agent 用的系统用户（部署镜像里设置）；没有设置时 undefined。 */
   agentUser?: CheckUser
 }
 
-/** 注册表里的一种执行器：名字、能做到的能力面、要的模型 key、认得的错误、怎么建、怎么自检。 */
+/**
+ * 注册表里的一种执行器：名字、能做到的能力面、能接哪种模型接口、认得的错误、怎么建、怎么自检。
+ * api：能接的模型接口类型（src/models/services.ts）；defaultService：没有另外选时用哪家模型服务；defaultModel：角色没写 model 时用的模型。
+ */
 export type ExecutorKind = {
   name: string
   capabilities: Capabilities
-  modelKey: ModelKeySpec
+  api: ModelApi
+  defaultService: string
+  defaultModel: string
   failureHints: FailureHint[]
   create(ctx: ExecutorContext): Executor
   health(ctx: ExecutorContext): Health

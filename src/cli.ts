@@ -9,11 +9,12 @@ import type { NodeId } from './workflow/types.ts'
 import { formatMetrics, taskMetrics } from './engine/metrics.ts'
 import { formatReport, report } from './engine/report.ts'
 import type { Task } from './engine/types.ts'
-import { checkExecutor, Executors, healthOf, modelKeySpecs } from './executor/registry.ts'
-import type { ExecutorContext, ExecutorKind, ModelKeySpec } from './executor/types.ts'
+import { checkExecutor, Executors, healthOf } from './executor/registry.ts'
+import type { ExecutorContext, ExecutorKind } from './executor/types.ts'
+import { BUILTIN_SERVICES, findService, keyEnvs, resolveService, type ModelService, type ServiceState } from './models/services.ts'
 import { explainOtherKey, takeMasterKey, type MasterKeyState } from './credentials/key.ts'
 import { resolveMasterKey } from './credentials/key-file.ts'
-import { resolveModelKey, takeKeyEnv, type ModelKey } from './credentials/model-key.ts'
+import { takeKeyEnv } from './credentials/model-key.ts'
 import { knownSecrets, redacting, redactText } from './credentials/redact.ts'
 import { Credentials } from './credentials/store.ts'
 import { LOCAL_OWNER } from './credentials/types.ts'
@@ -83,8 +84,8 @@ const dataDir = resolve(values.data ?? process.env.EOS_HOME ?? join(homedir(), '
 // 主密钥最先定下：设置了 EOS_MASTER_KEY 就读出并从 process.env 删掉，之后起的任何子进程（执行器、git、检查命令）都继承不到它；
 // 没有设置时用数据目录里的密钥文件，没有就生成（key-file.ts）。只看帮助时不碰数据目录。
 const masterKey: MasterKeyState = values.help || positionals[0] === undefined ? (takeMasterKey(process.env), { kind: 'fail', error: '只显示帮助' }) : resolveMasterKey(process.env, dataDir)
-// 环境变量里的模型 key 也一样（每个执行器声明自己的变量）：读出后删掉，只交给那个执行器，git 和检查命令都拿不到。
-const envModelKeys = new Map(modelKeySpecs().map(s => [s.env, takeKeyEnv(process.env, s.env)]))
+// 环境变量里的模型 key 也一样（每家模型服务声明自己的变量）：读出后删掉，只交给用那家服务的执行器，git 和检查命令都拿不到。
+const envModelKeys = new Map(keyEnvs().map(name => [name, takeKeyEnv(process.env, name)]))
 const dbPath = join(dataDir, 'eos.db')
 const openCredentials = () =>
   masterKey.kind === 'ok'
@@ -104,18 +105,18 @@ const staleCredentials = (): { name: string; explain: string }[] => {
   }
 }
 /**
- * 启动时的模型 key（给启动检查和 doctor 看）。凭据存储先于环境变量；数据库还不存在时（第一次运行）凭据存储一定是空的，不为此建数据目录。
- * 数据库打不开（损坏、没有权限）时记成读不出来，由检查项报出，而不是直接崩溃。
+ * 启动时一家模型服务的状态（给启动检查和 doctor 看）。key 凭据存储先于环境变量；数据库还不存在时（第一次运行）凭据存储一定是空的，不为此建数据目录。
+ * 数据库打不开（损坏、没有权限）时 key 记成读不出来，由检查项报出，而不是直接崩溃。
  */
-const startupModelKey = (spec: ModelKeySpec): ModelKey => {
-  const fromEnv = envModelKeys.get(spec.env)
-  if (!existsSync(dbPath)) return resolveModelKey(undefined, spec.credential, fromEnv)
+const startupService = (svc: ModelService): ServiceState => {
+  const at = (credentials: Credentials | undefined) => resolveService(svc, { credentials, envKeys: envModelKeys, env: process.env })
+  if (!existsSync(dbPath)) return at(undefined)
   let c: Credentials | undefined
   try {
     c = openCredentials()
-    return resolveModelKey(c, spec.credential, fromEnv)
+    return at(c)
   } catch (e) {
-    return { source: 'error', error: `打不开凭据存储（${dbPath}）：${(e as Error).message}` }
+    return { ...at(undefined), key: { source: 'error', error: `打不开凭据存储（${dbPath}）：${(e as Error).message}` } }
   } finally {
     c?.close()
   }
@@ -134,18 +135,25 @@ const NEEDS_ENV = new Set(['run', 'resume', 'retry', 'correct', 'improve', 'web'
 const checkUser = resolveCheckUser(process.env)
 /** 执行器进程和 agent 的用户（部署镜像里设置 EOS_AGENT_USER，由执行器切换过去）。设置错了由启动检查拦下。 */
 const agentUser = resolveCheckUser(process.env, undefined, AGENT_USER_ENV)
-/** 交给执行器的环境。modelKey 按执行器声明的那条取，由调用方给：启动检查看启动时的状态，运行时每次重新读凭据存储。 */
+/** 执行器用哪家模型服务：现在是它声明的默认那家。 */
+const serviceOf = (kind: ExecutorKind): ModelService => {
+  const svc = findService(BUILTIN_SERVICES, kind.defaultService)
+  if (svc === undefined) throw new Error(`执行器「${kind.name}」要的模型服务「${kind.defaultService}」不存在`)
+  if (svc.api !== kind.api) throw new Error(`执行器「${kind.name}」接不了模型服务「${svc.name}」的接口`)
+  return svc
+}
+/** 交给执行器的环境。模型服务的状态由调用方解析：启动检查看启动时的状态，运行时每次重新读凭据存储。 */
 const executorContext =
-  (modelKey: (spec: ModelKeySpec) => ModelKey) =>
+  (service: (svc: ModelService) => ServiceState) =>
   (kind: ExecutorKind): ExecutorContext => ({
     root: ROOT,
     dataDir,
     env: process.env,
-    modelKey: () => modelKey(kind.modelKey),
+    service: () => service(serviceOf(kind)),
     credentialsUsable: masterKey.kind === 'ok',
     ...(agentUser.kind === 'ok' ? { agentUser: agentUser.user } : {}),
   })
-const startupChecks = () => evaluate(gather({ root: ROOT, dataDir, executors: healthOf(executorContext(startupModelKey)), masterKey, staleCredentials: staleCredentials(), checkUser, agentUser }))
+const startupChecks = () => evaluate(gather({ root: ROOT, dataDir, executors: healthOf(executorContext(startupService)), masterKey, staleCredentials: staleCredentials(), checkUser, agentUser }))
 if (positionals[0] === 'doctor' && !values.help) {
   const items = startupChecks()
   say(`Eos 环境检查（数据目录 ${dataDir}）\n${formatItems(items)}`)
@@ -222,7 +230,7 @@ const decide = (pass: boolean) => {
 const proposalId = (): number => (/^\d{1,15}$/.test(positionals[1] ?? '') ? Number(positionals[1]) : fail('需要提案号（数字），见 eos proposals'))
 
 /** 注册表里的执行器：角色按 executor 选，用到时才建。模型 key 每次取都重新读凭据存储（Web 上换了 key 之后起的进程就用新的）。 */
-const executor = () => redacting(new Executors(executorContext(spec => resolveModelKey(credentials, spec.credential, envModelKeys.get(spec.env)))), redact)
+const executor = () => redacting(new Executors(executorContext(svc => resolveService(svc, { credentials, envKeys: envModelKeys, env: process.env }))), redact)
 
 /** 在本进程里运行一个任务直到结束（或在 --no-wait 时停在需要用户回答的地方）。 */
 const run = async (id: string | ((sup: Supervisor) => Promise<string>)) => {

@@ -26,11 +26,12 @@
 
 ```mermaid
 flowchart TB
-  cli["src/cli.ts<br/>只建注册表"] --> reg["Executors（registry.ts）<br/>按 spec.executor 分派"]
+  cli["src/cli.ts<br/>建注册表、解析模型服务"] --> reg["Executors（registry.ts）<br/>按 spec.executor 分派"]
   runner["runner、supervisor"] --> red["redacting()<br/>遮蔽凭据"]
   chat["对话 agent、改进提案"] --> red
   red --> reg
-  reg -- "按 ModelKeySpec 取 key" --> creds[("凭据存储<br/>+ 启动时取走的环境变量")]
+  cli -- "按执行器用的模型服务解析地址和 key" --> svc["模型服务<br/>src/models/services.ts"]
+  svc --> creds[("凭据存储<br/>+ 启动时取走的环境变量")]
   reg -- "建（第一次用到时）" --> dsh["dsh 执行器<br/>dsh.ts"]
   reg -- "建（第一次用到时）" --> cc["Claude Code 执行器<br/>claude-code.ts"]
   dsh --> dshp["dsh 进程<br/>环境里有 DeepSeek key"]
@@ -46,10 +47,10 @@ flowchart TB
 | 方面 | 设计 |
 |---|---|
 | 接口 | `Executor`：`send`、`findReply`、`traceOf`、`release`、`close`，可选的 `failureHint` |
-| 登记 | `ExecutorKind`：名字、能力面、模型 key、失败的修法、怎么建、怎么自检。`EXECUTORS` 的第一个是默认执行器 |
+| 登记 | `ExecutorKind`：名字、能力面、能接的模型接口类型、默认的模型服务和模型、失败的修法、怎么建、怎么自检。`EXECUTORS` 的第一个是默认执行器 |
 | 选执行器 | 角色、Agent 模板写 `executor`；对话建时定下，记在 `chats` 表的 `executor` 列。不写时用默认执行器 |
 | 能力面 | 和执行器无关的 `AgentProfile`；执行器声明 `Capabilities`，平台用 `checkExecutor` 提前核对 |
-| 模型 key | 执行器声明 `ModelKeySpec`；平台按它取 key，交给执行器的是取 key 的函数 |
+| 模型服务 | 执行器声明能接哪种接口类型和默认用哪家；平台解析那家服务的地址和 key，交给执行器的是取它们的函数 |
 | 自检 | 执行器的 `health` 给出 `eos doctor` 的几项、是否在沙箱里、能不能以 agent 的用户运行 |
 | 约束 | ESLint 规则：执行器的包只在自己的文件里，执行器的名字只出现在 `src/executor/` 里 |
 
@@ -79,18 +80,34 @@ flowchart TB
 
 **为什么用白名单**：Claude Code 不限制时的工具表里有跨会话消息（`SendMessage`、`ListAgents`）、换工作目录（`EnterWorktree`）这类工具，SDK 升级时工具表会变。只给白名单里的，新出现的工具拿不到。
 
-### 模型 key
+### 模型服务
 
-- 每个执行器声明 `ModelKeySpec`：凭据存储里的名字、启动时从环境变量里取走的变量名、在 doctor 里显示的名字。dsh 是 `deepseek` / `DEEPSEEK_API_KEY`，Claude Code 是 `anthropic` / `ANTHROPIC_API_KEY`。
-- 平台启动时按全部执行器的声明从 `process.env` 里取走这些变量（`takeKeyEnv`）；每次要用时先读凭据存储，没有才用取走的值（`resolveModelKey`，ADR-005）。
-- 执行器拿到的是取 key 的函数，每次调用重新取：在 Web 上换了 key，之后的调用就用新的。
+模型服务是一家模型接口：名字、接口类型、接口地址、key（`src/models/services.ts`）。执行器只声明自己能接哪种接口类型，不自己持有 key 和地址。
+
+| 模型服务 | 接口类型 | 默认地址 | 改地址的环境变量 | key（凭据 / 环境变量） |
+|---|---|---|---|---|
+| DeepSeek | `deepseek` | `https://api.deepseek.com/anthropic` | `EOS_MODEL_BASE_URL` | `deepseek` / `DEEPSEEK_API_KEY` |
+| Anthropic | `anthropic` | `https://api.anthropic.com` | `EOS_ANTHROPIC_BASE_URL` | `anthropic` / `ANTHROPIC_API_KEY` |
+
+| 执行器 | 接口类型 | 默认的模型服务 | 默认模型 |
+|---|---|---|---|
+| dsh | `deepseek` | DeepSeek | `deepseek-flash` |
+| Claude Code | `anthropic` | Anthropic | `claude-sonnet-5-5` |
+
+- 接口类型说的是执行器实际怎么调模型：dsh 的 DeepSeek 适配器用 DeepSeek 的 Anthropic 消息格式接口，换成别家的同格式接口不一定能用，所以单独算一种；Claude Code 用 Anthropic 的消息接口。
+- 平台启动时按全部模型服务声明的变量名从 `process.env` 里取走 key（`takeKeyEnv`）；每次要用时先读凭据存储，没有才用取走的值（`resolveService`，ADR-005）。
+- 接口地址只接受 https，或者发往本机的 http；不带用户名和密码，不带查询参数和片段。改地址的环境变量不合法时这家服务用不了，不悄悄退回默认地址。
+- 执行器拿到的是取服务状态的函数（`ExecutorContext.service`），每次调用重新取：在 Web 上换了 key 之后的调用就用新的。dsh 的地址或 key 变了时重起 dsh 进程；Claude Code 每次调用开始时定下这次转发到哪个地址。
+- 自检里模型服务的两项（key、接口地址）各执行器共用一份（`src/executor/service-health.ts`），key 没有或读不出来时，默认执行器是 `fail`，别的执行器只在 `eos doctor` 里提示；改地址的环境变量不合法时一律是 `fail`。
 - key 怎么交给执行器自己的进程由执行器决定，见「谁能读到模型 key 和 MCP 令牌」。
+
+**为什么拆出模型服务**：同一家服务可以给不同的执行器用，key 和地址只在一处配置；执行器换一家服务时 key 的去向由平台决定，不在执行器里写死。
 
 ### 自检和失败的修法
 
 - `health` 返回 `eos doctor` 的几项（`ok`、`warn`、`fail`）、agent 是否在沙箱里、设置了 agent 的用户时能不能以它运行。
 - 启动前检查（启动 Web 和会跑 agent 的命令之前）里，`fail` 拦下，`warn` 只提示；标了 `doctorOnly` 的只在 `eos doctor` 里列出。
-- dsh 的各项（模型 key、安装、沙箱、`EOS_MODEL_BASE_URL`）没准备好时是 `fail`，平台不启动。所有角色都用 Claude Code 时也一样。
+- dsh 的各项（模型 key、安装、沙箱、DeepSeek 的接口地址）没准备好时是 `fail`，平台不启动。所有角色都用 Claude Code 时也一样。
 - Claude Code 没准备好（没装好、没有 key、没有 Landlock）只在 `eos doctor` 里显示 ⚠，用它的角色在调用时报错。`EOS_ANTHROPIC_BASE_URL` 不合法时是 `fail`。
 - 调用失败时，runner 先问那次调用用的执行器（`failureHint`，来自 `ExecutorKind.failureHints`），执行器认不出时才用 `src/engine/failure.ts` 的通用说法。具体的凭据名、环境变量、模型接口主机只出现在执行器给的修法里。
 
@@ -153,7 +170,7 @@ flowchart TB
 
 ### 加一个执行器要做什么
 
-1. 在 `src/executor/<名字>.ts` 实现 `Executor`，导出一个 `ExecutorKind`：能力面（做不到的如实写 `fixed` 或 `false`）、`ModelKeySpec`、`failureHints`、`create`、`health`。
+1. 在 `src/executor/<名字>.ts` 实现 `Executor`，导出一个 `ExecutorKind`：能力面（做不到的如实写 `fixed` 或 `false`）、接口类型、默认的模型服务和模型、`failureHints`、`create`、`health`。
 2. 在 `registry.ts` 的 `EXECUTORS` 里登记。
 3. 在 `tests/executor-contract.test.ts` 的 `FACTORIES` 里给它一个不调模型的构造。
 4. 在 ESLint 规则里把它的包限定在它自己的文件里，名字加进执行器名字的清单。
@@ -193,10 +210,11 @@ flowchart TB
 | 范围 | 文件 |
 |---|---|
 | 接口和注册表 | `src/executor/types.ts`、`src/executor/registry.ts` |
+| 模型服务 | `src/models/services.ts`、`src/executor/service-health.ts` |
 | 执行器 | `src/executor/dsh.ts`；`src/executor/claude-code.ts`、`src/executor/claude-code-upstream.ts`、`src/executor/landlock.ts` |
-| 用接口的地方 | `src/cli.ts`、`src/runner/supervisor.ts`、`src/runner/runner.ts`、`src/runner/doctor.ts`、`src/chat/chat.ts`、`src/web/chat.ts`、`src/credentials/redact.ts`、`src/credentials/model-key.ts`、`src/engine/failure.ts` |
+| 用接口的地方 | `src/cli.ts`、`src/runner/supervisor.ts`、`src/runner/runner.ts`、`src/runner/doctor.ts`、`src/chat/chat.ts`、`src/web/chat.ts`、`src/credentials/redact.ts`、`src/engine/failure.ts` |
 | 部署 | `deploy/eos`（`/data/claude-code`）、`compose.yaml` |
-| 约束和测试 | `.github/lint/eslint.config.mjs`、`tests/executor-contract.test.ts`、`tests/claude-code-executor.test.ts`、`scripts/fake-model/`、`scripts/e2e-ci.ts`、`.github/workflows/ci.yml` |
+| 约束和测试 | `.github/lint/eslint.config.mjs`、`tests/executor-contract.test.ts`、`tests/claude-code-executor.test.ts`、`tests/models.test.ts`、`scripts/fake-model/`、`scripts/e2e-ci.ts`、`.github/workflows/ci.yml` |
 | 文档 | `docs/deploy.md`「用 Claude Code 执行器」 |
 
 ## 重新评估的条件

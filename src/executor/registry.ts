@@ -4,17 +4,14 @@
 import type { TraceEvent } from '../trace/types.ts'
 import { claudeCode } from './claude-code.ts'
 import { dsh } from './dsh.ts'
-import type { AgentNeeds, AgentSpec, AskHandler, Executor, ExecutorContext, ExecutorKind, Health, ModelKeySpec, Reply } from './types.ts'
+import type { AgentNeeds, AgentSpec, AskHandler, Executor, ExecutorContext, ExecutorKind, Health, Reply } from './types.ts'
 import { needsOf, unmet } from './types.ts'
 
 /** 登记的执行器。第一个是默认执行器：角色没有写 executor 时用它。 */
 export const EXECUTORS: readonly ExecutorKind[] = [dsh, claudeCode]
 
-/** 平台给每种执行器的环境：每种执行器要的模型 key 不一样（ExecutorKind.modelKey）。 */
+/** 平台给每种执行器的环境：每种执行器用的模型服务不一样（ExecutorKind.defaultService）。 */
 export type ContextFor = (kind: ExecutorKind) => ExecutorContext
-
-/** 登记的执行器要的模型 key（去掉重复的）：平台启动时按这些从环境变量里取走 key。 */
-export const modelKeySpecs = (kinds: readonly ExecutorKind[] = EXECUTORS): ModelKeySpec[] => [...new Map(kinds.map(k => [k.modelKey.env, k.modelKey])).values()]
 
 const unknown = (name: string, kinds: readonly ExecutorKind[]): string => `没有名为「${name}」的执行器（可用的：${kinds.map(k => k.name).join('、')}）`
 

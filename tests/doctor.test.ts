@@ -8,7 +8,9 @@ import type { ModelKey } from '../src/credentials/model-key.ts'
 import { Credentials } from '../src/credentials/store.ts'
 import { LOCAL_OWNER } from '../src/credentials/types.ts'
 import { dshFacts, dshHealth, type DshFacts } from '../src/executor/dsh.ts'
+import type { ServiceFacts } from '../src/executor/service-health.ts'
 import type { ExecutorContext } from '../src/executor/types.ts'
+import { BUILTIN_SERVICES, serviceAddress } from '../src/models/services.ts'
 import { atLeast, evaluate, formatItems, gather, type Facts } from '../src/runner/doctor.ts'
 
 const ROOT = join(import.meta.dirname, '..')
@@ -21,7 +23,17 @@ const tmp = () => {
   dirs.push(d)
   return d
 }
-const goodDsh: DshFacts = { install: { version: '0.2.2-rc.5' }, sandbox: { backend: 'bwrap' }, modelKey: { source: 'credentials' }, credentialsUsable: true }
+const GOOD_SERVICE: ServiceFacts = {
+  name: 'DeepSeek',
+  credential: 'deepseek',
+  keyEnv: 'DEEPSEEK_API_KEY',
+  key: { source: 'credentials' },
+  address: { kind: 'ok', host: 'api.deepseek.com', path: '/anthropic', loopback: false, official: true },
+  credentialsUsable: true,
+}
+/** dsh 用的模型服务的事实（改掉其中几项）。 */
+const svc = (p: Partial<ServiceFacts>): ServiceFacts => ({ ...GOOD_SERVICE, ...p })
+const goodDsh: DshFacts = { install: { version: '0.2.2-rc.5' }, sandbox: { backend: 'bwrap' }, service: GOOD_SERVICE }
 /** 平台的事实加上 dsh 的自检（dsh 的事实改掉其中几项）。 */
 const withDsh = (d: Partial<DshFacts>, f: Omit<Facts, 'executors'>): Facts => ({ ...f, executors: [{ name: 'dsh', health: dshHealth({ ...goodDsh, ...d }) }] })
 const platform: Omit<Facts, 'executors'> = {
@@ -38,7 +50,14 @@ const platform: Omit<Facts, 'executors'> = {
 const good: Facts = withDsh({}, platform)
 /** 只测平台那几项时，gather 不带执行器的自检。 */
 const noExecutors: Facts['executors'] = []
-const ctx = (modelKey: ModelKey, env: NodeJS.ProcessEnv = {}): ExecutorContext => ({ root: ROOT, dataDir: tmp(), env, modelKey: () => modelKey, credentialsUsable: true })
+const DEEPSEEK = BUILTIN_SERVICES.find(s => s.id === 'deepseek')!
+const ctx = (modelKey: ModelKey, env: NodeJS.ProcessEnv = {}): ExecutorContext => ({
+  root: ROOT,
+  dataDir: tmp(),
+  env,
+  service: () => ({ service: DEEPSEEK, address: serviceAddress(DEEPSEEK, env), key: modelKey }),
+  credentialsUsable: true,
+})
 
 test('版本比较按主、次、修订号', () => {
   assert.equal(atLeast('24.9.0', '24.9.0'), true)
@@ -67,7 +86,7 @@ test('环境都满足时每项都通过', () => {
 
 test('Node 版本不够是 ⚠（只提示），其余不满足是 ✗；每项都写清怎么修', () => {
   const bad: Facts = withDsh(
-    { modelKey: { source: 'missing' }, sandbox: { backend: 'none' }, install: { missing: true } },
+    { service: svc({ key: { source: 'missing' } }), sandbox: { backend: 'none' }, install: { missing: true } },
     {
       node: '22.23.5',
       nodeRequired: '>=24.9.0',
@@ -95,10 +114,10 @@ test('Node 版本不够是 ⚠（只提示），其余不满足是 ✗；每项�
   assert.match(text, /✗ DeepSeek API key：凭据存储里没有 deepseek，也没有设置环境变量 DEEPSEEK_API_KEY\n  怎么修：在 Web 的「凭据」页添加名为 deepseek/)
   // 密钥用不了时凭据存储存不进凭据：说清楚为什么里面没有
   assert.match(
-    formatItems(evaluate(withDsh({ modelKey: { source: 'missing' }, credentialsUsable: false }, platform))),
+    formatItems(evaluate(withDsh({ service: svc({ key: { source: 'missing' }, credentialsUsable: false }) }, platform))),
     /✗ DeepSeek API key：凭据存储里没有 deepseek：平台加密凭据用的密钥用不了（见「凭据主密钥」一项），凭据存储存不进凭据；也没有设置环境变量 DEEPSEEK_API_KEY\n  怎么修：/,
   )
-  assert.equal(dshFacts({ ...ctx({ source: 'missing' }), credentialsUsable: false }).credentialsUsable, false)
+  assert.equal(dshFacts({ ...ctx({ source: 'missing' }), credentialsUsable: false }).service.credentialsUsable, false)
   assert.match(text, /✗ 凭据主密钥：EOS_MASTER_KEY 不是 base64 编码\n  怎么修：平台用一把密钥加密保存凭据，没有设置 EOS_MASTER_KEY 时自己生成/)
   assert.match(text, /✗ git：找不到 git 命令/)
   assert.match(text, /✗ 数据目录：\/srv\/eos：没有写权限（EACCES）\n  怎么修：用 --data/)
@@ -258,19 +277,19 @@ test('gather：设置了检查命令的用户时真的切换一次；系统里�
 
 test('模型 key 显示来源：凭据存储、环境变量；读不出来时是 ✗，不悄悄改用环境变量', () => {
   assert.match(formatItems(evaluate(good)), /✓ DeepSeek API key：来自凭据存储（凭据 deepseek）/)
-  assert.match(formatItems(evaluate(withDsh({ modelKey: { source: 'env' } }, platform))), /✓ DeepSeek API key：来自环境变量 DEEPSEEK_API_KEY（凭据存储里没有 deepseek）/)
+  assert.match(formatItems(evaluate(withDsh({ service: svc({ key: { source: 'env' } }) }, platform))), /✓ DeepSeek API key：来自环境变量 DEEPSEEK_API_KEY（凭据存储里没有 deepseek）/)
   assert.match(
-    formatItems(evaluate(withDsh({ modelKey: { source: 'error', error: '凭据 deepseek 解密失败' } }, platform))),
+    formatItems(evaluate(withDsh({ service: svc({ key: { source: 'error', error: '凭据 deepseek 解密失败' } }) }, platform))),
     /✗ DeepSeek API key：凭据存储里的 deepseek 读不出来：凭据 deepseek 解密失败\n  怎么修：/,
   )
 })
 
 test('dsh 的自检：读 dsh 版本；只记 key 的来源，不带值；入口配置错了时是 ✗', () => {
   const d = dshFacts(ctx({ source: 'credentials', value: 'sk-secret-value' }))
-  assert.deepEqual(d.modelKey, { source: 'credentials' })
+  assert.deepEqual(d.service.key, { source: 'credentials' })
   assert.ok(!JSON.stringify(d).includes('sk-secret-value'))
   assert.match('version' in d.install ? d.install.version : '', /^0\.2\.2/)
-  assert.deepEqual(dshFacts(ctx({ source: 'missing' })).modelKey, { source: 'missing' })
+  assert.deepEqual(dshFacts(ctx({ source: 'missing' })).service.key, { source: 'missing' })
   const launcher = dshFacts(ctx({ source: 'missing' }, { EOS_DSH_LAUNCHER: join(tmp(), 'no-such-launcher') }))
   assert.match('error' in launcher.install ? launcher.install.error : '', /EOS_DSH_LAUNCHER=.*这个文件不存在/)
   assert.equal(dshHealth(launcher).items.find(i => i.name === 'dsh')?.status, 'fail', '启动前拦下，而不是等到第一次调用才失败')
@@ -421,28 +440,28 @@ test('自动生成和 EOS_MASTER_KEY 来回换：doctor 和读凭据的报错指
 })
 
 test('模型接口地址：没设置时不显示；官方接口通过并显示路径；本机地址只在 doctor 里提示；别的主机提示 key 会发过去；格式不对时拦下', () => {
-  const item = (f: Partial<DshFacts>) => evaluate(withDsh(f, platform)).find(i => i.name === '模型接口地址')
+  const item = (f: Partial<DshFacts>) => evaluate(withDsh(f, platform)).find(i => i.name === 'DeepSeek 接口地址')
   assert.equal(item({}), undefined)
-  const official = item({ modelBaseUrl: { kind: 'ok', host: 'api.deepseek.com', path: '/anthropic', loopback: false } })!
+  const official = item({ service: svc({ address: { kind: 'ok', host: 'api.deepseek.com', path: '/anthropic', loopback: false, official: true, env: 'EOS_MODEL_BASE_URL' } }) })!
   assert.equal(official.status, 'ok')
   assert.match(official.detail, /api\.deepseek\.com\/anthropic/)
-  const local = item({ modelBaseUrl: { kind: 'ok', host: '127.0.0.1:40137', path: '/anthropic', loopback: true } })!
+  const local = item({ service: svc({ address: { kind: 'ok', host: '127.0.0.1:40137', path: '/anthropic', loopback: true, official: false, env: 'EOS_MODEL_BASE_URL' } }) })!
   assert.deepEqual([local.status, local.doctorOnly], ['warn', true])
-  const other = item({ modelBaseUrl: { kind: 'ok', host: 'gateway.example:8443', path: '/a', loopback: false } })!
+  const other = item({ service: svc({ address: { kind: 'ok', host: 'gateway.example:8443', path: '/a', loopback: false, official: false, env: 'EOS_MODEL_BASE_URL' } }) })!
   assert.deepEqual([other.status, other.doctorOnly], ['warn', undefined])
   assert.match(other.detail, /gateway\.example:8443.*模型 key/)
-  assert.equal(item({ modelBaseUrl: { kind: 'invalid', error: 'EOS_MODEL_BASE_URL 里不能带用户名和密码' } })?.status, 'fail')
+  assert.equal(item({ service: svc({ address: { kind: 'invalid', env: 'EOS_MODEL_BASE_URL', error: 'EOS_MODEL_BASE_URL 里不能带用户名和密码' } }) })?.status, 'fail')
 })
 
 test('dsh 的自检按 EOS_MODEL_BASE_URL 收集解析后的主机，官方主机的判断不被大小写、端口、相似的主机名骗过；错误里不带原始地址', () => {
-  const run = (value: string | undefined) => dshFacts(ctx({ source: 'missing' }, value === undefined ? {} : { EOS_MODEL_BASE_URL: value })).modelBaseUrl
+  const run = (value: string | undefined) => dshFacts(ctx({ source: 'missing' }, value === undefined ? {} : { EOS_MODEL_BASE_URL: value })).service.address
   const status = (value: string) => {
     const u = run(value)
-    return evaluate(withDsh(u === undefined ? {} : { modelBaseUrl: u }, platform)).find(i => i.name === '模型接口地址')!.status
+    return evaluate(withDsh({ service: svc({ address: u }) }, platform)).find(i => i.name === 'DeepSeek 接口地址')!.status
   }
-  assert.equal(run(undefined), undefined)
-  assert.deepEqual(run('https://gateway.example:8443/anthropic'), { kind: 'ok', host: 'gateway.example:8443', path: '/anthropic', loopback: false })
-  assert.deepEqual(run('http://127.0.0.1:12345/anthropic'), { kind: 'ok', host: '127.0.0.1:12345', path: '/anthropic', loopback: true })
+  assert.deepEqual(run(undefined), { kind: 'ok', host: 'api.deepseek.com', path: '/anthropic', loopback: false, official: true })
+  assert.deepEqual(run('https://gateway.example:8443/anthropic'), { kind: 'ok', host: 'gateway.example:8443', path: '/anthropic', loopback: false, official: false, env: 'EOS_MODEL_BASE_URL' })
+  assert.deepEqual(run('http://127.0.0.1:12345/anthropic'), { kind: 'ok', host: '127.0.0.1:12345', path: '/anthropic', loopback: true, official: false, env: 'EOS_MODEL_BASE_URL' })
   // 大小写和默认端口不影响判断（主机名拼出来写，免得被密钥扫描当成 key）
   const mixedCase = ['API', 'DeepSeek', 'com'].join('.')
   assert.equal(status(`https://${mixedCase}:443/anthropic`), 'ok')

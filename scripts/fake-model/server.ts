@@ -1,5 +1,5 @@
 // 假模型的 HTTP 服务：实现 dsh 用的 Anthropic Messages 接口（POST <base>/v1/messages，SSE 流式返回），回复由 script.ts 决定。
-// 平台经 EOS_MODEL_BASE_URL 指向这里，作为 DEEPSEEK_BASE_URL 交给 dsh（见 src/executor/dsh.ts 的 modelBaseUrl）。
+// 平台经 EOS_MODEL_BASE_URL 指向这里，作为 DEEPSEEK_BASE_URL 交给 dsh（DeepSeek 这家模型服务的地址，见 src/models/services.ts）。
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { decide, type Reply, type Request } from './script.ts'

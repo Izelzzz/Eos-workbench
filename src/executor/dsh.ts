@@ -19,26 +19,12 @@ import { zeroUsage } from '../engine/types.ts'
 import type { DeepSeekHarness as Harness, HarnessSession } from '../../vendor/dsh-sdk-client/index.ts'
 import { DeepSeekHarness } from '../../vendor/dsh-sdk-client/index.ts'
 import type { DeepSeekHarnessOptions } from '../../vendor/dsh-sdk-client/types.ts'
-import type { ModelKey } from '../credentials/model-key.ts'
+import { addressValue, keyValue } from '../models/services.ts'
+import { serviceFacts, serviceItems, type ServiceFacts } from './service-health.ts'
 import { AGENT_USER_ENV, asUser, type CheckUser } from '../runner/check-user.ts'
 import type { TraceEvent } from '../trace/types.ts'
 import type { ToolGroup } from '../workflow/types.ts'
-import type {
-  AgentMcp,
-  AgentProfile,
-  AgentQuestion,
-  AgentSpec,
-  AskHandler,
-  Capabilities,
-  Executor,
-  ExecutorContext,
-  ExecutorKind,
-  FailureHint,
-  Health,
-  HealthItem,
-  ModelKeySpec,
-  Reply,
-} from './types.ts'
+import type { AgentMcp, AgentProfile, AgentQuestion, AgentSpec, AskHandler, Capabilities, Executor, ExecutorContext, ExecutorKind, FailureHint, Health, HealthItem, Reply } from './types.ts'
 import { isHttpMcp } from './types.ts'
 
 export const PROVIDER = 'deepseek-official'
@@ -46,10 +32,10 @@ export const PROVIDER = 'deepseek-official'
 /** 角色没写 model 时用的模型。 */
 export const DEFAULT_MODEL = 'deepseek-flash'
 
-/** dsh 要的模型 key：凭据存储里叫 deepseek，或者平台启动时的 DEEPSEEK_API_KEY；交给 dsh 进程的也是这个环境变量（见 agentEnv）。 */
-export const MODEL_KEY: ModelKeySpec = { credential: 'deepseek', env: 'DEEPSEEK_API_KEY', label: 'DeepSeek API key' }
-const MODEL_KEY_CREDENTIAL = MODEL_KEY.credential
-const MODEL_KEY_ENV = MODEL_KEY.env
+/** dsh 从这个环境变量读模型 key（profile 里 apiKeyEnv 的值）：平台经它把模型服务的 key 交给 dsh 进程（见 agentEnv）。 */
+export const KEY_ENV = 'DEEPSEEK_API_KEY'
+/** dsh 从这个环境变量读模型接口地址：平台把模型服务的地址经它交给 dsh 进程。 */
+const BASE_URL_ENV = 'DEEPSEEK_BASE_URL'
 
 /**
  * dsh 能做到的能力面：每个工具组都能按插件行整组关掉（GROUP_ROWS），能关掉全部自带工具（BUILTIN_TOOL_ROWS）
@@ -452,34 +438,14 @@ export const AGENT_ENV_KEEP: readonly string[] = [
 export const agentEnvAllowed = (name: string): boolean => AGENT_ENV_KEEP.includes(name) || name.startsWith('LC_')
 
 /**
- * 模型接口地址：平台自己的配置 EOS_MODEL_BASE_URL，校验后作为 DEEPSEEK_BASE_URL 交给 dsh（dsh 把模型 key 发到这个地址）。
- * 不直接放行 DEEPSEEK_BASE_URL：这个常见的变量名可能是服务器上为别的程序设的，原样放行会把 key 发到平台没批准过的地址。
- * 只接受 https，或者发往本机的 http（CI 的确定性 E2E 用它连本机的假模型，见 scripts/fake-model/）。
+ * 交给 dsh 进程的环境：白名单里的变量，加上模型服务的 key 和地址。地址由平台按模型服务的定义核对过（src/models/services.ts）；
+ * 不直接放行环境里的 DEEPSEEK_BASE_URL：这个常见的变量名可能是服务器上为别的程序设的，原样放行会把 key 发到平台没批准过的地址。
  */
-export const modelBaseUrl = (env: NodeJS.ProcessEnv): string | undefined => {
-  const raw = env.EOS_MODEL_BASE_URL
-  if (raw === undefined || raw === '') return undefined
-  // 报错里不带原始地址：地址里可能写了用户名和密码
-  let url: URL
-  try {
-    url = new URL(raw)
-  } catch {
-    throw new Error('EOS_MODEL_BASE_URL 不是合法的地址')
-  }
-  if (url.username !== '' || url.password !== '') throw new Error('EOS_MODEL_BASE_URL 里不能带用户名和密码')
-  const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
-  if (url.protocol === 'https:' || (url.protocol === 'http:' && loopback)) return url.href
-  throw new Error(`EOS_MODEL_BASE_URL 只能是 https 地址，或者本机的 http 地址（现在是 ${url.protocol}//${url.host}）`)
-}
-
-export const agentEnv = (env: NodeJS.ProcessEnv, modelKey: string): NodeJS.ProcessEnv => {
-  const base = modelBaseUrl(env)
-  return {
-    ...Object.fromEntries(Object.entries(env).filter(([k, v]) => v !== undefined && agentEnvAllowed(k))),
-    ...(base === undefined ? {} : { DEEPSEEK_BASE_URL: base }),
-    [MODEL_KEY_ENV]: modelKey,
-  }
-}
+export const agentEnv = (env: NodeJS.ProcessEnv, modelKey: string, baseUrl?: string): NodeJS.ProcessEnv => ({
+  ...Object.fromEntries(Object.entries(env).filter(([k, v]) => v !== undefined && agentEnvAllowed(k))),
+  ...(baseUrl === undefined ? {} : { [BASE_URL_ENV]: baseUrl }),
+  [KEY_ENV]: modelKey,
+})
 
 export const sessionIdFor = (key: string): string => `session-${createHash('sha256').update(key).digest('hex').slice(0, 32)}`
 
@@ -664,6 +630,8 @@ export class DshExecutor implements Executor {
       dshBin: string
       /** 模型 API key：每次调用前取一次；和这个工作目录的 dsh 进程启动时用的不一样（在 Web 上换了或删了），就关掉旧进程用新 key 重起。只交给 dsh 进程，dsh 不会把它传给 agent 的工具子进程。 */
       modelKey: () => string
+      /** 模型接口地址：和 key 一样每次调用前取一次，变了就重起进程。平台总是给（模型服务的默认地址和 dsh 自己的默认地址相同，有测试核对）；不给时 dsh 用它自己的默认地址。 */
+      baseUrl?: () => string
       /** 从中按白名单挑出交给 dsh 的变量；默认是平台进程的环境。 */
       env?: NodeJS.ProcessEnv
       /** 测试用：替换真正启动 dsh 进程的构造。 */
@@ -676,7 +644,7 @@ export class DshExecutor implements Executor {
     },
   ) {}
 
-  private harness(spec: AgentSpec, modelKey: string, keyId: string): Harness {
+  private harness(spec: AgentSpec, modelKey: string, baseUrl: string | undefined, keyId: string): Harness {
     const route = `${spec.cwd}|${spec.model ?? DEFAULT_MODEL}|${spec.effort ?? ''}|${profileHash(spec.profile)}`
     let h = this.harnesses.get(route)?.h
     if (h === undefined) {
@@ -700,7 +668,7 @@ export class DshExecutor implements Executor {
           provider: PROVIDER,
           model: spec.model ?? DEFAULT_MODEL,
           ...(spec.effort === undefined ? {} : { reasoningEffort: spec.effort as never }),
-          env: agentEnv(this.opts.env ?? process.env, modelKey),
+          env: agentEnv(this.opts.env ?? process.env, modelKey, baseUrl),
           initializeTimeoutMs: 60_000,
           onUserQuestion: async (req, { signal }) => this.answer(req.sessionId, req.questions, signal),
         })
@@ -862,21 +830,26 @@ export class DshExecutor implements Executor {
   private async session(key: string, spec: AgentSpec): Promise<HarnessSession> {
     const id = sessionIdFor(key)
     let modelKey: string
+    let baseUrl: string | undefined
     try {
       modelKey = this.opts.modelKey()
+      baseUrl = this.opts.baseUrl?.()
     } catch (e) {
       // key 被删了（或读不出来）：没有调用在跑的进程都关掉，不让它们继续拿着旧 key，再报错。
       await this.releaseIdle(() => true, spec.cwd)
       throw e
     }
-    const keyId = createHmac('sha256', this.keySalt).update(modelKey).digest('hex')
+    // 地址也算进指纹：换了模型服务的地址，和换 key 一样重起进程
+    const keyId = createHmac('sha256', this.keySalt)
+      .update(`${baseUrl ?? ''}\0${modelKey}`)
+      .digest('hex')
     // 换了 key：没有调用在跑的旧 key 进程都关掉（包括别的工作目录的），之后的调用用新 key 重起，会话从日志续接。
     // 有调用在跑的进程（例如 agent 在等用户回答）等它的调用结束后，下一次调用时再换；在那之前，同一个工作目录里并发进来的调用也还用这个旧 key 进程（不打断在跑的调用）。
     if ([...this.harnesses.values()].some(v => v.keyId !== keyId)) await this.releaseIdle(v => v.keyId !== keyId, spec.cwd)
     const known = this.open.get(id)
     if (known !== undefined) return known.s
     await this.closing.get(spec.cwd)
-    const h = this.harness(spec, modelKey, keyId)
+    const h = this.harness(spec, modelKey, baseUrl, keyId)
     let s: HarnessSession
     // 读日志失败（不是没有日志）时这里抛错：不能当成新会话，否则会跳过续接和下面的工作区核对。
     const raw = this.rawLog(id)
@@ -980,12 +953,8 @@ export type DshFacts = {
   install: { version: string } | { missing: true } | { error: string }
   /** dsh 实际会用的沙箱（探测得出，不是只看装没装）。 */
   sandbox: DshSandbox
-  /** 模型 API key 的来源：只有来源，没有 key 本身。 */
-  modelKey: { source: 'credentials' | 'env' | 'missing' } | { source: 'error'; error: string }
-  /** 凭据存储能不能存取凭据（设置了主密钥）。 */
-  credentialsUsable: boolean
-  /** EOS_MODEL_BASE_URL：没设置时没有这一项；设了时是解析后的主机、路径和是否本机，或者校验失败的原因（不含原始地址）。 */
-  modelBaseUrl?: { kind: 'ok'; host: string; path: string; loopback: boolean } | { kind: 'invalid'; error: string }
+  /** 用的模型服务：key 的来源（没有 key 本身）和接口地址。 */
+  service: ServiceFacts
   /** 设置了 agent 的用户时：dsh 的入口（EOS_DSH_LAUNCHER）设没设。切换用户由入口做，没有入口时 dsh 还是平台的用户。 */
   agentUser?: { name: string; launcher: boolean }
 }
@@ -1025,64 +994,6 @@ const sandboxItem = (f: DshFacts): HealthItem => {
   }
 }
 
-const MODEL_KEY_FIX = `在 Web 的「凭据」页添加名为 ${MODEL_KEY_CREDENTIAL}、类型为「模型 API key」的凭据；或在启动平台的环境里设置 ${MODEL_KEY_ENV}=<你的 key>`
-
-/** 凭据存储优先；里面没有才用环境变量。只检查有没有，不检查是否有效。 */
-const modelKeyItem = (f: DshFacts): HealthItem => {
-  const name = MODEL_KEY.label
-  switch (f.modelKey.source) {
-    case 'credentials':
-      return { name, status: 'ok', detail: `来自凭据存储（凭据 ${MODEL_KEY_CREDENTIAL}）` }
-    case 'env':
-      return { name, status: 'ok', detail: `来自环境变量 ${MODEL_KEY_ENV}（凭据存储里没有 ${MODEL_KEY_CREDENTIAL}）` }
-    case 'missing':
-      return {
-        name,
-        status: 'fail',
-        // 平台的密钥用不了时凭据存储存不进凭据：说清楚为什么里面没有，免得以为是存了没读到
-        detail: f.credentialsUsable
-          ? `凭据存储里没有 ${MODEL_KEY_CREDENTIAL}，也没有设置环境变量 ${MODEL_KEY_ENV}`
-          : `凭据存储里没有 ${MODEL_KEY_CREDENTIAL}：平台加密凭据用的密钥用不了（见「凭据主密钥」一项），凭据存储存不进凭据；也没有设置环境变量 ${MODEL_KEY_ENV}`,
-        fix: MODEL_KEY_FIX,
-      }
-    case 'error':
-      return { name, status: 'fail', detail: `凭据存储里的 ${MODEL_KEY_CREDENTIAL} 读不出来：${f.modelKey.error}`, fix: `修好或删掉这条凭据后重新录入；删掉后会改用环境变量 ${MODEL_KEY_ENV}` }
-  }
-}
-
-/** 官方的模型接口主机：EOS_MODEL_BASE_URL 指向它时不用提示 */
-const OFFICIAL_MODEL_HOST = 'api.deepseek.com'
-
-/** 模型接口地址：设成别的主机时，模型请求和模型 key 都会发到那里，部署时误设或被人改了要能马上看到。 */
-const modelBaseUrlItem = (f: DshFacts): HealthItem[] => {
-  const name = '模型接口地址'
-  if (f.modelBaseUrl === undefined) return []
-  if (f.modelBaseUrl.kind === 'invalid') {
-    return [{ name, status: 'fail', detail: f.modelBaseUrl.error, fix: '改正环境变量 EOS_MODEL_BASE_URL（https 地址，或本机的 http 地址，不带用户名和密码）；用官方接口时删掉它' }]
-  }
-  const u = f.modelBaseUrl
-  if (u.host === OFFICIAL_MODEL_HOST) return [{ name, status: 'ok', detail: `EOS_MODEL_BASE_URL 指向官方接口 ${u.host}${u.path}` }]
-  // 本机地址（例如 CI 的假模型、本机的网关）：key 不出这台机器，只在 eos doctor 里提示，免得每次启动都打印、让人习惯忽略提示
-  return u.loopback
-    ? [
-        {
-          name,
-          status: 'warn',
-          detail: `EOS_MODEL_BASE_URL 指向本机的 ${u.host}${u.path}：模型请求和模型 key 会发给本机上的这个服务`,
-          fix: '确认它是你在本机运行的模型网关或测试服务',
-          doctorOnly: true,
-        },
-      ]
-    : [
-        {
-          name,
-          status: 'warn',
-          detail: `EOS_MODEL_BASE_URL 指向 ${u.host}，不是官方接口：模型请求和模型 key 都会发到这台主机`,
-          fix: '确认这是你信任的模型网关；不需要时删掉 EOS_MODEL_BASE_URL，改用官方接口',
-        },
-      ]
-}
-
 const installItem = (f: DshFacts): HealthItem =>
   'version' in f.install
     ? { name: 'dsh', status: 'ok', detail: f.install.version }
@@ -1091,23 +1002,10 @@ const installItem = (f: DshFacts): HealthItem =>
       : { name: 'dsh', status: 'fail', detail: f.install.error, fix: '改正 EOS_DSH_LAUNCHER，或去掉它直接用装好的 dsh' }
 
 export const dshHealth = (f: DshFacts): Health => ({
-  items: [modelKeyItem(f), sandboxItem(f), ...modelBaseUrlItem(f), installItem(f)],
+  items: [...serviceItems(f.service, { strict: true, who: ' dsh 执行器' }), sandboxItem(f), installItem(f)],
   sandboxed: f.sandbox.backend !== 'none',
   ...(f.agentUser === undefined || f.agentUser.launcher ? {} : { agentUser: `设置了 ${AGENT_USER_ENV}，但没有设置 EOS_DSH_LAUNCHER：dsh 不会切换到 ${f.agentUser.name}，还是平台的用户` }),
 })
-
-const LOOPBACK = ['127.0.0.1', 'localhost', '[::1]']
-
-const modelBaseUrlFact = (env: NodeJS.ProcessEnv): Pick<DshFacts, 'modelBaseUrl'> => {
-  try {
-    const url = modelBaseUrl(env)
-    if (url === undefined) return {}
-    const u = new URL(url)
-    return { modelBaseUrl: { kind: 'ok', host: u.host, path: u.pathname, loopback: LOOPBACK.includes(u.hostname) } }
-  } catch (e) {
-    return { modelBaseUrl: { kind: 'invalid', error: (e as Error).message } }
-  }
-}
 
 const installFact = (ctx: ExecutorContext): DshFacts['install'] => {
   const version = dshInstall(ctx.root)?.version
@@ -1121,34 +1019,24 @@ const installFact = (ctx: ExecutorContext): DshFacts['install'] => {
 }
 
 export const dshFacts = (ctx: ExecutorContext): DshFacts => {
-  const k: ModelKey = ctx.modelKey()
   return {
     install: installFact(ctx),
     sandbox: dshSandbox(),
-    modelKey: k.source === 'credentials' || k.source === 'env' ? { source: k.source } : k,
-    credentialsUsable: ctx.credentialsUsable,
-    ...modelBaseUrlFact(ctx.env),
+    service: serviceFacts(ctx.service(), ctx.credentialsUsable),
     ...(ctx.agentUser === undefined ? {} : { agentUser: { name: ctx.agentUser.name, launcher: (ctx.env.EOS_DSH_LAUNCHER ?? '') !== '' } }),
   }
-}
-
-/** 每起一个 dsh 进程时重新取模型 key：在 Web 上添加、替换或删除 deepseek 凭据后，之后起的进程就用新的。 */
-const currentKey = (ctx: ExecutorContext): string => {
-  const k = ctx.modelKey()
-  if (k.source === 'credentials' || k.source === 'env') return k.value
-  throw new Error(k.source === 'error' ? `模型 API key 读不出来：${k.error}` : `没有可用的模型 API key：凭据存储里没有 ${MODEL_KEY_CREDENTIAL}，也没有设置 ${MODEL_KEY_ENV}`)
 }
 
 /** dsh 的错误怎么修：key 在哪设置、模型接口是哪个主机。 */
 export const FAILURE_HINTS: FailureHint[] = [
   {
     test: /\b401\b|unauthori[sz]ed|invalid[ _-]?api[ _-]?key|authentication/i,
-    fix: `DeepSeek API key 无效或过期：在 Web 的「凭据」页更新 ${MODEL_KEY_CREDENTIAL}，或改启动平台的环境变量 ${MODEL_KEY_ENV} 后重启平台`,
+    fix: 'DeepSeek API key 无效或过期：在 Web 的「凭据」页更新 deepseek，或改启动平台的环境变量 DEEPSEEK_API_KEY 后重启平台',
   },
   { test: /\b402\b|insufficient[ _]balance|余额/i, fix: 'DeepSeek 账户余额不足：充值后重试' },
   {
     test: /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up|network|(connection|socket|other side) closed/i,
-    fix: `连不上模型服务：检查平台所在机器的网络和代理设置（能否访问 ${OFFICIAL_MODEL_HOST}，或 EOS_MODEL_BASE_URL 指向的地址）`,
+    fix: '连不上模型服务：检查平台所在机器的网络和代理设置（能否访问 api.deepseek.com，或 EOS_MODEL_BASE_URL 指向的地址）',
   },
   { test: /runtime exited|process (exited|terminated)|exited with code|SIGKILL|SIGTERM|进程(退出|崩溃)|进程.*被关闭/i, fix: 'agent 进程意外退出：直接重试；反复出现时看日志里 dsh 的报错' },
 ]
@@ -1156,7 +1044,9 @@ export const FAILURE_HINTS: FailureHint[] = [
 export const dsh: ExecutorKind = {
   name: 'dsh',
   capabilities: CAPABILITIES,
-  modelKey: MODEL_KEY,
+  api: 'deepseek',
+  defaultService: 'deepseek',
+  defaultModel: DEFAULT_MODEL,
   failureHints: FAILURE_HINTS,
   create: ctx => {
     const bin = dshEntry(ctx.env, ctx.root)
@@ -1164,7 +1054,9 @@ export const dsh: ExecutorKind = {
     return new DshExecutor({
       dshHome: join(ctx.dataDir, 'dsh'),
       dshBin: bin,
-      modelKey: () => currentKey(ctx),
+      // 每起一个 dsh 进程时重新取：在 Web 上添加、替换或删除 key 后，之后起的进程就用新的
+      modelKey: () => keyValue(ctx.service()),
+      baseUrl: () => addressValue(ctx.service()),
       env: ctx.env,
       // dsh 以 agent 的用户运行时，会话目录只有它能读。
       ...(ctx.agentUser === undefined ? {} : { readSessionLog: readSessionLogAs(ctx.agentUser, SESSION_LOG_FILE) }),

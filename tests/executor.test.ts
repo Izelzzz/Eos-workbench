@@ -28,6 +28,7 @@ import {
   turnOutcome,
 } from '../src/executor/dsh.ts'
 import type { AgentProfile, AgentQuestion } from '../src/executor/types.ts'
+import { BUILTIN_SERVICES } from '../src/models/services.ts'
 
 const user = (text: string, time: number) => ({ type: 'user/message', time, data: { content: [{ type: 'text', text }] } })
 const assistant = (text: string, time: number, usage = { inputTokens: 5, outputTokens: 2, cacheReadTokens: 100, cacheWriteTokens: 0 }) => ({
@@ -160,25 +161,9 @@ test('the dsh entry is the installed dsh, or the launcher the image names (which
   assert.throws(() => dshEntry({ EOS_DSH_LAUNCHER: '/nonexistent/dsh-launch.mjs' }, root), /EOS_DSH_LAUNCHER=\/nonexistent\/dsh-launch\.mjs，但这个文件不存在/)
 })
 
-test('the model endpoint comes only from the platform setting EOS_MODEL_BASE_URL (https, or http on this machine); a stray DEEPSEEK_BASE_URL is dropped', () => {
+test('dsh gets the model key and the address the platform resolved for its model service; a stray DEEPSEEK_BASE_URL in the environment is dropped', () => {
   assert.deepEqual(agentEnv({ DEEPSEEK_BASE_URL: 'http://elsewhere/anthropic', DEEPSEEK_FILES_API_TIMEOUT: '1' }, 'k'), { DEEPSEEK_API_KEY: 'k' })
-  for (const ok of ['https://gateway.example/anthropic', 'http://127.0.0.1:8080/anthropic', 'http://localhost:1/anthropic', 'http://[::1]:1/anthropic']) {
-    assert.deepEqual(agentEnv({ EOS_MODEL_BASE_URL: ok }, 'k'), { DEEPSEEK_BASE_URL: ok, DEEPSEEK_API_KEY: 'k' }, ok)
-  }
-  assert.throws(() => agentEnv({ EOS_MODEL_BASE_URL: 'http://relay.internal/anthropic' }, 'k'), /只能是 https 地址，或者本机的 http 地址/)
-  assert.throws(() => agentEnv({ EOS_MODEL_BASE_URL: 'not a url' }, 'k'), /不是合法的地址/)
-  // 用户名和密码：拒绝，而且报错里不带它们
-  assert.throws(
-    () => agentEnv({ EOS_MODEL_BASE_URL: 'https://user:secret-pw@gateway.example/anthropic' }, 'k'),
-    (e: Error) => /不能带用户名和密码/.test(e.message) && !e.message.includes('secret-pw'),
-  )
-  assert.throws(
-    () => agentEnv({ EOS_MODEL_BASE_URL: 'http://user:secret-pw@relay.internal/anthropic' }, 'k'),
-    (e: Error) => !e.message.includes('secret-pw'),
-  )
-  // 交给 dsh 的是解析后的地址：主机名大小写等写法统一
-  assert.equal(agentEnv({ EOS_MODEL_BASE_URL: 'HTTP://LOCALHOST:1/anthropic' }, 'k').DEEPSEEK_BASE_URL, 'http://localhost:1/anthropic')
-  assert.deepEqual(agentEnv({ EOS_MODEL_BASE_URL: '' }, 'k'), { DEEPSEEK_API_KEY: 'k' })
+  assert.deepEqual(agentEnv({ DEEPSEEK_BASE_URL: 'http://elsewhere/anthropic' }, 'k', 'http://127.0.0.1:1/anthropic'), { DEEPSEEK_BASE_URL: 'http://127.0.0.1:1/anthropic', DEEPSEEK_API_KEY: 'k' })
 })
 
 test('without the cache variables (running outside the image) nothing extra is passed, not even empty values', () => {
@@ -278,9 +263,9 @@ test('a live call returns its reply only when the last turn completed, trusting 
 
 /** 假的 dsh 进程：记下启动参数，会话的每轮都正常完成。 */
 const fakeHarnesses = (closeMs = 0, block: (cwd: string | undefined) => Promise<void> | undefined = () => undefined) => {
-  const created: { cwd?: string; processCwd?: string; model?: string; patches?: string[]; key?: string; closed: boolean; resumed: string[] }[] = []
+  const created: { cwd?: string; processCwd?: string; model?: string; patches?: string[]; key?: string; baseUrl?: string; closed: boolean; resumed: string[] }[] = []
   const createHarness = (o: { cwd?: string; processCwd?: string; model?: string; patches?: string[]; env?: NodeJS.ProcessEnv }) => {
-    const rec = { cwd: o.cwd, processCwd: o.processCwd, model: o.model, patches: o.patches, key: o.env?.DEEPSEEK_API_KEY, closed: false, resumed: [] as string[] }
+    const rec = { cwd: o.cwd, processCwd: o.processCwd, model: o.model, patches: o.patches, key: o.env?.DEEPSEEK_API_KEY, baseUrl: o.env?.DEEPSEEK_BASE_URL, closed: false, resumed: [] as string[] }
     created.push(rec)
     const session = (id: string) => ({
       id,
@@ -328,6 +313,67 @@ test('after the model key changes, the next call closes every idle dsh process h
   await send('/data/worktrees/t2', 'c2')
   assert.equal(created[3]!.key, 'sk-new-key-111111')
   await ex.close()
+})
+
+test('after the model service address changes, idle dsh processes are closed and the next call starts one with the new address', async () => {
+  const { created, createHarness } = fakeHarnesses()
+  let base = 'https://api.deepseek.com/anthropic'
+  const ex = new DshExecutor({ dshHome: tmpHome(), dshBin: 'dsh', modelKey: () => 'sk-same-key-000000', baseUrl: () => base, createHarness })
+  const send = (nonce: string) =>
+    ex.send({
+      key: '/data/worktrees/t1/build',
+      nonce,
+      prompt: '做事',
+      spec: { model: 'deepseek-flash', write: 'worktree', cwd: '/data/worktrees/t1', profile: bare },
+      ask: async q => q.items.map(() => ''),
+    })
+  await send('c1')
+  await send('c2')
+  assert.equal(created.length, 1, '地址没变：进程复用')
+  base = 'http://127.0.0.1:9/anthropic'
+  await send('c3')
+  assert.deepEqual(
+    created.map(c => [c.baseUrl, c.closed]),
+    [
+      ['https://api.deepseek.com/anthropic', true],
+      ['http://127.0.0.1:9/anthropic', false],
+    ],
+  )
+  await ex.close()
+})
+
+test('when the model service address is unusable, idle dsh processes are closed and the call fails', async () => {
+  const { created, createHarness } = fakeHarnesses()
+  let bad = false
+  const ex = new DshExecutor({
+    dshHome: tmpHome(),
+    dshBin: 'dsh',
+    modelKey: () => 'sk-same-key-000000',
+    baseUrl: () => {
+      if (bad) throw new Error('EOS_MODEL_BASE_URL 只能是 https 地址')
+      return 'https://api.deepseek.com/anthropic'
+    },
+    createHarness,
+  })
+  const send = (nonce: string) =>
+    ex.send({
+      key: '/data/worktrees/t1/build',
+      nonce,
+      prompt: '做事',
+      spec: { model: 'deepseek-flash', write: 'worktree', cwd: '/data/worktrees/t1', profile: bare },
+      ask: async q => q.items.map(() => ''),
+    })
+  await send('c1')
+  bad = true
+  await assert.rejects(send('c2'), /只能是 https 地址/)
+  assert.equal(created[0]!.closed, true)
+  await ex.close()
+})
+
+test('the default DeepSeek address the platform passes to dsh is the one dsh itself uses', () => {
+  const src = readFileSync(join(import.meta.dirname, '..', 'node_modules', '@deepseek-ai', 'dsh-llm-deepseek', 'lib', 'index.js'), 'utf8')
+  const dshDefault = /const PUBLIC_BASE_URL = "([^"]+)"/.exec(src)?.[1]
+  assert.equal(BUILTIN_SERVICES.find(s => s.id === 'deepseek')!.baseUrl, dshDefault)
 })
 
 test('a key change does not close a process with a call still running; that worktree switches on its next call', async () => {
