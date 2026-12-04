@@ -352,11 +352,11 @@ docker run --rm --volumes-from "$(docker compose ps -aq eos)" -v "$PWD":/backup 
 docker compose start
 ```
 
-备份里有加密的凭据和解开它们的密钥（没有设置 `EOS_MASTER_KEY` 时）。备份文件只有属主能读，不要放到别人能读的地方。
+备份里有加密的凭据和解开它们的密钥（没有设置 `EOS_MASTER_KEY` 时）。备份文件属于 root、只有 root 能读：在宿主机上查看或复制时用 `sudo`；不要放到别人能读的地方。
 
 ### 恢复
 
-`down -v` 会删除现有的数据。执行前先确认备份文件完好：`tar tzf <备份文件>` 能列出 `eos.db`。
+`down -v` 会删除现有的数据。执行前先确认备份文件完好：`sudo tar tzf <备份文件>` 能列出 `eos.db`。
 
 ```bash
 docker compose down -v && docker compose create
@@ -401,7 +401,7 @@ docker compose run --rm -u eos-agent eos rm -rf /data/dsh/process-cwd /data/dsh/
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| 容器不断重启，`docker compose exec` 不可用 | 平台没能启动。常见原因是 `.env` 和凭据页都没有模型 key；或者凭据页里的 `deepseek` 读不出来（换过密钥） | 用 `docker compose logs eos` 或 `docker compose run --rm eos eos doctor` 查看原因。缺模型 key 时补上 `DEEPSEEK_API_KEY`，再执行 `docker compose up -d` |
+| 容器不断重启，`docker compose exec` 不可用 | 平台没能启动。常见原因是 `.env` 和凭据页都没有模型 key；或者凭据页里的 `deepseek` 读不出来（换过密钥） | 用 `docker compose logs eos` 或 `docker compose run --rm eos eos doctor` 查看原因。缺模型 key 时补上 `DEEPSEEK_API_KEY`，再执行 `docker compose up -d`；换过密钥时按下一行处理 |
 | `eos doctor` 的「凭据」为 ⚠，列出几条凭据 | 换过密钥：先用自动生成的、后来设了 `EOS_MASTER_KEY`，或者反过来 | 按这一项写的方法换回原来的密钥后执行 `docker compose up -d`；找不回时删掉这几条凭据，重新录入 |
 | `eos doctor` 的「凭据主密钥」为 ✗ | `/data/secrets` 或其中的密钥文件不属于 `eos`、是符号链接或内容坏了；或者 `EOS_MASTER_KEY` 不是 32 字节的 base64 | 按这一项写的原因修。密钥文件坏了又没有备份时，删掉 `/data/secrets`（`docker compose run --rm -u eos eos rm -r /data/secrets`），平台会重新生成，存过的凭据要重新录入 |
 | 日志里有「切换不到平台用户 eos」，容器不断重启 | `compose.yaml` 里的 `cap_add` 被去掉或不全 | 恢复 `cap_add`（`SETUID`、`SETGID`、`KILL`） |

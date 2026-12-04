@@ -355,17 +355,22 @@ test('Node 版本不够时只提示，命令照常执行；版本够时不提示
   assert.match(r.stderr, /找不到目录/, '通过了启动检查，走到了创建任务')
   const old = !atLeast(process.versions.node, '24.9.0')
   if (old) assert.match(r.stderr, /^启动前检查有提示（照常启动）：\n⚠ Node：/)
-  else assert.doesNotMatch(r.stderr, /启动前检查有提示/)
+  else assert.doesNotMatch(r.stderr, /⚠ Node/)
 })
 
-test('凭据隔离的 ⚠ 只在 doctor 里列出，启动时不提示；没设置 EOS_MASTER_KEY 时 doctor 显示自动生成的密钥', () => {
+test('凭据隔离：设置了 EOS_MASTER_KEY 时 ⚠ 只在 doctor 里列出；用自动生成的密钥文件、agent 和平台同一个用户时启动也提示', () => {
   for (const env of [{ DEEPSEEK_API_KEY: 'k' }, { DEEPSEEK_API_KEY: 'k', EOS_MASTER_KEY: KEY }]) {
     const r = cli(['run', '--repo', join(tmp(), 'not-there'), '--data', join(tmp(), 'data'), '需求'], env)
-    assert.doesNotMatch(r.stderr, /凭据主密钥|凭据隔离/)
+    assert.doesNotMatch(r.stderr, /凭据主密钥/)
+    if ('EOS_MASTER_KEY' in env) assert.doesNotMatch(r.stderr, /凭据隔离/)
+    else assert.match(r.stderr, /⚠ 凭据隔离：agent 和平台是同一个用户，能读到数据目录里的密钥文件/)
     const d = cli(['doctor', '--data', join(tmp(), 'data')], env)
     assert.match(d.stdout, /⚠ 凭据隔离/)
     assert.match(d.stdout, 'EOS_MASTER_KEY' in env ? /✓ 凭据主密钥：来自环境变量/ : /✓ 凭据主密钥：这次启动时由平台自动生成，存在 .*secrets\/master-key/)
   }
+  // 换了独立的 agent 用户（检查命令还没换）时，密钥文件读不到，⚠ 回到只在 doctor 里列出。
+  const agentOnly = evaluate({ ...good, agentUser: { kind: 'ok', name: 'eos-agent' } }).find(i => i.name === '凭据隔离')
+  assert.deepEqual([agentOnly?.status, agentOnly?.doctorOnly], ['warn', true])
 })
 
 test('自动生成和 EOS_MASTER_KEY 来回换：doctor 和读凭据的报错指出哪几条要重新录入、怎么换回去；不泄露密钥', () => {
@@ -394,7 +399,7 @@ test('自动生成和 EOS_MASTER_KEY 来回换：doctor 和读凭据的报错指
   assert.ok(d.put(LOCAL_OWNER, 'deepseek', 'api-key', 'sk-stored-key-0000').ok)
   d.close()
   const without = cli(['doctor', '--data', other], { DEEPSEEK_API_KEY: 'k' })
-  assert.match(without.stdout, /怎么修：deepseek：保存它时用的是另一把密钥（多半是当时设置的 EOS_MASTER_KEY），现在没有设置 EOS_MASTER_KEY，平台用的是自己生成的密钥。把原来的 EOS_MASTER_KEY 设回去后重启平台就能读回来/)
+  assert.match(without.stdout, /怎么修：deepseek：保存它时用的是另一把密钥：当时设置的 EOS_MASTER_KEY，或者之前自动生成、后来被删掉的密钥文件。现在平台用的是自己生成的密钥。当时设置过 EOS_MASTER_KEY 的，把原来的值设回去后重启平台就能读回来/)
   for (const r of [withEnv, back, without]) {
     const out = r.stdout + r.stderr
     assert.ok(!out.includes(KEY) && !out.includes(file.kind === 'ok' ? file.key.key.toString('base64') : 'x') && !out.includes('sk-stored-key-0000'))

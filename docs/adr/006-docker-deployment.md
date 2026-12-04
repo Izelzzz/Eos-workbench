@@ -202,7 +202,7 @@ agent 能写 `/tmp`。平台和 dsh 会加载的缓存如果放在那里，agent
 
 | 目录 | 属主、组、权限 | 设计目的 |
 |---|---|---|
-| `/data/secrets` 和其中的 `master-key` | `eos`，目录 0700、文件 0600。平台每次启动核对属主、不是符号链接，权限变宽时改回去（ADR-005） | 只有平台能读主密钥。`eos-agent`、`eos-check` 和 `docker compose exec` 进来的 root（没有越过文件权限的能力）都读不到 |
+| `/data/secrets` 和其中的 `master-key` | `eos`，目录 0700、文件 0600。平台每次启动核对属主、不是符号链接，权限不是这两个值时改回去（ADR-005） | 只有平台能读主密钥。`eos-agent`、`eos-check` 读不到。`docker compose exec` 进来的 root 直接读不到（没有越过文件权限的能力），但能切换成 `eos` 再读 |
 | `/data/dsh` | `eos`、组 `eos-dsh`、3770（带 sticky 位） | dsh 在里面写会话日志等目录；检查命令不在 `eos-dsh` 组里，进不去 |
 | `/data/dsh/eos-profiles/`（能力面）、`/data/dsh/eos-process-cwd/`（dsh 进程的工作目录） | 平台启动时创建，2755 | `eos-agent` 只读。上一级 `/data/dsh` 的 sticky 位使它不能改名或删除这两个目录；平台写入前还核对它们不是符号链接 |
 | `/data/dsh/mcp-cwd/` | 属于 `eos-agent` | MCP 服务在里面写缓存和日志；平台不往里写 |
@@ -278,7 +278,7 @@ docker compose up -d
 
 - 镜像里没有 `/data/secrets`，升级只替换容器，不碰数据卷里的这个目录。
 - 部署文档的备份和恢复以 root 运行 `tar`，保留属主和权限。
-- 平台每次启动都核对一遍，权限变宽时改回 0700、0600。
+- 平台每次启动都核对一遍，权限不是 0700、0600 时改回去。
 
 #### 模型 key 的来源
 
@@ -468,4 +468,4 @@ GitHub Actions 把镜像发布到 ghcr（`.github/workflows/image.yml`）。目�
 | doctor 报告实际使用的沙箱 | `docs/e2e/deploy-3a-doctor/` |
 | Claude Code 在镜像里：Landlock 可用、以 `eos-agent` 运行、写入范围、读不到真 key 和主密钥、会话目录的权限 | `docs/e2e/claude-code-executor/docker-probe.log` |
 | 检查命令读不到 `eos` 和 root 进程的环境，切换不回 `eos` 或 root | `docs/e2e/deploy-3b-check-user/` |
-| 自动生成的主密钥：`/data/secrets` 的属主和权限；检查命令、agent（沙箱内外）、exec 进去的 root 读不到；升级、备份、恢复到新卷后权限不变宽 | `docs/e2e/master-key-file/` |
+| 自动生成的主密钥：`/data/secrets` 的属主和权限；检查命令、agent（沙箱内外）读不到，exec 进去的 root 直接读不到；升级、备份、恢复到新卷后权限不变宽 | `docs/e2e/master-key-file/` |

@@ -21,7 +21,7 @@ export type KeySource = { kind: 'env'; fileKeyId?: string } | { kind: 'file'; pa
 export type MasterKeyState = { kind: 'ok'; key: MasterKey; source: KeySource } | { kind: 'fail'; error: string }
 
 /** 主密钥用不了时怎么办：eos doctor、Web 的凭据页和代码托管页、凭据存储的报错都用这一份。正常情况下平台自己生成，用户什么都不用做。 */
-export const GENERATE_HINT = `平台用一把密钥加密保存凭据，没有设置 ${MASTER_KEY_ENV} 时自己生成、存在数据目录的 secrets/master-key 里。密钥用不了时，按 eos doctor「凭据主密钥」一项写的原因修好后重启平台：数据目录要能被平台写；密钥文件坏了又找不回原来的内容时，删掉 secrets 目录让平台重新生成，之前存的凭据要重新录入。设置了 ${MASTER_KEY_ENV} 时，它要是 32 字节、base64 编码的值，见 docs/deploy.md「把密钥和数据分开放」`
+export const GENERATE_HINT = `平台用一把密钥加密保存凭据，没有设置 ${MASTER_KEY_ENV} 时自己生成、存在数据目录的 secrets/master-key 里。密钥用不了时，按 eos doctor「凭据主密钥」一项写的原因修好后重启平台：数据目录要能被平台写；密钥文件坏了又找不回原来的内容时，删掉 secrets 目录让平台重新生成，之前存的凭据要重新录入。设置了 ${MASTER_KEY_ENV} 时，它要是 32 字节、base64 编码的值：Docker 部署见 docs/deploy.md「把密钥和数据分开放」；直接运行时用 read -rs ${MASTER_KEY_ENV} 读入，只交给启动平台的那一条命令，不要写进文件或 shell 的启动配置`
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
 
@@ -58,6 +58,6 @@ export const explainOtherKey = (s: KeySource, recordKeyId: string): string => {
       ? recordKeyId === s.fileKeyId
         ? `保存它时平台用的是自己生成的密钥（数据目录里的 secrets/master-key），现在设置了 ${MASTER_KEY_ENV}，用的是另一把。去掉 ${MASTER_KEY_ENV} 后重启平台就能读回来`
         : `保存它时 ${MASTER_KEY_ENV} 是另一个值。把 ${MASTER_KEY_ENV} 改回原来的值后重启平台就能读回来`
-      : `保存它时用的是另一把密钥（多半是当时设置的 ${MASTER_KEY_ENV}），现在没有设置 ${MASTER_KEY_ENV}，平台用的是自己生成的密钥。把原来的 ${MASTER_KEY_ENV} 设回去后重启平台就能读回来`
+      : `保存它时用的是另一把密钥：当时设置的 ${MASTER_KEY_ENV}，或者之前自动生成、后来被删掉的密钥文件。现在平台用的是自己生成的密钥。当时设置过 ${MASTER_KEY_ENV} 的，把原来的值设回去后重启平台就能读回来`
   return `${how}；找不回原来的密钥时，删掉这条凭据重新录入`
 }

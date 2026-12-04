@@ -89,9 +89,11 @@ try {
   // eos 命令要从 root 起：它降到 eos 时带上切换用户的能力，doctor 才测得到检查命令能不能切换到 eos-check。
   let stored: { status: number; body: unknown } | undefined
   if (AUTO_KEY) {
+    if (MODEL_KEY === '') throw new Error('EOS_E2E_AUTO_KEY=1 需要 DEEPSEEK_API_KEY：要把它存进凭据')
     // 用户的做法：页面上保存 key（这里走同一个接口），再从 .env 去掉。值不写进日志。
     stored = await api('/api/credentials', { name: 'deepseek', kind: 'api-key', value: MODEL_KEY })
     log(`POST /api/credentials deepseek → ${stored.status}`)
+    if (stored.status !== 200) throw new Error(`模型 key 没存进凭据：${JSON.stringify(stored.body)}`)
     composeModelKey = ''
     compose('up', '-d', '--force-recreate')
     await until('去掉环境变量里的模型 key 后 Web 服务起来', async () => (await fetch(`${BASE}/api/tasks`)).status === 200, 120_000)

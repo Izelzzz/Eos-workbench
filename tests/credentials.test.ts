@@ -107,7 +107,7 @@ test('换了主密钥读不出来：说是另一把密钥、报出两边的指�
   const explained = new Credentials(path, K2, Date.now, { explainOther: id => explainOtherKey({ kind: 'env', fileKeyId: K1.id }, id) }).get(LOCAL_OWNER, 'deepseek')
   assert.match((explained as { error: string }).error, /去掉 EOS_MASTER_KEY 后重启平台就能读回来/)
   assert.match(explainOtherKey({ kind: 'env' }, K1.id), /把 EOS_MASTER_KEY 改回原来的值/)
-  assert.match(explainOtherKey({ kind: 'file', path: '/x', created: false }, K1.id), /把原来的 EOS_MASTER_KEY 设回去/)
+  assert.match(explainOtherKey({ kind: 'file', path: '/x', created: false }, K1.id), /当时设置的 EOS_MASTER_KEY，或者之前自动生成、后来被删掉的密钥文件/)
 })
 
 const mode = (p: string) => statSync(p).mode & 0o7777
@@ -133,6 +133,11 @@ test('没有设置 EOS_MASTER_KEY：第一次生成密钥文件（目录 0700、
   const fresh = join(tmp(), 'data')
   assert.equal(resolveMasterKey({ [MASTER_KEY_ENV]: Buffer.alloc(32, 3).toString('base64') }, fresh).kind, 'ok')
   assert.equal(existsSync(join(fresh, 'secrets')), false, '设置了环境变量时不生成文件')
+  // 设置了 EOS_MASTER_KEY 时只读文件，不改权限。
+  chmodSync(join(data, 'secrets'), 0o750)
+  assert.equal(resolveMasterKey({ [MASTER_KEY_ENV]: Buffer.alloc(32, 3).toString('base64') }, data).kind, 'ok')
+  assert.equal(mode(join(data, 'secrets')), 0o750)
+  chmodSync(join(data, 'secrets'), 0o700)
   // 格式不对的环境变量：报错，不退回文件。
   const bad = resolveMasterKey({ [MASTER_KEY_ENV]: 'xx' }, data)
   assert.equal(bad.kind, 'fail')

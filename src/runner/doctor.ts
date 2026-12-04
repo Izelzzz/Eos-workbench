@@ -181,11 +181,13 @@ const isolationItem = (f: Facts): Item[] => {
   const detail = `${agentMaster}；${agentModel}；${checks}`
   const ok = f.checkUser.kind === 'ok' && f.agentUser.kind === 'ok' && sandboxed
   if (ok) return [{ name: '凭据隔离', status: 'ok', detail }]
+  // agent 能读到密钥文件时启动也提示：这时保存的凭据 agent 都能解开。其余情况只在 doctor 里列出。
+  const fileReadable = inFile && f.agentUser.kind !== 'ok'
   return [
     {
       name: '凭据隔离',
       status: 'warn',
-      doctorOnly: true,
+      ...(fileReadable ? {} : { doctorOnly: true }),
       detail,
       fix: '用独立的用户运行检查命令和 agent（Docker 部署就是这样，见 docs/deploy.md「用户和权限」），并让沙箱可用；在那之前不要在共用的服务器上保存真实凭据，只在可信的仓库和需求上使用',
     },
