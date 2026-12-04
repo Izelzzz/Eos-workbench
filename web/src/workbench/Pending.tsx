@@ -15,7 +15,7 @@ const NARROW_ANCHOR = 80
 
 /**
  * 等你处理：一件一张卡片，上下滚动、对齐到顶，没有滚动条，底部渐变（宽屏）。
- * 当前那张（顶上的）是实的，其余淡一些；标题右边的下拉和上下按钮跳到某一张。
+ * 每张都是实的（不用先点一下才能操作）；标题右边的下拉和上下按钮跳到某一张，下拉写着当前那张（顶上的）是第几件。
  * 做完一件，卡片淡出、下一张补上，并马上刷新工作台的数据。
  */
 export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () => void }) {
@@ -131,7 +131,8 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
     shown.length > 1 ? (
       <div className="flex min-w-0 items-center gap-1">
         <Menu>
-          <MenuTrigger render={<Button variant="ghost" size="sm" className="min-w-0" />}>
+          {/* 标题可能是一整段理由：下拉跟着左栏收窄、一行省略（按钮默认不收缩） */}
+          <MenuTrigger render={<Button variant="ghost" size="sm" className="min-w-0 shrink" />}>
             <span className="tabular-nums">
               {at + 1} / {shown.length}
             </span>
@@ -141,7 +142,7 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
           <MenuContent>
             {shown.map((i, n) => (
               <MenuItem key={keyOf(i)} lead={String(n + 1)} trail={KIND_LABEL[i.kind]} current={n === at} onClick={() => go(n)}>
-                {titleOf(i)}
+                <span className="inline-block w-full truncate align-bottom">{titleOf(i)}</span>
               </MenuItem>
             ))}
           </MenuContent>
@@ -184,11 +185,7 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
                   key={key}
                   data-card={key}
                   data-leaving={leaving.has(key) || undefined}
-                  className={cn(
-                    'flex-none snap-start transition duration-250 motion-reduce:transition-none',
-                    n !== at && 'lg:opacity-50',
-                    leaving.has(key) && 'pointer-events-none -translate-y-7 scale-98 opacity-0',
-                  )}
+                  className={cn('flex-none snap-start transition duration-250 motion-reduce:transition-none', leaving.has(key) && 'pointer-events-none -translate-y-7 scale-98 opacity-0')}
                   onFocusCapture={() => n !== at && setCurrent(n)}
                 >
                   {i.kind === 'question' ? (
