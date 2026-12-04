@@ -1,0 +1,10 @@
+/* 原型用的基础样式：正式页面里由 styles.css 提供 */
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+}
