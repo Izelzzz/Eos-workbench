@@ -1,0 +1,48 @@
+{
+  "ok": true,
+  "base": "http://127.0.0.1:4620",
+  "hashes": [
+    "#/tasks/t261204080745zuz"
+  ],
+  "widths": [
+    1920,
+    1440,
+    1024,
+    390
+  ],
+  "errors": [],
+  "shots": [
+    {
+      "file": "__tasks_t261204080745zuz-light-1920.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261204080745zuz-light-1440.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261204080745zuz-light-1024.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261204080745zuz-light-390.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261204080745zuz-dark-1920.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261204080745zuz-dark-1440.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261204080745zuz-dark-1024.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261204080745zuz-dark-390.png",
+      "problems": []
+    }
+  ]
+}
