@@ -79,10 +79,16 @@ test('时长的说法：秒、分钟、小时；进位时不出现 60 秒、60 �
   )
 })
 
-test('你做过的决定：回答的提问（调用里的和流程里的）、人在卡点上的结论、修正，按时间先后；agent 的验收不算', () => {
+test('你做过的决定：回答的提问（调用里的和流程里的）、人在卡点上的结论、修正，按时间先后；agent 的验收不算；一组提问的回答已经带着问题时不再重复', () => {
   const t = task({
     nodes: [
       s('plan', 'node', 1, 'ok', [s('c1', 'call', 1, 'ok', [s('c1.q1', 'question', 5, 'ok', [], { output: '用 sum 还是 total？' }), s('c1.a.q1', 'answer', 9, 'ok', [], { output: 'sum' })])]),
+      s('build', 'node', 15, 'ok', [
+        s('c2', 'call', 15, 'ok', [
+          s('c2.q3', 'question', 16, 'ok', [], { output: '1. 【命名】用哪个？\n2. 【边界】NaN 怎么办？' }),
+          s('c2.a.q3', 'answer', 17, 'ok', [], { output: '1. 【命名】用哪个？：sum\n2. 【边界】NaN 怎么办？：抛错' }),
+        ]),
+      ]),
       s('accept', 'node', 20, 'ok', [
         s('accept.decision3', 'note', 30, 'ok', [], { name: '第 1 次验收打回（人）', output: '补测试' }),
         s('accept.decision4', 'note', 31, 'ok', [], { name: '第 1 次验收通过（reviewer）' }),
@@ -97,6 +103,7 @@ test('你做过的决定：回答的提问（调用里的和流程里的）、�
     decisionsOf(t).map(d => [d.node, d.ask, d.answer]),
     [
       ['plan', '用 sum 还是 total？', 'sum'],
+      ['build', '', '1. 【命名】用哪个？：sum\n2. 【边界】NaN 怎么办？：抛错'],
       ['accept', '要不要继续？', '继续'],
       ['accept', '第 1 次验收打回', '补测试'],
       ['accept', '第 2 次验收通过', '通过'],
