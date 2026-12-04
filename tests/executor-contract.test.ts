@@ -188,12 +188,15 @@ test('注册表按 spec.executor 分派，不写时用第一个（默认）；�
   const viaB = await reg.send({ key: 't/review', spec: { ...spec('/w'), executor: 'b' }, prompt: '指定', nonce: 'n1', ask })
   assert.match(viaDefault.text, /^a：/)
   assert.match(viaB.text, /^b：/)
+  // 回复带上跑它的执行器的名字（页面上显示「由 <执行器> · <模型> 运行」）
+  assert.deepEqual([viaDefault.executor, viaB.executor], ['a', 'b'])
   assert.deepEqual(
     made.map(m => [...m.sessions.keys()]),
     [['t/dev'], ['t/review']],
   )
   // 找回时按调用用的执行器交给它；不写名字时是默认执行器
   assert.equal((await reg.findReply('t/review', 'n1', 'b'))?.text, viaB.text)
+  assert.equal((await reg.findReply('t/review', 'n1', 'b'))?.executor, 'b', '找回的回复也带执行器的名字')
   assert.equal((await reg.traceOf('t/review', 'n1', 'b'))[0]?.kind, 'call_start')
   assert.equal(await reg.findReply('t/review', 'n1'), undefined, '默认执行器里没有这个会话')
   await reg.release('/w')

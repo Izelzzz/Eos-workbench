@@ -89,7 +89,8 @@ export type ExecutorCheck = (executor: string | undefined, needs: AgentNeeds) =>
 /** 执行器认得的错误：错误文字 → 怎么修（具体到这个执行器的 key、模型接口、日志）。 */
 export type FailureHint = { test: RegExp; fix: string }
 
-export type Reply = { sessionId: string; text: string; usage: Usage; ms: number; model?: string }
+/** executor：这次调用由哪个执行器跑（注册表里的名字）。由注册表填上，各执行器自己不写 */
+export type Reply = { sessionId: string; text: string; usage: Usage; ms: number; model?: string; executor?: string }
 
 /** 提问里的一个选项：label 是回答时用的文字，description 是选了会怎样（可以没有） */
 export type AskOption = { label: string; description?: string }

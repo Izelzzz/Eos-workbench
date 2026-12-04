@@ -48,6 +48,18 @@ test('runs the workflow to done, committing after every developer turn', async (
   assert.equal(task.sessions.build, `s:${keyOf('t', 'build')}`)
 })
 
+test('each call in the log records the executor and model its reply came from', async () => {
+  ;(reviewOnce as any).n = 0
+  const { store } = setup()
+  const ex = new FakeExecutor(reviewOnce)
+  const send = ex.send.bind(ex)
+  ex.send = async p => ({ ...(await send(p)), executor: 'fake' })
+  const task = await runTask('t', { store, executor: ex, pollMs: 1 })
+  const calls = task.log.filter(e => e.type === 'call')
+  assert.ok(calls.length > 0)
+  assert.ok(calls.every(e => e.type === 'call' && e.executor === 'fake' && e.model === 'deepseek-flash'))
+})
+
 test('afterWrite 报回的越界路径记进日志，并出现在同一会话下一次调用的提示词里', async () => {
   ;(reviewOnce as any).n = 0
   const { store } = setup()

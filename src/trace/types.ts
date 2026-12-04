@@ -25,6 +25,8 @@ export type Span = {
   end?: number
   status: SpanStatus
   model?: string
+  /** 调用的 span 才有：跑这次调用的执行器（注册表里的名字） */
+  executor?: string
   usage?: Usage
   input?: string
   output?: string
