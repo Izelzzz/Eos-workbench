@@ -1,4 +1,4 @@
-# 类型检查、单元测试、构建网页、确定性 E2E、lint、格式化。见 docs/roadmap.md 的 CI 一项。
+# 类型检查、单元测试、构建网页、布局扫描、确定性 E2E、lint、格式化。见 docs/roadmap.md 的 CI 一项。
 # job 名字（typecheck、unit-test、build-web、e2e-fake-model、lint、format）会设成必需检查，改名前先改分支保护。
 # e2e-fake-model-claude-code（Claude Code 的确定性 E2E）是不是必需检查，在分支保护里设。
 # layout-sweep（压力数据下的布局扫描）是不是必需检查，也在分支保护里设。
@@ -109,8 +109,9 @@ jobs:
   # 布局扫描：用压力数据（scripts/stress-fixture.ts：超长标题和路径、几十条记录、带很多卡片的长对话、空状态）打开所有页面，
   # 在 1920/1440/1024/390 宽、亮色暗色下跑共用的布局断言（scripts/lib/layout-check.ts）：横向滚动、固定外壳比窗口高、
   # 内容超出容器、挤成一字一行。不调用模型。见 scripts/layout-sweep.ts。
-  # Playwright 不是项目依赖（本地用环境里预装的那份），这里只为这个 job 装一个锁定的版本：1.63.0（2026-09-04 发布，Apache-2.0），
-  # 和开发环境预装的版本一致；升级时两处一起改。装完浏览器后断开外网，扫描只连本机。
+  # Playwright 不是项目依赖（本地用环境里预装的那份，经 NODE_PATH 找到）。这里照 .github/lint 的做法单独装在 .github/layout-sweep：
+  # 有自己的 package-lock.json（锁定 1.63.0，2026-09-04 发布，Apache-2.0，带完整性校验，依赖扫描看得到），不动项目的 node_modules；
+  # 扫描时同样经 NODE_PATH 找到它。和开发环境预装的版本一致，升级时一起改。装完浏览器后断开外网，扫描只连本机。
   layout-sweep:
     name: layout-sweep
     needs: changes
@@ -128,8 +129,8 @@ jobs:
       - run: npm ci
       - name: 装 Playwright 和 Chromium
         run: |
-          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.63.0
-          npx --no-install playwright install --with-deps chromium
+          npm ci --prefix .github/layout-sweep --ignore-scripts
+          .github/layout-sweep/node_modules/.bin/playwright install --with-deps chromium
       - run: npm run build:web
       - name: 断开外网
         run: |
@@ -140,6 +141,8 @@ jobs:
           done
           if curl -sS --max-time 5 https://registry.npmjs.org >/dev/null 2>&1; then echo '外网还通，没断开'; exit 1; fi
       - name: 布局扫描
+        env:
+          NODE_PATH: ${{ github.workspace }}/.github/layout-sweep/node_modules
         run: node --import tsx scripts/layout-sweep.ts "$RUNNER_TEMP/layout-sweep"
       # 恢复外网：后面上传 artifact、setup-node 保存缓存都要连 GitHub。扫描失败也要恢复
       - name: 恢复外网

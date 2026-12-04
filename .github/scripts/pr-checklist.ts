@@ -178,6 +178,7 @@ export function isGuardFile(path: string): boolean {
     path.startsWith('.github/workflows/') ||
     path.startsWith('.github/scripts/') ||
     path.startsWith('.github/lint/') ||
+    path.startsWith('.github/layout-sweep/') ||
     path.startsWith('.github/codeql/')
   )
 }

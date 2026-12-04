@@ -1,6 +1,8 @@
 # PR #169 的 CI：layout-sweep job 的第一次运行（提交 a13777d）
 # https://github.com/Izelzzz/Eos-workbench/actions/runs/47312617416/job/144971606647
 # 开始 2026-12-04T10:05:41Z，结束 10:12:19Z，结论 success
+# 这是摘录：只留了装 Playwright 的命令、下载浏览器、断开外网的检查、每次扫描的结果和最后的汇总；npm 的安装输出、iptables、apt 安装的输出删掉了（完整日志在上面的链接里，保留 90 天）
+# 注意：这一次的安装方式是 npm install --no-save --no-package-lock，代码评审发现它会不按 lockfile 重新解析项目的依赖，之后改成了单独的 .github/layout-sweep 加 npm ci
 
 2026-12-04T10:06:21.4883597Z ##[group]Run npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.63.0
 2026-12-04T10:07:21.0471042Z Downloading Chrome for Testing 153.0.8010.12 (playwright chromium v1243) from https://cdn.playwright.dev/builds/cft/153.0.8010.12/linux64/chrome-linux64.zip
