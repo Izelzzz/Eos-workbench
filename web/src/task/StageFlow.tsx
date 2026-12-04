@@ -1,7 +1,7 @@
 import { Background, BaseEdge, Controls, Handle, MarkerType, Position, ReactFlow, type Edge, type EdgeProps, type Node, type NodeProps } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import type { FlowGraph } from '../api.ts'
-import { canvasOf, routePath, type CanvasEdge } from '../chats/canvas.ts'
+import { canvasOf, NODE, routePath, type CanvasEdge } from '../chats/canvas.ts'
 import { AccentDot, CheckIcon, cn, XIcon } from '../ui/index.ts'
 import type { StageView } from './model.ts'
 
@@ -68,6 +68,9 @@ export default function StageFlow({ graph, stages, current, onPick }: { graph: F
     position: { x: n.x, y: n.y },
     data: { stage: byId.get(n.id) ?? { id: n.id, state: 'todo', note: '' }, current: n.id === current, onPick },
     draggable: false,
+    // 大小是定的（和 StageCard 的 h-17 w-46 一致）：每次刷新都是新的节点对象，不给大小的话 React Flow 要重新量过才显示
+    width: NODE.w,
+    height: NODE.h,
   }))
   const edges: Edge[] = lines.map(e => ({
     id: e.id,

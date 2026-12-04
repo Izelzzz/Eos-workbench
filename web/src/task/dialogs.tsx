@@ -9,8 +9,10 @@ const RUN_HINT = '没有程序在运行这个任务，点「继续」让它接�
 
 /** 提交一条修正：已完成的任务交给某个 agent 节点，在原来的会话和 worktree 里改，改完只重跑程序检查 */
 export function CorrectionDialog({ task, open, onClose, onDone }: Props) {
-  // 默认交给最后一个 agent 节点（通常是写代码的那个）
-  const [node, setNode] = useState(task.correctable.at(-1) ?? '')
+  // 默认交给最后一个 agent 节点（通常是写代码的那个）。页面可能在任务完成前就打开了（那时还没有可选的节点），
+  // 所以每次渲染时按现在的可选节点算：选过的还在就用它，否则用默认的
+  const [picked, setPicked] = useState<string>()
+  const node = picked !== undefined && task.correctable.includes(picked) ? picked : (task.correctable.at(-1) ?? '')
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -40,7 +42,7 @@ export function CorrectionDialog({ task, open, onClose, onDone }: Props) {
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor="correct-node">交给</FieldLabel>
-            <Select id="correct-node" value={node} onChange={e => setNode(e.target.value)}>
+            <Select id="correct-node" value={node} onChange={e => setPicked(e.target.value)}>
               {task.correctable.map(n => (
                 <option key={n} value={n}>
                   {n}

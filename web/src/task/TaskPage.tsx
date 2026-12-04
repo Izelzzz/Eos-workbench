@@ -82,7 +82,7 @@ export function TaskPage({ route }: { route: TaskRoute }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col lg:flex-row">
       <div className="flex min-w-0 flex-1 flex-col gap-8 px-4 py-5 md:px-10 md:py-8">{LAYOUT.main.map(id => parts[id]())}</div>
-      <aside className="flex min-w-0 flex-none flex-col gap-7 border-t border-line px-4 py-6 md:px-10 lg:w-sm lg:border-t-0 lg:border-l lg:px-7 lg:py-8">{LAYOUT.side.map(id => parts[id]())}</aside>
+      <aside aria-label="任务信息" className="flex min-w-0 flex-none flex-col gap-7 border-t border-line px-4 py-6 md:px-10 lg:w-sm lg:border-t-0 lg:border-l lg:px-7 lg:py-8">{LAYOUT.side.map(id => parts[id]())}</aside>
     </div>
   )
 }
