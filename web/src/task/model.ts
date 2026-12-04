@@ -66,7 +66,11 @@ export const decisionsOf = (t: TaskDetail): Decision[] => {
     node.children.forEach(walk)
     for (const a of all.filter(s => s.kind === 'answer')) {
       const q = all.find(s => s.kind === 'question' && a.id.endsWith(`.a.${s.id.slice(s.id.lastIndexOf('.') + 1)}`))
-      out.push({ node: node.id, at: a.start, ask: q?.output ?? '', answer: a.output ?? '' })
+      const ask = q?.output ?? ''
+      const answer = a.output ?? ''
+      // 一组提问的回答是「序号. 【标题】问题：回答」一行一个，已经带着问题：不再重复列一遍
+      const repeated = ask !== '' && ask.split('\n').every(l => l.trim() === '' || answer.includes(l.trim()))
+      out.push({ node: node.id, at: a.start, ask: repeated ? '' : ask, answer })
     }
     for (const s of node.children.filter(s => s.kind === 'note' && /^第 \d+ 次验收(通过|打回)（人）$/.test(s.name)))
       out.push({ node: node.id, at: s.start, ask: s.name.replace(/（人）$/, ''), answer: s.output ?? (s.name.includes('通过') ? '通过' : '打回') })
