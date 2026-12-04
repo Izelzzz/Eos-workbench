@@ -72,7 +72,8 @@ export const buildStress = (dir: string, { empty = false }: { empty?: boolean } 
 
   // 36 个任务：每三个一组，分别停在 agent 提问、等人验收、进行中
   for (let n = 1; n <= 36; n++) {
-    const id = `t-s${String(n).padStart(2, '0')}`
+    // 和真的任务号一样长：t 加 12 位时间、3 位随机（src/runner/supervisor.ts 的 newId）
+    const id = `t2611281200${String(n).padStart(2, '0')}s${String(n).padStart(2, '0')}`
     const at = min(n * 37)
     const kind = n % 3
     store.create({ id, request: longBody(n), workflow: kind === 2 ? gated : plain, workflowSource: 'y', meta: metaOf(id) }, at)
@@ -93,16 +94,16 @@ export const buildStress = (dir: string, { empty = false }: { empty?: boolean } 
     } else reply(id, 1, `方案：${SENTENCE}`, at + 60_000)
   }
 
-  // 16 条待批的改进提案：理由几百字
+  // 16 条待批的改进提案：理由几百字；双数的提案要改的约定名字很长（列表里「要改的约定」一列不能挤掉理由）
   for (let n = 1; n <= 16; n++)
     store.addProposal(
       {
-        target: { kind: 'workflow', name: 'standard' },
+        target: { kind: 'workflow', name: n % 2 === 0 ? 'an-extremely-long-workflow-name-for-release-and-security-scanning' : 'standard' },
         baseVersion: 1,
         content: 'name: standard',
         rationale: longBody(n),
-        evidence: [`t-s${String(n).padStart(2, '0')}:1`],
-        scope: { workflow: 'standard', tasks: [`t-s${String(n).padStart(2, '0')}`] },
+        evidence: [`t2611281200${String(n).padStart(2, '0')}s${String(n).padStart(2, '0')}:1`],
+        scope: { workflow: 'standard', tasks: [`t2611281200${String(n).padStart(2, '0')}s${String(n).padStart(2, '0')}`] },
         actor: 'cli',
       } as never,
       min(60 * 20 + n),
