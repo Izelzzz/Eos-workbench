@@ -905,15 +905,15 @@ test('凭据：保存、替换、删除；列表和所有响应里都没有值',
   }
 })
 
-test('凭据：没有主密钥时保存返回 409 并写明怎么设置；列表带上说明', async () => {
+test('凭据：密钥用不了时保存返回 409 并写明怎么办；列表带上说明', async () => {
   const s = await serve()
   try {
     const list = (await (await fetch(`${s.base}/api/credentials`)).json()) as CredentialsResponse
     assert.equal(list.usable, false)
-    assert.match(list.hint ?? '', /openssl rand -base64 32/)
+    assert.match(list.hint ?? '', /没有设置 EOS_MASTER_KEY 时自己生成/)
     const r = await postTo(s.base, '/api/credentials', { name: 'deepseek', kind: 'api-key', value: VALUE })
     assert.equal(r.status, 409)
-    assert.match(((await r.json()) as { error: string }).error, /没有设置主密钥 EOS_MASTER_KEY/)
+    assert.match(((await r.json()) as { error: string }).error, /^平台加密凭据用的密钥用不了，不能保存或读取凭据/)
   } finally {
     await s.close()
   }

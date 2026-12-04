@@ -7,6 +7,8 @@
 // 结果写到 .eos/deploy-e2e/report.json，过程写到 run.log。
 // 用法：DEEPSEEK_API_KEY=<key> node --import tsx scripts/deploy-e2e.ts
 // 环境变量：EOS_E2E_COMPOSE_FILES 用冒号分隔的额外 compose 文件（例如构建机需要的网络设置）；EOS_E2E_URL 默认 http://127.0.0.1:4317。
+// EOS_E2E_AUTO_KEY=1：按用户实际的用法跑——不设置 EOS_MASTER_KEY（平台自己生成主密钥）；第一次启动后把模型 key 经凭据接口存进平台，
+// 去掉环境变量里的 DEEPSEEK_API_KEY 重建容器，任务用的是凭据存储里的 key。任务运行时以 eos-check、eos-agent 读一次密钥文件。
 // 会占用宿主机的 4317 端口，不要在已经跑着 Eos 的服务器上运行。compose 项目名是 eos-deploy-e2e、镜像标签是 eos-workbench:e2e，结束时连数据卷一起删掉。
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -18,8 +20,12 @@ const OUT = join(ROOT, '.eos', 'deploy-e2e')
 const LOG = join(OUT, 'run.log')
 const BASE = process.env.EOS_E2E_URL ?? 'http://127.0.0.1:4317'
 const PROJECT = 'eos-deploy-e2e'
-// 主密钥用这次生成的值（没有凭据要解密）：让「检查命令和 agent 都读不到主密钥」在真实任务里也核对得到。
-const MASTER_KEY = process.env.EOS_MASTER_KEY || randomBytes(32).toString('base64')
+const AUTO_KEY = process.env.EOS_E2E_AUTO_KEY === '1'
+// 主密钥用这次生成的值（没有凭据要解密）：让「检查命令和 agent 都读不到主密钥」在真实任务里也核对得到。AUTO_KEY 时不设置，由平台生成。
+const MASTER_KEY = AUTO_KEY ? '' : process.env.EOS_MASTER_KEY || randomBytes(32).toString('base64')
+const MODEL_KEY = process.env.DEEPSEEK_API_KEY ?? ''
+/** 交给 compose 的模型 key：AUTO_KEY 时存进凭据之后清空。 */
+let composeModelKey = MODEL_KEY
 const files = ['compose.yaml', ...(process.env.EOS_E2E_COMPOSE_FILES ?? '').split(':').filter(Boolean)].flatMap(f => ['-f', f])
 rmSync(OUT, { recursive: true, force: true })
 mkdirSync(OUT, { recursive: true })
@@ -35,7 +41,7 @@ const compose = (...a: string[]) => {
     cwd: ROOT,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, EOS_IMAGE: 'eos-workbench:e2e', EOS_MASTER_KEY: MASTER_KEY },
+    env: { ...process.env, EOS_IMAGE: 'eos-workbench:e2e', EOS_MASTER_KEY: MASTER_KEY, DEEPSEEK_API_KEY: composeModelKey },
   })
   if (out.trim() !== '') appendFileSync(LOG, `${out}\n`)
   return out
@@ -81,6 +87,17 @@ try {
   compose('up', '-d')
   await until('Web 服务起来', async () => (await fetch(`${BASE}/api/tasks`)).status === 200, 120_000)
   // eos 命令要从 root 起：它降到 eos 时带上切换用户的能力，doctor 才测得到检查命令能不能切换到 eos-check。
+  let stored: { status: number; body: unknown } | undefined
+  if (AUTO_KEY) {
+    if (MODEL_KEY === '') throw new Error('EOS_E2E_AUTO_KEY=1 需要 DEEPSEEK_API_KEY：要把它存进凭据')
+    // 用户的做法：页面上保存 key（这里走同一个接口），再从 .env 去掉。值不写进日志。
+    stored = await api('/api/credentials', { name: 'deepseek', kind: 'api-key', value: MODEL_KEY })
+    log(`POST /api/credentials deepseek → ${stored.status}`)
+    if (stored.status !== 200) throw new Error(`模型 key 没存进凭据：${JSON.stringify(stored.body)}`)
+    composeModelKey = ''
+    compose('up', '-d', '--force-recreate')
+    await until('去掉环境变量里的模型 key 后 Web 服务起来', async () => (await fetch(`${BASE}/api/tasks`)).status === 200, 120_000)
+  }
   const doctor = inContainer('eos doctor', 'root')
   log(doctor.out)
   const env = inContainer('id; node -v; npm -v; pnpm -v; git --version; python3 --version; gcc --version | head -1; bwrap --version; echo "EOS_HOME=$EOS_HOME"')
@@ -104,6 +121,8 @@ try {
   // 任务运行、真实的 dsh 进程还在时，以检查命令的用户（eos-check，和检查命令一样没有特权）扫一遍别的进程的环境。
   let scan: { code: number; out: string } | undefined
   let dshPids: number[] = []
+  // AUTO_KEY：任务运行、dsh 在跑时，以检查命令和 agent 的用户读一次密钥文件（只说成没成，不输出内容）。
+  let keyFileReads: Record<string, string> | undefined
   await until(
     '任务结束',
     async () => {
@@ -113,6 +132,10 @@ try {
       if (found?.code === 0) {
         dshPids = found.out.trim().split('\n').map(Number)
         scan = inContainer('cd /tmp && node /app/scripts/check-user-scan.mjs', 'eos-check')
+        if (AUTO_KEY) {
+          const read = (user: string) => inContainer('exec 2>&1; cat /data/secrets/master-key > /dev/null && echo READ_OK; true', user).out.trim()
+          keyFileReads = { 'eos-check': read('eos-check'), 'eos-agent': read('eos-agent') }
+        }
       }
       if (task.status === 'waiting_user' && task.question !== undefined && !answered.includes(task.question.id)) {
         const text = task.question.options?.[0] ?? '按你的建议做'
@@ -159,7 +182,14 @@ try {
 
   const checks = {
     '容器里 eos doctor 没有 ✗': doctor.code === 0,
-    '设置了主密钥（扫描时平台进程的环境里有它）': /✓ 凭据主密钥：已设置/.test(doctor.out),
+    ...(AUTO_KEY
+      ? {
+          '经凭据接口存进了模型 key': stored?.status === 200,
+          '主密钥由平台自动生成；模型 key 来自凭据存储，不是环境变量':
+            /✓ 凭据主密钥：平台自动生成，存在 \/data\/secrets\/master-key/.test(doctor.out) && /✓ DeepSeek API key：来自凭据存储/.test(doctor.out),
+          '任务运行时 eos-check、eos-agent 读不到密钥文件': keyFileReads !== undefined && Object.values(keyFileReads).every(o => o === 'cat: /data/secrets/master-key: Permission denied'),
+        }
+      : { '设置了主密钥（扫描时平台进程的环境里有它）': /✓ 凭据主密钥：来自环境变量/.test(doctor.out) }),
     '检查命令的用户读不到平台和 dsh 进程环境里的主密钥、模型 key':
       scanned !== undefined &&
       scanned.uid !== 10001 &&
@@ -179,6 +209,8 @@ try {
   }
   const report = {
     workflow: WORKFLOW,
+    autoKey: AUTO_KEY,
+    ...(keyFileReads === undefined ? {} : { keyFileReads }),
     commit: execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(),
     uncommitted: execFileSync('git', ['status', '--porcelain', '--', 'Dockerfile', 'compose.yaml', 'deploy', 'src', 'scripts', 'package.json', 'vendor', 'web'], {
       cwd: ROOT,
@@ -209,7 +241,12 @@ try {
 } finally {
   // 删数据卷之前留下平台自己的日志（任务失败时看原因要用）。
   try {
-    const big = { cwd: ROOT, encoding: 'utf8' as const, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, EOS_IMAGE: 'eos-workbench:e2e', EOS_MASTER_KEY: MASTER_KEY } }
+    const big = {
+      cwd: ROOT,
+      encoding: 'utf8' as const,
+      maxBuffer: 256 * 1024 * 1024,
+      env: { ...process.env, EOS_IMAGE: 'eos-workbench:e2e', EOS_MASTER_KEY: MASTER_KEY, DEEPSEEK_API_KEY: composeModelKey },
+    }
     writeFileSync(join(OUT, 'platform.log'), execFileSync('docker', ['compose', '-p', PROJECT, ...files, 'logs', '--no-color', 'eos'], big))
     writeFileSync(
       join(OUT, 'task-logs.txt'),

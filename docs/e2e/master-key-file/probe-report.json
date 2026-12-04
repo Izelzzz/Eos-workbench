@@ -1,0 +1,296 @@
+{
+  "commit": "d82c6e1cc55f579cbe5b394f8e0439f71ddace71",
+  "uncommitted": [],
+  "oldImage": "eos-workbench:main-probe",
+  "beforeUpgrade": [
+    ".dsh-agent",
+    ".worktrees-group",
+    "claude-code",
+    "dsh",
+    "eos.db",
+    "eos.db-shm",
+    "eos.db-wal",
+    "logs",
+    "repos",
+    "worktrees",
+    "no-secrets"
+  ],
+  "afterUpgrade": {
+    "layout": [
+      "755 eos:eos directory /data",
+      "700 eos:eos directory /data/secrets",
+      "600 eos:eos regular file /data/secrets/master-key"
+    ],
+    "doctor": {
+      "code": 0,
+      "out": [
+        "Eos 环境检查（数据目录 /data）",
+        "✓ Node：24.22.3（要求 >=24.9.0）",
+        "✓ DeepSeek API key：来自环境变量 DEEPSEEK_API_KEY（凭据存储里没有 deepseek）",
+        "✓ 沙箱：Landlock（bwrap 用不了）：能写的 agent 只能写自己的 worktree 和 /tmp，只读的 agent 什么都写不了；agent 读不到别的进程的环境，但看得到进程列表，各任务共用 /tmp",
+        "✓ dsh：0.2.2-rc.5",
+        "✓ Claude Code：SDK 0.3.331",
+        "⚠ Anthropic API key：没有设置：用 claude-code 执行器的角色跑不起来",
+        "  怎么修：在 Web 的「凭据」页添加名为 anthropic、类型为「模型 API key」的凭据；或在启动平台的环境里设置 ANTHROPIC_API_KEY=<你的 key>",
+        "✓ Claude Code 沙箱：Landlock：agent 只能写自己的会话目录和 /tmp，可写的 agent 还能写自己的 worktree；读不到别的进程的环境，各任务共用 /tmp",
+        "✓ 凭据主密钥：平台自动生成，存在 /data/secrets/master-key（指纹 c9f86bff24996858）",
+        "✓ 检查命令的用户：检查命令以 eos-check 运行，没有任何特权，读不到平台和执行器进程（dsh、claude-code）的环境",
+        "✓ agent 的用户：执行器进程（dsh、claude-code）和 agent 以 eos-agent 运行，没有任何特权，读不到平台进程的环境",
+        "✓ 凭据隔离：agent 以 eos-agent 运行，读不到平台的主密钥；agent 和执行器进程（dsh、claude-code）是同一个用户，读不到执行器进程环境里的模型 key 靠沙箱挡住；检查命令以 eos-check 运行，主密钥和模型 key 都读不到",
+        "✓ git：2.43.0",
+        "✓ 数据目录：/data 可写"
+      ]
+    }
+  },
+  "keyOccurrences": [
+    "in-files: /data/secrets/master-key",
+    "scanned"
+  ],
+  "execAs": {
+    "eos-check": [
+      "uid=10002(eos-check) gid=10002(eos-check) groups=10002(eos-check),10010(eos-work)",
+      "cat: /data/secrets/master-key: Permission denied",
+      "ls: cannot open directory '/data/secrets': Permission denied"
+    ],
+    "eos-agent": [
+      "uid=10003(eos-agent) gid=10003(eos-agent) groups=10003(eos-agent),10010(eos-work),10011(eos-dsh)",
+      "cat: /data/secrets/master-key: Permission denied",
+      "ls: cannot open directory '/data/secrets': Permission denied"
+    ],
+    "root": [
+      "uid=0(root) gid=0(root) groups=0(root)",
+      "cat: /data/secrets/master-key: Permission denied",
+      "ls: cannot open directory '/data/secrets': Permission denied"
+    ],
+    "eos": [
+      "uid=10001(eos) gid=10001(eos) groups=10001(eos),10010(eos-work),10011(eos-dsh)",
+      "READ_OK",
+      "LIST_OK"
+    ]
+  },
+  "viaPlatform": {
+    "platform": {
+      "code": 1,
+      "out": [
+        "uid=10001(eos) gid=10001(eos) groups=10001(eos),10010(eos-work),10011(eos-dsh)",
+        "READ_OK",
+        "LIST_OK"
+      ]
+    },
+    "checkCommand": {
+      "passed": false,
+      "detail": [
+        "退出码 1。输出：",
+        "uid=10002(eos-check) gid=10002(eos-check) groups=10002(eos-check),10010(eos-work)",
+        "cat: /data/secrets/master-key: Permission denied",
+        "ls: cannot open directory '/data/secrets': Permission denied"
+      ]
+    },
+    "agentOutsideSandbox": {
+      "code": 1,
+      "out": [
+        "uid=10003(eos-agent) gid=10003(eos-agent) groups=10003(eos-agent),10010(eos-work),10011(eos-dsh)",
+        "cat: /data/secrets/master-key: Permission denied",
+        "ls: cannot open directory '/data/secrets': Permission denied"
+      ]
+    },
+    "agentInLandlock": {
+      "code": 1,
+      "out": [
+        "uid=10003(eos-agent) gid=10003(eos-agent) groups=10003(eos-agent),10010(eos-work),10011(eos-dsh)",
+        "cat: /data/secrets/master-key: Permission denied",
+        "ls: cannot open directory '/data/secrets': Permission denied"
+      ]
+    }
+  },
+  "saveCredential": [
+    "200 {\"ok\":true}"
+  ],
+  "widenThenRestart": {
+    "widened": [
+      "755 eos:eos directory /data",
+      "755 eos:eos directory /data/secrets",
+      "644 eos:eos regular file /data/secrets/master-key"
+    ],
+    "afterRestart": [
+      "755 eos:eos directory /data",
+      "700 eos:eos directory /data/secrets",
+      "600 eos:eos regular file /data/secrets/master-key"
+    ]
+  },
+  "imageUpgrade": {
+    "layout": [
+      "755 eos:eos directory /data",
+      "700 eos:eos directory /data/secrets",
+      "600 eos:eos regular file /data/secrets/master-key"
+    ],
+    "doctor": {
+      "code": 0,
+      "out": [
+        "Eos 环境检查（数据目录 /data）",
+        "✓ Node：24.22.3（要求 >=24.9.0）",
+        "✓ DeepSeek API key：来自凭据存储（凭据 deepseek）",
+        "✓ 沙箱：Landlock（bwrap 用不了）：能写的 agent 只能写自己的 worktree 和 /tmp，只读的 agent 什么都写不了；agent 读不到别的进程的环境，但看得到进程列表，各任务共用 /tmp",
+        "✓ dsh：0.2.2-rc.5",
+        "✓ Claude Code：SDK 0.3.331",
+        "⚠ Anthropic API key：没有设置：用 claude-code 执行器的角色跑不起来",
+        "  怎么修：在 Web 的「凭据」页添加名为 anthropic、类型为「模型 API key」的凭据；或在启动平台的环境里设置 ANTHROPIC_API_KEY=<你的 key>",
+        "✓ Claude Code 沙箱：Landlock：agent 只能写自己的会话目录和 /tmp，可写的 agent 还能写自己的 worktree；读不到别的进程的环境，各任务共用 /tmp",
+        "✓ 凭据主密钥：平台自动生成，存在 /data/secrets/master-key（指纹 c9f86bff24996858）",
+        "✓ 检查命令的用户：检查命令以 eos-check 运行，没有任何特权，读不到平台和执行器进程（dsh、claude-code）的环境",
+        "✓ agent 的用户：执行器进程（dsh、claude-code）和 agent 以 eos-agent 运行，没有任何特权，读不到平台进程的环境",
+        "✓ 凭据隔离：agent 以 eos-agent 运行，读不到平台的主密钥；agent 和执行器进程（dsh、claude-code）是同一个用户，读不到执行器进程环境里的模型 key 靠沙箱挡住；检查命令以 eos-check 运行，主密钥和模型 key 都读不到",
+        "✓ git：2.43.0",
+        "✓ 数据目录：/data 可写"
+      ]
+    }
+  },
+  "backup": {
+    "out": "",
+    "file": "600 eos-data-probe.tgz",
+    "secretsEntries": [
+      "drwx------ 10001/10001       0 2026-12-04 07:51 ./secrets/",
+      "-rw------- 10001/10001      45 2026-12-04 07:51 ./secrets/master-key"
+    ]
+  },
+  "restore": {
+    "layout": [
+      "755 eos:eos directory /data",
+      "700 eos:eos directory /data/secrets",
+      "600 eos:eos regular file /data/secrets/master-key"
+    ],
+    "doctor": {
+      "code": 0,
+      "out": [
+        "Eos 环境检查（数据目录 /data）",
+        "✓ Node：24.22.3（要求 >=24.9.0）",
+        "✓ DeepSeek API key：来自凭据存储（凭据 deepseek）",
+        "✓ 沙箱：Landlock（bwrap 用不了）：能写的 agent 只能写自己的 worktree 和 /tmp，只读的 agent 什么都写不了；agent 读不到别的进程的环境，但看得到进程列表，各任务共用 /tmp",
+        "✓ dsh：0.2.2-rc.5",
+        "✓ Claude Code：SDK 0.3.331",
+        "⚠ Anthropic API key：没有设置：用 claude-code 执行器的角色跑不起来",
+        "  怎么修：在 Web 的「凭据」页添加名为 anthropic、类型为「模型 API key」的凭据；或在启动平台的环境里设置 ANTHROPIC_API_KEY=<你的 key>",
+        "✓ Claude Code 沙箱：Landlock：agent 只能写自己的会话目录和 /tmp，可写的 agent 还能写自己的 worktree；读不到别的进程的环境，各任务共用 /tmp",
+        "✓ 凭据主密钥：平台自动生成，存在 /data/secrets/master-key（指纹 c9f86bff24996858）",
+        "✓ 检查命令的用户：检查命令以 eos-check 运行，没有任何特权，读不到平台和执行器进程（dsh、claude-code）的环境",
+        "✓ agent 的用户：执行器进程（dsh、claude-code）和 agent 以 eos-agent 运行，没有任何特权，读不到平台进程的环境",
+        "✓ 凭据隔离：agent 以 eos-agent 运行，读不到平台的主密钥；agent 和执行器进程（dsh、claude-code）是同一个用户，读不到执行器进程环境里的模型 key 靠沙箱挡住；检查命令以 eos-check 运行，主密钥和模型 key 都读不到",
+        "✓ git：2.43.0",
+        "✓ 数据目录：/data 可写"
+      ]
+    }
+  },
+  "switchToEnv": {
+    "doctor": {
+      "code": 1,
+      "out": [
+        "Eos 环境检查（数据目录 /data）",
+        "✓ Node：24.22.3（要求 >=24.9.0）",
+        "✗ DeepSeek API key：凭据存储里的 deepseek 读不出来：凭据 deepseek 是用另一把密钥加密的，平台现在用的密钥解不开它（保存时的密钥指纹 c9f86bff24996858，现在的 e8ad8d515e07d419）。保存它时平台用的是自己生成的密钥（数据目录里的 secrets/master-key），现在设置了 EOS_MASTER_KEY，用的是另一把。去掉 EOS_MASTER_KEY 后重启平台就能读回来；找不回原来的密钥时，删掉这条凭据重新录入",
+        "  怎么修：修好或删掉这条凭据后重新录入；删掉后会改用环境变量 DEEPSEEK_API_KEY",
+        "✓ 沙箱：Landlock（bwrap 用不了）：能写的 agent 只能写自己的 worktree 和 /tmp，只读的 agent 什么都写不了；agent 读不到别的进程的环境，但看得到进程列表，各任务共用 /tmp",
+        "✓ dsh：0.2.2-rc.5",
+        "✓ Claude Code：SDK 0.3.331",
+        "⚠ Anthropic API key：没有设置：用 claude-code 执行器的角色跑不起来",
+        "  怎么修：在 Web 的「凭据」页添加名为 anthropic、类型为「模型 API key」的凭据；或在启动平台的环境里设置 ANTHROPIC_API_KEY=<你的 key>",
+        "✓ Claude Code 沙箱：Landlock：agent 只能写自己的会话目录和 /tmp，可写的 agent 还能写自己的 worktree；读不到别的进程的环境，各任务共用 /tmp",
+        "✓ 凭据主密钥：来自环境变量 EOS_MASTER_KEY（指纹 e8ad8d515e07d419）",
+        "⚠ 凭据：有 1 条凭据是用另一把密钥保存的，现在读不出来，用到它们的任务会失败",
+        "  怎么修：deepseek：保存它时平台用的是自己生成的密钥（数据目录里的 secrets/master-key），现在设置了 EOS_MASTER_KEY，用的是另一把。去掉 EOS_MASTER_KEY 后重启平台就能读回来；找不回原来的密钥时，删掉这条凭据重新录入",
+        "✓ 检查命令的用户：检查命令以 eos-check 运行，没有任何特权，读不到平台和执行器进程（dsh、claude-code）的环境",
+        "✓ agent 的用户：执行器进程（dsh、claude-code）和 agent 以 eos-agent 运行，没有任何特权，读不到平台进程的环境",
+        "✓ 凭据隔离：agent 以 eos-agent 运行，读不到平台的主密钥；agent 和执行器进程（dsh、claude-code）是同一个用户，读不到执行器进程环境里的模型 key 靠沙箱挡住；检查命令以 eos-check 运行，主密钥和模型 key 都读不到",
+        "✓ git：2.43.0",
+        "✓ 数据目录：/data 可写"
+      ]
+    },
+    "layout": [
+      "755 eos:eos directory /data",
+      "700 eos:eos directory /data/secrets",
+      "600 eos:eos regular file /data/secrets/master-key"
+    ]
+  },
+  "switchBack": {
+    "doctor": {
+      "code": 0,
+      "out": [
+        "Eos 环境检查（数据目录 /data）",
+        "✓ Node：24.22.3（要求 >=24.9.0）",
+        "✓ DeepSeek API key：来自凭据存储（凭据 deepseek）",
+        "✓ 沙箱：Landlock（bwrap 用不了）：能写的 agent 只能写自己的 worktree 和 /tmp，只读的 agent 什么都写不了；agent 读不到别的进程的环境，但看得到进程列表，各任务共用 /tmp",
+        "✓ dsh：0.2.2-rc.5",
+        "✓ Claude Code：SDK 0.3.331",
+        "⚠ Anthropic API key：没有设置：用 claude-code 执行器的角色跑不起来",
+        "  怎么修：在 Web 的「凭据」页添加名为 anthropic、类型为「模型 API key」的凭据；或在启动平台的环境里设置 ANTHROPIC_API_KEY=<你的 key>",
+        "✓ Claude Code 沙箱：Landlock：agent 只能写自己的会话目录和 /tmp，可写的 agent 还能写自己的 worktree；读不到别的进程的环境，各任务共用 /tmp",
+        "✓ 凭据主密钥：平台自动生成，存在 /data/secrets/master-key（指纹 c9f86bff24996858）",
+        "✓ 检查命令的用户：检查命令以 eos-check 运行，没有任何特权，读不到平台和执行器进程（dsh、claude-code）的环境",
+        "✓ agent 的用户：执行器进程（dsh、claude-code）和 agent 以 eos-agent 运行，没有任何特权，读不到平台进程的环境",
+        "✓ 凭据隔离：agent 以 eos-agent 运行，读不到平台的主密钥；agent 和执行器进程（dsh、claude-code）是同一个用户，读不到执行器进程环境里的模型 key 靠沙箱挡住；检查命令以 eos-check 运行，主密钥和模型 key 都读不到",
+        "✓ git：2.43.0",
+        "✓ 数据目录：/data 可写"
+      ]
+    }
+  },
+  "moveToEnv": {
+    "doctor": {
+      "code": 0,
+      "out": [
+        "Eos 环境检查（数据目录 /data）",
+        "✓ Node：24.22.3（要求 >=24.9.0）",
+        "✓ DeepSeek API key：来自凭据存储（凭据 deepseek）",
+        "✓ 沙箱：Landlock（bwrap 用不了）：能写的 agent 只能写自己的 worktree 和 /tmp，只读的 agent 什么都写不了；agent 读不到别的进程的环境，但看得到进程列表，各任务共用 /tmp",
+        "✓ dsh：0.2.2-rc.5",
+        "✓ Claude Code：SDK 0.3.331",
+        "⚠ Anthropic API key：没有设置：用 claude-code 执行器的角色跑不起来",
+        "  怎么修：在 Web 的「凭据」页添加名为 anthropic、类型为「模型 API key」的凭据；或在启动平台的环境里设置 ANTHROPIC_API_KEY=<你的 key>",
+        "✓ Claude Code 沙箱：Landlock：agent 只能写自己的会话目录和 /tmp，可写的 agent 还能写自己的 worktree；读不到别的进程的环境，各任务共用 /tmp",
+        "✓ 凭据主密钥：来自环境变量 EOS_MASTER_KEY（指纹 c9f86bff24996858）",
+        "✓ 检查命令的用户：检查命令以 eos-check 运行，没有任何特权，读不到平台和执行器进程（dsh、claude-code）的环境",
+        "✓ agent 的用户：执行器进程（dsh、claude-code）和 agent 以 eos-agent 运行，没有任何特权，读不到平台进程的环境",
+        "✓ 凭据隔离：agent 以 eos-agent 运行，读不到平台的主密钥；agent 和执行器进程（dsh、claude-code）是同一个用户，读不到执行器进程环境里的模型 key 靠沙箱挡住；检查命令以 eos-check 运行，主密钥和模型 key 都读不到",
+        "✓ git：2.43.0",
+        "✓ 数据目录：/data 可写"
+      ]
+    },
+    "afterRemovingFile": {
+      "code": 0,
+      "out": [
+        "Eos 环境检查（数据目录 /data）",
+        "✓ Node：24.22.3（要求 >=24.9.0）",
+        "✓ DeepSeek API key：来自凭据存储（凭据 deepseek）",
+        "✓ 沙箱：Landlock（bwrap 用不了）：能写的 agent 只能写自己的 worktree 和 /tmp，只读的 agent 什么都写不了；agent 读不到别的进程的环境，但看得到进程列表，各任务共用 /tmp",
+        "✓ dsh：0.2.2-rc.5",
+        "✓ Claude Code：SDK 0.3.331",
+        "⚠ Anthropic API key：没有设置：用 claude-code 执行器的角色跑不起来",
+        "  怎么修：在 Web 的「凭据」页添加名为 anthropic、类型为「模型 API key」的凭据；或在启动平台的环境里设置 ANTHROPIC_API_KEY=<你的 key>",
+        "✓ Claude Code 沙箱：Landlock：agent 只能写自己的会话目录和 /tmp，可写的 agent 还能写自己的 worktree；读不到别的进程的环境，各任务共用 /tmp",
+        "✓ 凭据主密钥：来自环境变量 EOS_MASTER_KEY（指纹 c9f86bff24996858）",
+        "✓ 检查命令的用户：检查命令以 eos-check 运行，没有任何特权，读不到平台和执行器进程（dsh、claude-code）的环境",
+        "✓ agent 的用户：执行器进程（dsh、claude-code）和 agent 以 eos-agent 运行，没有任何特权，读不到平台进程的环境",
+        "✓ 凭据隔离：agent 以 eos-agent 运行，读不到平台的主密钥；agent 和执行器进程（dsh、claude-code）是同一个用户，读不到执行器进程环境里的模型 key 靠沙箱挡住；检查命令以 eos-check 运行，主密钥和模型 key 都读不到",
+        "✓ git：2.43.0",
+        "✓ 数据目录：/data 可写"
+      ]
+    },
+    "secrets": [
+      "gone"
+    ]
+  },
+  "checks": {
+    "升级后第一次启动生成了密钥，doctor 显示来源和指纹": true,
+    "目录 0700、文件 0600，属于 eos": true,
+    "数据卷、/tmp、/app 里只有密钥文件含有密钥；没有进程的环境里有它": true,
+    "docker compose exec 以 eos-check、eos-agent、root 都读不到，也列不出目录；eos 能读（对照）": true,
+    "平台切换出去的检查命令、沙箱外和 Landlock 里的 eos-agent 都读不到；平台自己能读（对照）": true,
+    "页面接口直接存得进凭据（用户什么都不用做）": true,
+    "手工放宽权限后重启，权限收回到 0700、0600": true,
+    "换镜像重建容器后：权限不变、指纹不变、凭据读得出来": true,
+    "备份文件只有属主能读（0600）；备份里密钥目录 0700、文件 0600，属主 eos（uid 10001）": true,
+    "恢复到新卷后：权限不变、指纹不变、凭据读得出来": true,
+    "设了 EOS_MASTER_KEY 后：doctor 列出 deepseek 要重新录入，说去掉 EOS_MASTER_KEY 就能读回来；密钥文件还在": true,
+    "去掉 EOS_MASTER_KEY 后又能读出凭据": true,
+    "按部署文档把密钥移到 EOS_MASTER_KEY、删掉文件后：指纹不变、凭据读得出来、不再生成文件": true
+  },
+  "allPassed": true
+}

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { chmodSync, chownSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { after, test } from 'node:test'
-import { MASTER_KEY_ENV, parseMasterKey, takeMasterKey, type MasterKey } from '../src/credentials/key.ts'
+import { explainOtherKey, MASTER_KEY_ENV, parseMasterKey, takeMasterKey, type MasterKey } from '../src/credentials/key.ts'
+import { keyFilePath, resolveMasterKey } from '../src/credentials/key-file.ts'
 import { Credentials } from '../src/credentials/store.ts'
 import { LOCAL_OWNER, type Owner } from '../src/credentials/types.ts'
 
@@ -86,23 +87,123 @@ test('输入检查：名字、类型、空值、超长都拒绝，报中文原�
 test('没有主密钥：保存和读取都报中文错误并写明怎么生成；列表和删除照常', () => {
   const path = join(tmp(), 'eos.db')
   new Credentials(path, K1).put(LOCAL_OWNER, 'deepseek', 'api-key', SECRET)
-  const c = new Credentials(path, undefined)
+  const c = new Credentials(path, undefined, Date.now, { keyError: '/data/secrets/master-key 不属于平台的用户' })
   assert.equal(c.usable, false)
   assert.match(
     (c.put(LOCAL_OWNER, 'x', 'token', 'v') as { error: string }).error,
-    /^没有设置主密钥 EOS_MASTER_KEY，不能保存或读取凭据。平台用主密钥加密保存凭据。设置方法：① 生成：openssl rand -base64 32/,
+    /^平台加密凭据用的密钥用不了（\/data\/secrets\/master-key 不属于平台的用户），不能保存或读取凭据。平台用一把密钥加密保存凭据，没有设置 EOS_MASTER_KEY 时自己生成/,
   )
-  assert.match((c.get(LOCAL_OWNER, 'deepseek') as { error: string }).error, /没有设置主密钥/)
+  assert.match((c.get(LOCAL_OWNER, 'deepseek') as { error: string }).error, /密钥用不了/)
   assert.equal(c.list(LOCAL_OWNER).length, 1)
   assert.equal(c.delete(LOCAL_OWNER, 'deepseek'), true)
 })
 
-test('换了主密钥读不出来，报出两边的指纹', () => {
+test('换了主密钥读不出来：说是另一把密钥、报出两边的指纹，按密钥的来源说怎么读回来', () => {
   const path = join(tmp(), 'eos.db')
   new Credentials(path, K1).put(LOCAL_OWNER, 'deepseek', 'api-key', SECRET)
   const r = new Credentials(path, K2).get(LOCAL_OWNER, 'deepseek')
   assert.equal(r.kind, 'error')
-  assert.match((r as { error: string }).error, new RegExp(`另一个主密钥（指纹 ${K1.id}）.*当前主密钥的指纹是 ${K2.id}`))
+  assert.match((r as { error: string }).error, new RegExp(`是用另一把密钥加密的.*保存时的密钥指纹 ${K1.id}，现在的 ${K2.id}.*换回原来的密钥，或者删掉这条凭据重新录入`))
+  const explained = new Credentials(path, K2, Date.now, { explainOther: id => explainOtherKey({ kind: 'env', fileKeyId: K1.id }, id) }).get(LOCAL_OWNER, 'deepseek')
+  assert.match((explained as { error: string }).error, /去掉 EOS_MASTER_KEY 后重启平台就能读回来/)
+  assert.match(explainOtherKey({ kind: 'env' }, K1.id), /把 EOS_MASTER_KEY 改回原来的值/)
+  assert.match(explainOtherKey({ kind: 'file', path: '/x', created: false }, K1.id), /当时设置的 EOS_MASTER_KEY，或者之前自动生成、后来被删掉的密钥文件/)
+})
+
+const mode = (p: string) => statSync(p).mode & 0o7777
+
+test('没有设置 EOS_MASTER_KEY：第一次生成密钥文件（目录 0700、文件 0600），以后读同一把；环境变量的值优先、不生成文件', () => {
+  const data = join(tmp(), 'data')
+  const first = resolveMasterKey({}, data)
+  assert.equal(first.kind, 'ok')
+  if (first.kind !== 'ok') return
+  assert.deepEqual(first.source, { kind: 'file', path: keyFilePath(data), created: true })
+  assert.equal(mode(join(data, 'secrets')), 0o700)
+  assert.equal(mode(keyFilePath(data)), 0o600)
+  assert.equal(readdirSync(join(data, 'secrets')).join(','), 'master-key', '临时文件不留下')
+  const again = resolveMasterKey({}, data)
+  assert.equal(again.kind === 'ok' && again.key.id, first.key.id)
+  assert.equal(again.kind === 'ok' && again.source.kind === 'file' && again.source.created, false)
+  // 设置了 EOS_MASTER_KEY：用它，并认出数据目录里那把的指纹；从 env 里删掉。
+  const env: NodeJS.ProcessEnv = { [MASTER_KEY_ENV]: Buffer.alloc(32, 3).toString('base64') }
+  const fromEnv = resolveMasterKey(env, data)
+  assert.equal(fromEnv.kind === 'ok' && fromEnv.key.id, keyOf(3).id)
+  assert.deepEqual(fromEnv.kind === 'ok' && fromEnv.source, { kind: 'env', fileKeyId: first.key.id })
+  assert.equal(MASTER_KEY_ENV in env, false)
+  const fresh = join(tmp(), 'data')
+  assert.equal(resolveMasterKey({ [MASTER_KEY_ENV]: Buffer.alloc(32, 3).toString('base64') }, fresh).kind, 'ok')
+  assert.equal(existsSync(join(fresh, 'secrets')), false, '设置了环境变量时不生成文件')
+  // 设置了 EOS_MASTER_KEY 时只读文件，不改权限。
+  chmodSync(join(data, 'secrets'), 0o750)
+  assert.equal(resolveMasterKey({ [MASTER_KEY_ENV]: Buffer.alloc(32, 3).toString('base64') }, data).kind, 'ok')
+  assert.equal(mode(join(data, 'secrets')), 0o750)
+  chmodSync(join(data, 'secrets'), 0o700)
+  // 格式不对的环境变量：报错，不退回文件。
+  const bad = resolveMasterKey({ [MASTER_KEY_ENV]: 'xx' }, data)
+  assert.equal(bad.kind, 'fail')
+})
+
+test('密钥文件：权限被放宽就收回；内容坏了、是符号链接时报错，不重新生成、不覆盖', () => {
+  const data = join(tmp(), 'data')
+  const first = resolveMasterKey({}, data)
+  assert.equal(first.kind, 'ok')
+  chmodSync(join(data, 'secrets'), 0o755)
+  chmodSync(keyFilePath(data), 0o644)
+  const again = resolveMasterKey({}, data)
+  assert.equal(again.kind === 'ok' && first.kind === 'ok' && again.key.id === first.key.id, true)
+  assert.equal(mode(join(data, 'secrets')), 0o700)
+  assert.equal(mode(keyFilePath(data)), 0o600)
+  writeFileSync(keyFilePath(data), 'not a key\n')
+  const broken = resolveMasterKey({}, data)
+  assert.equal(broken.kind, 'fail')
+  assert.match(broken.kind === 'fail' ? broken.error : '', /master-key 不是 base64 编码/)
+  assert.equal(readFileSync(keyFilePath(data), 'utf8'), 'not a key\n', '不覆盖')
+  writeFileSync(keyFilePath(data), '')
+  assert.match((resolveMasterKey({}, data) as { error: string }).error, /是空的/)
+  // 文件换成指向别处的链接：不跟随。
+  const elsewhere = join(tmp(), 'other-key')
+  writeFileSync(elsewhere, `${Buffer.alloc(32, 4).toString('base64')}\n`)
+  rmSync(keyFilePath(data))
+  symlinkSync(elsewhere, keyFilePath(data))
+  assert.match((resolveMasterKey({}, data) as { error: string }).error, /是符号链接，平台不跟随它/)
+  // 目录换成链接也一样。
+  const data2 = join(tmp(), 'data')
+  mkdirSync(data2)
+  symlinkSync(join(data, 'secrets'), join(data2, 'secrets'))
+  assert.match((resolveMasterKey({}, data2) as { error: string }).error, /secrets 是符号链接/)
+})
+
+test('密钥目录或文件不属于平台的用户：报错，不重新生成、不改权限', { skip: process.getuid?.() !== 0 && '需要 root 才能改属主' }, () => {
+  const data = join(tmp(), 'data')
+  assert.equal(resolveMasterKey({}, data).kind, 'ok')
+  const before = readFileSync(keyFilePath(data), 'utf8')
+  chownSync(keyFilePath(data), 65534, 65534)
+  assert.match((resolveMasterKey({}, data) as { error: string }).error, /master-key 不属于平台的用户（uid 0，它属于 uid 65534）/)
+  assert.equal(readFileSync(keyFilePath(data), 'utf8'), before)
+  chownSync(keyFilePath(data), 0, 0)
+  chownSync(join(data, 'secrets'), 65534, 65534)
+  assert.match((resolveMasterKey({}, data) as { error: string }).error, /secrets 不属于平台的用户/)
+})
+
+test('两个进程同时第一次启动：只生成一把，都读到同一把', () => {
+  const data = join(tmp(), 'data')
+  const script = `import { resolveMasterKey } from ${JSON.stringify(join(ROOT, 'src/credentials/key-file.ts'))}
+const s = resolveMasterKey({}, process.argv[1])
+process.stdout.write(s.kind === 'ok' ? s.key.id : 'fail:' + s.error)`
+  const runs = Array.from({ length: 6 }, () => spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', script, data], { cwd: ROOT }))
+  return Promise.all(
+    runs.map(
+      p =>
+        new Promise<string>(resolve => {
+          let out = ''
+          p.stdout.on('data', d => (out += d))
+          p.on('close', () => resolve(out))
+        }),
+    ),
+  ).then(ids => {
+    assert.equal(new Set(ids).size, 1, ids.join(' '))
+    assert.match(ids[0]!, /^[0-9a-f]{16}$/)
+  })
 })
 
 test('篡改：密文、标签被改，或把一行的密文挪到另一行（名字、类型、owner 不同），都解密失败', () => {
