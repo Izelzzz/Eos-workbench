@@ -1,4 +1,4 @@
-(node:22937) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:20424) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 ok   新对话：「要做什么？」、最近 4 个对话（最近的在前）、「全部对话」；顶栏的名字是「新对话」，右边没有「新对话」按钮
 ok   输入框贴在底部
