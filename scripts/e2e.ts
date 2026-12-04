@@ -12,8 +12,9 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { MODEL_KEY as CLAUDE_CODE_KEY, parseLog, sessionIdFor as claudeCodeSession } from '../src/executor/claude-code.ts'
-import { MODEL_KEY as DSH_KEY, parseSessionLog, sessionIdFor } from '../src/executor/dsh.ts'
+import { claudeCode, parseLog, sessionIdFor as claudeCodeSession } from '../src/executor/claude-code.ts'
+import { dsh, parseSessionLog, sessionIdFor } from '../src/executor/dsh.ts'
+import { BUILTIN_SERVICES } from '../src/models/services.ts'
 import { filesByCall } from '../src/runner/git.ts'
 import { describePosition } from '../src/engine/machine.ts'
 import { keyOf } from '../src/runner/runner.ts'
@@ -39,7 +40,14 @@ const REQUEST = [
 
 const EXECUTOR = process.env.EOS_E2E_EXECUTOR ?? 'dsh'
 if (EXECUTOR !== 'dsh' && EXECUTOR !== 'claude-code') throw new Error(`EOS_E2E_EXECUTOR 只能是 dsh 或 claude-code（现在是 ${EXECUTOR}）`)
-const MODEL_KEY = EXECUTOR === 'dsh' ? DSH_KEY : CLAUDE_CODE_KEY
+/** 执行器默认用的那家模型服务的 key：凭据名和环境变量名。 */
+const serviceKey = (service: string): { credential: string; env: string } => {
+  const s = BUILTIN_SERVICES.find(x => x.id === service)
+  if (s?.keyEnv === undefined) throw new Error(`没有模型服务 ${service}`)
+  return { credential: s.credential, env: s.keyEnv }
+}
+const DSH_KEY = serviceKey(dsh.defaultService)
+const MODEL_KEY = serviceKey((EXECUTOR === 'dsh' ? dsh : claudeCode).defaultService)
 // 设置了 EOS_E2E_STORE_KEY 时，模型 key 只放进凭据存储（用 EOS_MASTER_KEY 加密），平台进程的环境里没有那个执行器的 key 变量。
 // 没有设置 key 时用占位值：这个环境里模型接口的 key 由代理注入。
 const storeKey = process.env.EOS_E2E_STORE_KEY

@@ -9,7 +9,8 @@ import { after, describe, test } from 'node:test'
 import { zstdCompressSync } from 'node:zlib'
 import { ClaudeCodeExecutor } from '../src/executor/claude-code.ts'
 import { DshExecutor } from '../src/executor/dsh.ts'
-import { checkExecutor, EXECUTORS, Executors, healthOf, modelKeySpecs } from '../src/executor/registry.ts'
+import { checkExecutor, EXECUTORS, Executors, healthOf } from '../src/executor/registry.ts'
+import { BUILTIN_SERVICES, findService } from '../src/models/services.ts'
 import type { AskHandler } from '../src/executor/types.ts'
 import type { AgentSpec, Capabilities, Executor, ExecutorContext, ExecutorKind } from '../src/executor/types.ts'
 import { needsOf } from '../src/executor/types.ts'
@@ -153,7 +154,13 @@ for (const [name, make] of Object.entries({ ...FACTORIES, memory: () => new Memo
 
 // ---- 注册表 ----
 
-const ctx: ExecutorContext = { root: ROOT, dataDir: '/nonexistent', env: {}, modelKey: () => ({ source: 'missing' }), credentialsUsable: true }
+const ctx: ExecutorContext = {
+  root: ROOT,
+  dataDir: '/nonexistent',
+  env: {},
+  service: () => ({ service: BUILTIN_SERVICES[0]!, address: { kind: 'ok', url: 'https://example.invalid' }, key: { source: 'missing' } }),
+  credentialsUsable: true,
+}
 const ctxFor = () => ctx
 /** 什么都做得到的能力面；测试里按需改掉几项。 */
 const ALL: Capabilities = {
@@ -167,7 +174,9 @@ const ALL: Capabilities = {
 const kind = (name: string, made: MemoryExecutor[], o: { fails?: boolean; sandboxed?: boolean; capabilities?: Partial<Capabilities> } = {}): ExecutorKind => ({
   name,
   capabilities: { ...ALL, ...o.capabilities },
-  modelKey: { credential: name, env: `${name.toUpperCase()}_API_KEY`, label: `${name} key` },
+  api: 'deepseek',
+  defaultService: name,
+  defaultModel: `${name}-model`,
   failureHints: [{ test: /401/, fix: `${name} 的 key 无效` }],
   create: () => {
     if (o.fails) throw new Error(`${name} 没装好`)
@@ -217,11 +226,12 @@ test('失败的修法按那次调用用的执行器给；不写名字时是默�
   assert.equal(made.length, 0)
 })
 
-test('每个登记的执行器的修法都说得出它自己的 key：401 时指向它的凭据名和环境变量', () => {
+test('每个登记的执行器的修法都说得出它默认那家模型服务的 key：401 时指向它的凭据名和环境变量', () => {
   const reg = new Executors(ctxFor)
   for (const k of EXECUTORS) {
+    const svc = findService(BUILTIN_SERVICES, k.defaultService)!
     const fix = reg.failureHint('Request failed with status 401 Unauthorized', k.name) ?? ''
-    assert.ok(fix.includes(k.modelKey.credential) && fix.includes(k.modelKey.env), `${k.name}：${fix}`)
+    assert.ok(fix.includes(svc.credential) && fix.includes(svc.keyEnv!), `${k.name}：${fix}`)
   }
 })
 
@@ -297,32 +307,22 @@ test('执行器做不到的能力面：建任务时的核对和 send 都报出�
   assert.deepEqual(made, [], '没有建出执行器，也没有发出去')
 })
 
-test('每个登记的执行器都声明了能力面和模型 key；平台按声明取走的环境变量不重复', () => {
+test('每个登记的执行器都声明了能力面、接口类型和默认模型；默认的模型服务存在、接口类型对得上', () => {
   for (const k of EXECUTORS) {
     assert.deepEqual(Object.keys(k.capabilities.toolGroups).sort(), ['bash', 'goal', 'schedule', 'subagent', 'todo', 'web'], k.name)
-    assert.ok(k.modelKey.credential !== '' && /^[A-Z][A-Z0-9_]*$/.test(k.modelKey.env), k.name)
+    assert.equal(findService(BUILTIN_SERVICES, k.defaultService)?.api, k.api, k.name)
+    assert.notEqual(k.defaultModel, '', k.name)
   }
-  assert.deepEqual(
-    modelKeySpecs([kind('a', []), { ...kind('b', []), modelKey: kind('a', []).modelKey }]).map(s => s.env),
-    ['A_API_KEY'],
-  )
 })
 
-test('每个执行器的上下文按它自己声明的模型 key 给（ctxFor 收到的是那种执行器）', () => {
+test('现有部署不需要迁移：dsh 默认用 DeepSeek（凭据 deepseek），Claude Code 默认用 Anthropic（凭据 anthropic）', () => {
+  const svc = (name: string) => findService(BUILTIN_SERVICES, EXECUTORS.find(k => k.name === name)!.defaultService)!
+  assert.deepEqual([svc('dsh').credential, svc('dsh').keyEnv], ['deepseek', 'DEEPSEEK_API_KEY'])
+  assert.deepEqual([svc('claude-code').credential, svc('claude-code').keyEnv], ['anthropic', 'ANTHROPIC_API_KEY'])
+})
+
+test('每个执行器的上下文按那种执行器给（ctxFor 收到的是那种执行器）', () => {
   const seen: string[] = []
-  healthOf(k => (seen.push(k.modelKey.credential), ctx), [kind('a', []), kind('b', [])])
+  healthOf(k => (seen.push(k.defaultService), ctx), [kind('a', []), kind('b', [])])
   assert.deepEqual(seen, ['a', 'b'])
-})
-
-test('dsh 声明的模型 key 就是现有部署用的那条：凭据 deepseek、环境变量 DEEPSEEK_API_KEY，不需要迁移', () => {
-  const dsh = EXECUTORS.find(k => k.name === 'dsh')!
-  assert.deepEqual(dsh.modelKey, { credential: 'deepseek', env: 'DEEPSEEK_API_KEY', label: 'DeepSeek API key' })
-  assert.deepEqual(
-    modelKeySpecs().map(s => s.env),
-    ['DEEPSEEK_API_KEY', 'ANTHROPIC_API_KEY'],
-  )
-})
-
-test('Claude Code 声明的模型 key：凭据 anthropic、环境变量 ANTHROPIC_API_KEY', () => {
-  assert.deepEqual(EXECUTORS.find(k => k.name === 'claude-code')!.modelKey, { credential: 'anthropic', env: 'ANTHROPIC_API_KEY', label: 'Anthropic API key' })
 })
