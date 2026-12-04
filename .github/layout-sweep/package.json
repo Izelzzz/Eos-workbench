@@ -1,0 +1,9 @@
+{
+  "name": "eos-layout-sweep-tools",
+  "private": true,
+  "description": "CI 的 layout-sweep job 用的 Playwright：单独安装、锁定版本，不进项目依赖（本地用环境里预装的那份），也不动项目的 node_modules",
+  "type": "module",
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { layoutProblems, WIDTHS } from './lib/layout-check.ts'
 import { NOON, serveStress } from './stress-fixture.ts'
 
-// Playwright 用环境里预装的那份（NODE_PATH 指向它），不装进项目依赖，所以这里不做类型检查。
+// Playwright 经 NODE_PATH 找到：本地是环境里预装的那份，CI 是 .github/layout-sweep 里锁定版本的那份。不装进项目依赖，所以这里不做类型检查。
 const require = createRequire(import.meta.url)
 const { chromium } = require('playwright') as { chromium: { launch: (o?: unknown) => Promise<any> } }
 
