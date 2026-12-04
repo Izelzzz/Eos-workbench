@@ -9,7 +9,8 @@
 - 平台部署在团队共用的服务器上，agent 在服务端运行，凭据只由平台持有。
 - 部署需要包含：镜像、compose、数据持久化，以及 agent 运行任务时的环境。
 - dsh 在 Linux 上优先用 bubblewrap（bwrap）做沙箱，bwrap 不可用时退到 Landlock。
-- 平台进程的初始环境（`/proc/<pid>/environ`）里始终带着主密钥（ADR-005）。能读到这个环境的进程都能读到主密钥。检查命令在沙箱外运行 agent 写的代码，所以必须让它读不到。
+- 主密钥（ADR-005）默认存在数据卷的 `/data/secrets/master-key`；部署方设置了 `EOS_MASTER_KEY` 时，在平台进程的初始环境（`/proc/<pid>/environ`）里。能读到这个文件或这个环境的进程都能读到主密钥。
+- agent 和检查命令运行 agent 写的代码，检查命令还在沙箱外运行，所以必须让它们读不到。
 
 ## 目标
 
@@ -30,7 +31,7 @@
 flowchart TB
   browser["浏览器<br/>SSH 隧道或反向代理"] --> port["宿主机 127.0.0.1:4317"]
   port --> plat
-  envf[".env<br/>主密钥、模型 key"] --> plat
+  envf[".env<br/>模型 key、可选的主密钥"] --> plat
   subgraph container["容器"]
     plat["平台<br/>用户 eos<br/>带 SETUID、SETGID、KILL"]
     plat -- "切换用户，清掉能力" --> dsh["dsh<br/>用户 eos-agent"]
@@ -41,6 +42,7 @@ flowchart TB
     cc --> agent
     dsh --> mcp["MCP 服务<br/>沙箱外，用户 eos-agent"]
     plat <--> data[("/data 数据卷<br/>eos.db、dsh、worktrees、repos")]
+    plat <--> keyf[("/data/secrets/master-key<br/>只有 eos 能读")]
     agent -- "只能写自己任务的" --> wt["/data/worktrees<br/>各任务的 worktree"]
     chk -- "能写所有任务的 worktree" --> wt
     mcp -- "能写所有任务的 worktree" --> wt
@@ -55,7 +57,7 @@ flowchart TB
 | 容器 | 一个容器运行平台、所有任务的 agent 和检查命令 |
 | 沙箱 | Docker 默认权限；dsh 用 Landlock 限制 agent 的写入范围 |
 | 用户 | 平台、agent、检查命令各用一个系统用户，互相读不到对方进程的环境 |
-| 密钥 | 主密钥和模型 key 从宿主机的 `.env` 以环境变量注入，不落盘 |
+| 密钥 | 模型 key 从宿主机的 `.env` 以环境变量注入。主密钥默认由平台生成，存在 `/data/secrets`（0700，属于 `eos`）；也可以在 `.env` 里设置 `EOS_MASTER_KEY` |
 | 访问 | 容器里监听 `0.0.0.0:4317`，宿主机只绑定 `127.0.0.1:4317` |
 | 数据 | 一个命名卷挂到 `/data`；`/tmp` 是 tmpfs |
 | 镜像 | 带常用工具链；由 GitHub Actions 发布到 ghcr |
@@ -145,13 +147,13 @@ agent 能写 `/tmp`。平台和 dsh 会加载的缓存如果放在那里，agent
 | 用户 | 运行什么 | 能读 | 能写 |
 |---|---|---|---|
 | root | 只有 1 号进程（`docker-init`），以及 `docker compose exec` 不加 `-u` 时的命令 | 只有 `SETUID`、`SETGID`、`KILL` 三个能力，读写不了别的用户的文件 | 同左 |
-| `eos` | 平台、git；平台进程自己带着 `SETUID`、`SETGID`、`KILL` | `/data` 全部（dsh 和 Claude Code 的会话日志以 `eos-agent` 的身份读）、自己进程的环境（主密钥） | `/data` 全部，`/data/dsh` 里 dsh 自己建的 0700 目录、`/data/claude-code/sessions/` 除外 |
-| `eos-agent` | dsh、Claude Code、agent、它们启动的 MCP 服务 | 世界可读的文件、`/data/dsh`、`/data/claude-code`、dsh 进程的环境（DeepSeek key；agent 在 Landlock 里读不到）、Claude Code 进程的环境（只有这次调用的令牌）；读不到 `eos` 和 root 进程的环境 | dsh：`/data/dsh`（共用组 `eos-dsh`）、worktree（共用组 `eos-work`）、自己的家目录、`/tmp`。dsh 的 agent 在 Landlock 里只能写自己的 worktree 和 `/tmp`。Claude Code 和它的 agent 在 Landlock 里只能写这个会话在 `/data/claude-code/sessions/` 下的目录和 `/tmp`，可写的角色还能写自己的 worktree |
-| `eos-check` | 检查命令 | 世界可读的文件，包括 `/data` 下大部分（`eos.db`、仓库、worktree）；读不到别的用户进程的环境，进不了 `/data/dsh`、`/data/claude-code` | worktree（共用组 `eos-work`）、自己的家目录、`/tmp`；写不了 `eos.db`、`repos/`、`eos` 的家目录 |
+| `eos` | 平台、git；平台进程自己带着 `SETUID`、`SETGID`、`KILL` | `/data` 全部（dsh 和 Claude Code 的会话日志以 `eos-agent` 的身份读），包括 `/data/secrets`（主密钥）；自己进程的环境（设置了 `EOS_MASTER_KEY` 时有主密钥） | `/data` 全部，`/data/dsh` 里 dsh 自己建的 0700 目录、`/data/claude-code/sessions/` 除外 |
+| `eos-agent` | dsh、Claude Code、agent、它们启动的 MCP 服务 | 世界可读的文件、`/data/dsh`、`/data/claude-code`、dsh 进程的环境（DeepSeek key；agent 在 Landlock 里读不到）、Claude Code 进程的环境（只有这次调用的令牌）；读不到 `eos` 和 root 进程的环境，进不了 `/data/secrets` | dsh：`/data/dsh`（共用组 `eos-dsh`）、worktree（共用组 `eos-work`）、自己的家目录、`/tmp`。dsh 的 agent 在 Landlock 里只能写自己的 worktree 和 `/tmp`。Claude Code 和它的 agent 在 Landlock 里只能写这个会话在 `/data/claude-code/sessions/` 下的目录和 `/tmp`，可写的角色还能写自己的 worktree |
+| `eos-check` | 检查命令 | 世界可读的文件，包括 `/data` 下大部分（`eos.db`、仓库、worktree）；读不到别的用户进程的环境，进不了 `/data/dsh`、`/data/claude-code`、`/data/secrets` | worktree（共用组 `eos-work`）、自己的家目录、`/tmp`；写不了 `eos.db`、`repos/`、`eos` 的家目录 |
 
 **为什么分成三个普通用户**
 
-- 检查命令和 agent 运行的是 agent 写的代码。放在独立用户下，它们读不到平台进程环境里的主密钥。
+- 检查命令和 agent 运行的是 agent 写的代码。放在独立用户下，它们读不到 `/data/secrets` 里和平台进程环境里的主密钥。
 - 检查命令不和 agent 共用一个用户：同一个 uid 时，检查命令能读到 dsh 进程环境里的模型 key。
 - agent 由 dsh 启动，和 dsh 总是同一个用户。要把两者隔开，需要 dsh 不从环境读取模型 key，这一版 dsh 做不到。
 
@@ -200,6 +202,7 @@ agent 能写 `/tmp`。平台和 dsh 会加载的缓存如果放在那里，agent
 
 | 目录 | 属主、组、权限 | 设计目的 |
 |---|---|---|
+| `/data/secrets` 和其中的 `master-key` | `eos`，目录 0700、文件 0600。平台每次启动核对属主、不是符号链接，权限变宽时改回去（ADR-005） | 只有平台能读主密钥。`eos-agent`、`eos-check` 和 `docker compose exec` 进来的 root（没有越过文件权限的能力）都读不到 |
 | `/data/dsh` | `eos`、组 `eos-dsh`、3770（带 sticky 位） | dsh 在里面写会话日志等目录；检查命令不在 `eos-dsh` 组里，进不去 |
 | `/data/dsh/eos-profiles/`（能力面）、`/data/dsh/eos-process-cwd/`（dsh 进程的工作目录） | 平台启动时创建，2755 | `eos-agent` 只读。上一级 `/data/dsh` 的 sticky 位使它不能改名或删除这两个目录；平台写入前还核对它们不是符号链接 |
 | `/data/dsh/mcp-cwd/` | 属于 `eos-agent` | MCP 服务在里面写缓存和日志；平台不往里写 |
@@ -261,9 +264,21 @@ docker compose up -d
 
 ### 主密钥和模型 key
 
-- 主密钥只能是环境变量 `EOS_MASTER_KEY`（ADR-005），不写进容器的文件系统。compose 从同目录的 `.env` 读取。
-- 不用 compose 的 `secrets`：它会把密钥挂成容器里的文件，agent 能读文件系统。
-- 能使用 docker 的宿主机用户可以用 `docker inspect` 或 `docker compose config` 看到主密钥。
+- 主密钥默认由平台第一次启动时生成，存在数据卷的 `/data/secrets/master-key`（ADR-005）。部署方什么都不用做。
+- 部署方在 `.env` 里设置了 `EOS_MASTER_KEY` 时用它，不生成文件。compose 从同目录的 `.env` 读取。
+- 能使用 docker 的宿主机用户可以读到数据卷里的密钥文件，也可以用 `docker inspect` 或 `docker compose config` 看到 `EOS_MASTER_KEY`。
+
+**为什么默认放在数据卷里**
+
+- 平台、agent、检查命令是三个用户。目录 0700、文件 0600 属于 `eos`，agent 和检查命令读不到（见「证据」）。
+- 用户不需要生成和保管主密钥。
+- 代价：数据卷或它的备份落到别人手里时，凭据能被解开。备份命令用 `umask 077`，让备份文件只有属主能读。需要把主密钥和数据分开放时设置 `EOS_MASTER_KEY`。
+
+**升级、备份、恢复之后权限不会变宽**
+
+- 镜像里没有 `/data/secrets`，升级只替换容器，不碰数据卷里的这个目录。
+- 部署文档的备份和恢复以 root 运行 `tar`，保留属主和权限。
+- 平台每次启动都核对一遍，权限变宽时改回 0700、0600。
 
 #### 模型 key 的来源
 
@@ -349,7 +364,7 @@ dsh 和 agent 用到的 5 个变量（`NARB_NATIVE_CACHE_DIR`、`NODE_DISABLE_CO
 
 ### 数据、备份和升级
 
-- `/data` 里有 `eos.db`、`dsh/`、`worktrees/`、`repos/`、`git-home/`、`logs/`、`locks/`。
+- `/data` 里有 `eos.db`、`secrets/`（主密钥，设置了 `EOS_MASTER_KEY` 时没有）、`dsh/`、`worktrees/`、`repos/`、`git-home/`、`logs/`、`locks/`。
 - `/tmp` 是 tmpfs，不进数据卷，上限 4g。它挂载为可执行，因为 agent 运行测试和编译时要执行自己生成的文件。
 
 - 备份前先停止容器，是为了保证 SQLite 文件一致。备份和恢复后文件属主保持不变。
@@ -385,7 +400,7 @@ GitHub Actions 把镜像发布到 ghcr（`.github/workflows/image.yml`）。目�
 | 放开 seccomp 和 `/proc` 屏蔽，用 bwrap，平台不用 root、不分用户 | 检查命令和平台是同一个用户，能读到主密钥。不满足目标 3 |
 | bwrap + 独立用户 + 平台以 root 启动 | 容器里的 root 加上去掉 `/proc` 屏蔽，能改宿主机内核参数 |
 | `--privileged` | 等于不隔离 |
-| 主密钥放在文件里，用 compose `secrets` 挂进容器 | 文件在磁盘上，agent 的沙箱能读到（ADR-005） |
+| 主密钥放在宿主机的文件里，用 compose `secrets` 挂进容器 | 挂进来的文件沿用宿主机上的属主和权限。要让 `eos` 能读而 `eos-agent`、`eos-check` 读不到，部署方要在宿主机上按容器里的 uid 设属主；平台自己在数据卷里生成就不需要 |
 | 精简镜像，只放 git 和 Node | 很多仓库的测试需要 Python 3 和编译工具链 |
 | 给平台加 `DAC_READ_SEARCH` 来读 dsh 的会话日志 | 平台能读任何文件，范围超过需要 |
 | 以 `eos-agent` 的身份结束 dsh，而不是给平台 `KILL` | 要修改 vendor 里 SDK 关闭进程的写法 |
@@ -398,6 +413,7 @@ GitHub Actions 把镜像发布到 ghcr（`.github/workflows/image.yml`）。目�
 | 带账号密码的代理地址会进入 agent 的环境 | 检查命令一侧已经不传，agent 一侧没有这条限制 |
 | 平台进程自己能切换到任何用户，包括 root | root 只有三个能力，但拥有 `/app` 等文件。平台进程本身可信；它启动的会运行外部代码的进程都清掉了能力 |
 | 检查命令能读世界可读的文件 | 包括 `eos.db`（trace、加密的凭据）、所有仓库和 worktree。它写不了这些文件，也读不到主密钥，所以解不开凭据 |
+| 拿到数据卷或它的备份的人能解开凭据 | 没有设置 `EOS_MASTER_KEY` 时，主密钥和加密的凭据都在数据卷里 |
 | 一个任务的检查命令能改别的任务的 worktree | 见下文 |
 | agent 能读整个 `/data` | Landlock 只限制写。见「沙箱不限制什么」 |
 | 任务共用 `/tmp` 和依赖缓存 | 任务之间可以互相读临时文件、污染缓存。见「沙箱不限制什么」 |
@@ -452,3 +468,4 @@ GitHub Actions 把镜像发布到 ghcr（`.github/workflows/image.yml`）。目�
 | doctor 报告实际使用的沙箱 | `docs/e2e/deploy-3a-doctor/` |
 | Claude Code 在镜像里：Landlock 可用、以 `eos-agent` 运行、写入范围、读不到真 key 和主密钥、会话目录的权限 | `docs/e2e/claude-code-executor/docker-probe.log` |
 | 检查命令读不到 `eos` 和 root 进程的环境，切换不回 `eos` 或 root | `docs/e2e/deploy-3b-check-user/` |
+| 自动生成的主密钥：`/data/secrets` 的属主和权限；检查命令、agent（沙箱内外）、exec 进去的 root 读不到；升级、备份、恢复到新卷后权限不变宽 | `docs/e2e/master-key-file/` |

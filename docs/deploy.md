@@ -14,8 +14,8 @@
 | 事项 | 要做的 |
 |---|---|
 | Eos 没有登录，能打开地址的人权限相同 | 不要把端口暴露到网络上，按「访问」一节的两种方式访问 |
-| 主密钥丢失后，存过的凭据只能重新录入 | 把 `.env` 里的 `EOS_MASTER_KEY` 另外备份一份 |
-| 能使用 docker 的宿主机用户能看到主密钥 | 只让可信的人加入 docker 组 |
+| 加密凭据用的密钥和凭据都在数据卷里：拿到数据卷或它的备份的人，能解开平台保存的全部凭据 | 备份文件只放在可信的人能读的地方。需要把密钥和数据分开放时，见「把密钥和数据分开放」 |
+| 能使用 docker 的宿主机用户能读到数据卷和 `.env`，也就能读到密钥 | 只让可信的人加入 docker 组 |
 | 配置了 MCP 服务时，MCP 服务读得到 DeepSeek 的模型 key；沙箱失效时 agent 也读得到。用 Claude Code 的 agent 在调用期间能经平台调模型 | 使用额度受限的模型 key |
 | 一个任务的 agent 能读服务器上所有仓库和所有任务的记录 | 只放入对全体使用者都可见的仓库 |
 | agent 访问网络不受限制 | 需要限制时在宿主机或 Docker 网络一层配置 |
@@ -32,11 +32,10 @@
 
    ```bash
    umask 077
-   cat > .env <<EOF
-   DEEPSEEK_API_KEY=<你的 key>
-   EOS_MASTER_KEY=$(openssl rand -base64 32)
-   EOF
+   echo 'DEEPSEEK_API_KEY=<你的 key>' > .env
    ```
+
+   平台第一次启动时自己生成加密凭据用的密钥（见「凭据的密钥」），不需要设置。
 
 3. 构建并启动。
 
@@ -151,10 +150,7 @@ ssh -N -L 4317:127.0.0.1:4317 <服务器>
 
 填 `https://github.com/<owner>/<repo>`，平台自己克隆。
 
-访问私有仓库前，先完成下面两项：
-
-1. `.env` 里设置了 `EOS_MASTER_KEY`。
-2. 在 Web 的凭据页添加名为 `github.com` 的 Git 令牌。
+访问私有仓库前，在 Web 的凭据页添加名为 `github.com` 的 Git 令牌。
 
 ### 容器里的路径
 
@@ -294,6 +290,42 @@ services:
 
 各用户能读写什么，见 ADR-006。
 
+## 凭据的密钥
+
+平台用一把密钥加密保存在凭据页录入的凭据。默认由平台自己生成，部署方不需要做任何事。
+
+| 方式 | 密钥在哪里 | 什么时候用 |
+|---|---|---|
+| 自动生成（默认） | 数据卷里的 `/data/secrets/master-key`。第一次启动时生成，只有平台用户 `eos` 能读 | 一般情况 |
+| `.env` 里的 `EOS_MASTER_KEY` | 宿主机上的 `.env`。设置了它时平台不生成文件 | 需要把密钥和数据分开放：例如数据卷的备份会交给别人保管 |
+
+- 自动生成的密钥随数据卷一起备份和恢复，不需要另外备份。
+- `eos doctor` 的「凭据主密钥」一项显示正在用哪一种和密钥的指纹，不显示密钥本身。
+- 两种方式的密钥不同。换了方式之后，`eos doctor` 的「凭据」一项会列出读不出来的凭据和换回去的方法。
+
+### 把密钥和数据分开放
+
+把自动生成的密钥移到 `.env`，存过的凭据不用重新录入。
+
+1. 把密钥写进 `.env`。命令不在终端上显示密钥。
+
+   ```bash
+   umask 077
+   docker compose exec -T -u eos eos cat /data/secrets/master-key | sed 's/^/EOS_MASTER_KEY=/' >> .env
+   docker compose up -d
+   ```
+
+2. 运行 `docker compose exec eos eos doctor`，确认「凭据主密钥」是「来自环境变量 EOS_MASTER_KEY」，指纹和之前相同，并且没有「凭据」一项的 ⚠。
+3. 删掉数据卷里的密钥文件：
+
+   ```bash
+   docker compose exec -u eos eos rm -r /data/secrets
+   ```
+
+4. 把 `EOS_MASTER_KEY` 的值另外备份一份（例如密码管理器）。丢了它，存过的凭据只能重新录入。
+
+在第 3 步之前做的数据卷备份里仍有密钥文件。
+
 ## 数据和升级
 
 ### 数据在哪里
@@ -303,6 +335,7 @@ services:
 | 路径 | 内容 |
 |---|---|
 | `eos.db`（和 `-wal`、`-shm`） | 任务、事件、trace、约定、改进提案、加密的凭据 |
+| `secrets/` | 加密凭据用的密钥（见「凭据的密钥」）。设置了 `EOS_MASTER_KEY` 时没有 |
 | `dsh/` | agent 的会话日志（续跑和回放 trace 要用） |
 | `claude-code/` | 用 Claude Code 执行器的 agent 的会话日志，和平台给这些 agent 的技能 |
 | `worktrees/` | 每个任务的工作目录 |
@@ -315,9 +348,11 @@ services:
 
 ```bash
 docker compose stop
-docker run --rm --volumes-from "$(docker compose ps -aq eos)" -v "$PWD":/backup ubuntu:24.04 tar czf /backup/eos-data-$(date +%F).tgz -C /data .
+docker run --rm --volumes-from "$(docker compose ps -aq eos)" -v "$PWD":/backup ubuntu:24.04 sh -c "umask 077 && tar czf /backup/eos-data-$(date +%F).tgz -C /data ."
 docker compose start
 ```
+
+备份里有加密的凭据和解开它们的密钥（没有设置 `EOS_MASTER_KEY` 时）。备份文件只有属主能读，不要放到别人能读的地方。
 
 ### 恢复
 
@@ -366,7 +401,9 @@ docker compose run --rm -u eos-agent eos rm -rf /data/dsh/process-cwd /data/dsh/
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| 容器不断重启，`docker compose exec` 不可用 | 平台没能启动。常见原因是 `.env` 和凭据页都没有模型 key | 用 `docker compose logs eos` 或 `docker compose run --rm eos eos doctor` 查看原因。缺模型 key 时补上 `DEEPSEEK_API_KEY`，再执行 `docker compose up -d` |
+| 容器不断重启，`docker compose exec` 不可用 | 平台没能启动。常见原因是 `.env` 和凭据页都没有模型 key；或者凭据页里的 `deepseek` 读不出来（换过密钥） | 用 `docker compose logs eos` 或 `docker compose run --rm eos eos doctor` 查看原因。缺模型 key 时补上 `DEEPSEEK_API_KEY`，再执行 `docker compose up -d` |
+| `eos doctor` 的「凭据」为 ⚠，列出几条凭据 | 换过密钥：先用自动生成的、后来设了 `EOS_MASTER_KEY`，或者反过来 | 按这一项写的方法换回原来的密钥后执行 `docker compose up -d`；找不回时删掉这几条凭据，重新录入 |
+| `eos doctor` 的「凭据主密钥」为 ✗ | `/data/secrets` 或其中的密钥文件不属于 `eos`、是符号链接或内容坏了；或者 `EOS_MASTER_KEY` 不是 32 字节的 base64 | 按这一项写的原因修。密钥文件坏了又没有备份时，删掉 `/data/secrets`（`docker compose run --rm -u eos eos rm -r /data/secrets`），平台会重新生成，存过的凭据要重新录入 |
 | 日志里有「切换不到平台用户 eos」，容器不断重启 | `compose.yaml` 里的 `cap_add` 被去掉或不全 | 恢复 `cap_add`（`SETUID`、`SETGID`、`KILL`） |
 | `eos doctor` 的「沙箱」为 ✗ | 宿主机内核不支持 Landlock | 换用 5.13 以上并启用 Landlock 的内核 |
 | `eos doctor` 的「检查命令的用户」为 ✗ | 平台不是以 root 启动的，例如派生镜像里加了 `USER eos` | 去掉派生镜像里的 `USER eos` |
