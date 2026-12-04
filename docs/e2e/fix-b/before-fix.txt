@@ -1,0 +1,6 @@
+FAIL 1920×1080（对话 c0f）：页面不比窗口高，输入框贴在底部；滚过之后也是 {"opened":{"docH":1691,"vh":1080,"scrollY":0,"composerBottom":1064},"wheeled":{"docH":1691,"vh":1080,"scrollY":611,"composerBottom":453},"back":{"docH":1691,"vh":1080,"scrollY":611,"composerBottom":4
+FAIL 1920×600（对话 c0a）：页面不比窗口高，输入框贴在底部；滚过、从画板回来之后也是 {"opened":{"docH":723,"vh":600,"scrollY":0,"composerBottom":584},"wheeled":{"docH":723,"vh":600,"scrollY":123,"composerBottom":461},"back":{"docH":723,"vh":600,"scrollY":56,"composer
+FAIL 工作流修改卡片：「5 个阶段，改了 3 个」；只列改到的阶段，一处一行（修改的小标签、阶段名、改了什么）；只改了工作说明的 spec 只写阶段名 {"lines":["修改\nspec\n工作说明改了","修改\ntest\n检查：新增 1 条，去掉 1 条","�
+FAIL 工作流修改卡片上没有「工作说明改了」「说明改了」（只说改了、不说改成什么） "修改：standard\n待确认\n\n5 个阶段，改了 3 个\n在画板里看整个流程\n\n修改\nspec\n工作说明改了\n修改\ntest\n检查：新增 1 条，去掉 1 条\n修�
+FAIL 工作流修改卡片：理由和与现在版本的差异默认展开（按钮是「收起全文」）
+ "ok": false,
