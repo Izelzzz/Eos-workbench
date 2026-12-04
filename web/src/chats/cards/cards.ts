@@ -6,13 +6,20 @@ export type StageLine = { id: string; change: Exclude<StageChange['change'], 'sa
 
 export const CHANGE_LABEL: Record<StageLine['change'], string> = { added: '新增', removed: '删除', modified: '修改' }
 
+/**
+ * 只说「改了」、不说改成什么的话（src/workflow/changes.ts 给的）：卡片和画板上不写，人看全文里的差异。
+ * 后端照样给（命令行和代理人读的是同一份），只在网页上去掉
+ */
+const VAGUE = new Set(['工作说明改了', '说明改了'])
+export const telling = (details: string[]) => details.filter(d => !VAGUE.has(d))
+
 export const stageLines = (c: WorkflowChanges): StageLine[] =>
   c.stages.flatMap((s, i): StageLine[] => {
     if (s.change === 'same') return []
-    if (s.change !== 'added') return [{ id: s.id, change: s.change, details: s.details }]
+    if (s.change !== 'added') return [{ id: s.id, change: s.change, details: telling(s.details) }]
     // 新增的：前面最近的一个还在的阶段（删掉的不算）
     const before = c.stages.slice(0, i).findLast(x => x.change !== 'removed')?.id
-    return [{ id: s.id, change: s.change, where: before === undefined ? '在最前面' : `在 ${before} 之后`, details: s.details }]
+    return [{ id: s.id, change: s.change, where: before === undefined ? '在最前面' : `在 ${before} 之后`, details: telling(s.details) }]
   })
 
 /** 约定提议处理过之后的结果（只给读屏，页面上不写）；还要人处理的是 undefined */
