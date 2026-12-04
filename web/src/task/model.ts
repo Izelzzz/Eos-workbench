@@ -10,11 +10,11 @@ const STATE: Record<Span['status'], StageState> = { ok: 'passed', running: 'runn
 
 /** 时长的中文说法：不到 1 分钟按秒，之后按分钟、小时 */
 export const span = (ms: number): string => {
-  if (ms < 60_000) return `${Math.max(1, Math.round(ms / 1000))} 秒`
-  if (ms < 3_600_000) return `${Math.round(ms / 60_000)} 分钟`
-  const h = Math.floor(ms / 3_600_000)
-  const m = Math.round((ms % 3_600_000) / 60_000)
-  return m === 0 ? `${h} 小时` : `${h} 小时 ${m} 分钟`
+  const s = Math.round(ms / 1000)
+  if (s < 60) return `${Math.max(1, s)} 秒`
+  const m = Math.round(ms / 60_000)
+  if (m < 60) return `${m} 分钟`
+  return m % 60 === 0 ? `${m / 60} 小时` : `${Math.floor(m / 60)} 小时 ${m % 60} 分钟`
 }
 
 /** 每个阶段：按流程图的顺序，状态来自 trace 里对应的节点，时长来自按阶段的指标 */
