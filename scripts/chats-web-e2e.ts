@@ -53,7 +53,9 @@ const others: [string, string, string, number][] = [
 for (const [id, title, reply, ago] of others) {
   chats.create({ id, firstMessage: title, actor: 'web' }, min(ago))
   // c0b 是一段很长的对话（复现宽屏下记录很长时输入框被顶上去）：前面多说了 14 轮，时间都在最后一轮之前，列表的顺序不变
-  if (id === 'c0b') for (let k = 14; k > 0; k--) say(id, `第 ${15 - k} 轮：安全扫描放在哪个阶段之后？`, `放在测试之后、评审之前比较合适。扫描失败时交回开发修复，最多 2 轮。（第 ${15 - k} 轮的回复）`, min(ago) - k * 60_000)
+  if (id === 'c0b')
+    for (let k = 14; k > 0; k--)
+      say(id, `第 ${15 - k} 轮：安全扫描放在哪个阶段之后？`, `放在测试之后、评审之前比较合适。扫描失败时交回开发修复，最多 2 轮。（第 ${15 - k} 轮的回复）`, min(ago) - k * 60_000)
   say(id, title, reply, min(ago))
 }
 const MAIN = 'c0a'
@@ -425,7 +427,11 @@ for (const [width, height, chat] of [
     await page.waitForTimeout(500)
     back = await state()
   }
-  check(`${width}×${height}（对话 ${chat}）：页面不比窗口高，输入框贴在底部；滚过${chat === MAIN ? '、从画板回来' : ''}之后也是`, atBottom(opened) && atBottom(wheeled) && atBottom(back), { opened, wheeled, back })
+  check(`${width}×${height}（对话 ${chat}）：页面不比窗口高，输入框贴在底部；滚过${chat === MAIN ? '、从画板回来' : ''}之后也是`, atBottom(opened) && atBottom(wheeled) && atBottom(back), {
+    opened,
+    wheeled,
+    back,
+  })
   await context.close()
 }
 
@@ -594,7 +600,9 @@ for (const scheme of ['light', 'dark'] as const)
   check(
     '工作流修改卡片：理由和与现在版本的差异默认展开（按钮是「收起全文」）',
     (await wf.locator('button[aria-expanded=true]', { hasText: '收起全文' }).count()) === 1 &&
-      (await wf.getByText('评审 3 轮').count()) === 1 && (await wf.getByText('和现在的第 1 版比').count()) === 1 && (await wf.locator('pre').count()) === 1,
+      (await wf.getByText('评审 3 轮').count()) === 1 &&
+      (await wf.getByText('和现在的第 1 版比').count()) === 1 &&
+      (await wf.locator('pre').count()) === 1,
   )
   const save = wf.getByRole('button', { name: '保存', exact: true })
   check('放宽权限：多一块说明，勾选之前「保存」不能点', (await wf.getByText('这次修改会放宽权限。').count()) === 1 && (await save.isDisabled()))

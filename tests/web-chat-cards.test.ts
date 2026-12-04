@@ -50,7 +50,10 @@ test('后端真正给出的「工作说明改了」「说明改了」都被去�
     return r.workflow
   }
   const c = workflowChanges(wf('旧的说明', '实现'), wf('新的说明', '先读代码再实现'))
-  assert.deepEqual(c.stages.map(s => s.details), [['工作说明改了']])
+  assert.deepEqual(
+    c.stages.map(s => s.details),
+    [['工作说明改了']],
+  )
   assert.deepEqual(c.other, ['说明改了'])
   assert.deepEqual(stageLines(c), [{ id: 'build', change: 'modified', details: [] }])
   assert.deepEqual(telling(c.other), [])

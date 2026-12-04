@@ -12,7 +12,10 @@ export function ChatCard({ title, cardId, open, result, error, children }: { tit
     <Card
       aria-label={title}
       data-card-id={cardId}
-      className={cn('relative gap-0 border border-transparent p-5 pb-4 transition duration-300 ease-out-soft motion-reduce:transition-none sm:p-6 sm:pb-5', !open && 'border-line bg-transparent shadow-none')}
+      className={cn(
+        'relative gap-0 border border-transparent p-5 pb-4 transition duration-300 ease-out-soft motion-reduce:transition-none sm:p-6 sm:pb-5',
+        !open && 'border-line bg-transparent shadow-none',
+      )}
     >
       <header className="flex min-w-0 items-baseline justify-between gap-3">
         <h3 className={cn('m-0 min-w-0 truncate text-md font-semibold', !open && 'font-medium')}>{title}</h3>
