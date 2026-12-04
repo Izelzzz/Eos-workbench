@@ -15,6 +15,7 @@ import { Store } from '../src/store/store.ts'
 import { WebChats } from '../src/web/chat.ts'
 import { createWebServer } from '../src/web/server.ts'
 import { FakeExecutor } from '../tests/fake-executor.ts'
+import { layoutProblems, WIDTHS } from './lib/layout-check.ts'
 
 const require = createRequire(import.meta.url)
 const { chromium } = require('playwright') as { chromium: { launch: (o?: unknown) => Promise<any> } }
@@ -177,6 +178,11 @@ const stableShot = async (page: any, name: string) => {
     await page.waitForTimeout(100)
   }
   throw new Error(`截图一直在变：${name}`)
+}
+/** 布局断言：fixed 是一屏高的固定外壳（宽屏，≥ 768 时对话和画板是一屏高，里面自己滚） */
+const layout = async (page: any, name: string, width: number, scheme: string, fixed: boolean, ignore: string[] = []) => {
+  const problems = await layoutProblems(page, { fixedShell: fixed && width >= 768, ignore })
+  check(`布局 ${name} ${width} ${scheme}：没有溢出、一字一行、横向滚动${fixed && width >= 768 ? '，页面不比窗口高' : ''}`, problems.length === 0, problems.slice(0, 6))
 }
 const composerBox = async (page: any) => page.getByLabel('对代理人说').locator('xpath=..').boundingBox()
 
@@ -375,7 +381,7 @@ const composerBox = async (page: any) => page.getByLabel('对代理人说').loca
 // 截图和 390 宽
 const widths: Record<string, number> = {}
 for (const scheme of ['light', 'dark'] as const)
-  for (const width of [1440, 390])
+  for (const width of WIDTHS)
     for (const [name, hash, ready] of [
       ['new', '#/chat', 'heading'],
       ['chat', `#/chat/${MAIN}`, 'proposal'],
@@ -393,6 +399,8 @@ for (const scheme of ['light', 'dark'] as const)
               : page.locator('main li').first()
       ).waitFor()
       if (width === 390) widths[`${scheme}-${name}`] = await page.evaluate(() => document.documentElement.scrollWidth)
+      // 全部对话、已归档是普通的长页面（整页滚）；新对话和一个对话是一屏高的外壳
+      await layout(page, name, width, scheme, name === 'new' || name === 'chat')
       await stableShot(page, `chats-${name}-${scheme}-${width}.png`)
       await page.context().close()
     }
@@ -514,12 +522,14 @@ for (const [width, height, chat] of [
   await page.context().close()
 }
 for (const scheme of ['light', 'dark'] as const)
-  for (const width of [1440, 390]) {
+  for (const width of WIDTHS) {
     const page = await open(width, scheme, `#/chat/${MAIN}`)
     await page.getByRole('button', { name: '在画板里看整个流程' }).click()
     await page.locator('.react-flow__node').first().waitFor()
     await page.waitForTimeout(600)
     if (width === 390) widths[`${scheme}-canvas`] = await page.evaluate(() => document.documentElement.scrollWidth)
+    // 画板里的节点和连线是 React Flow 画的：可以拖到画布外面，所以画布本身不查，只查外壳
+    await layout(page, 'canvas', width, scheme, true, ['.react-flow'])
     if (scheme === 'light') {
       // 每条连线上每隔 4 像素取一个点，看有没有落在哪个阶段的方框里（四边各让 3 像素：线的两头贴着方框的边）
       const through = await page.evaluate(() => {
@@ -682,10 +692,12 @@ for (const scheme of ['light', 'dark'] as const)
 
 // 处理过的卡片：截图和 390 宽
 for (const scheme of ['light', 'dark'] as const)
-  for (const width of [1440, 390]) {
+  for (const width of WIDTHS) {
     const page = await open(width, scheme, `#/chat/${ACT}`)
     await page.locator('section[data-slot=card]').first().waitFor()
     if (width === 390) widths[`${scheme}-handled`] = await page.evaluate(() => document.documentElement.scrollWidth)
+    // 这个对话前面聊了很多轮、带三张卡片：#157 之前页面会被撑得比窗口高
+    await layout(page, 'handled', width, scheme, true)
     await stableShot(page, `chats-handled-${scheme}-${width}.png`)
     await page.context().close()
   }
