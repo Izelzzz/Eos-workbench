@@ -290,7 +290,7 @@ function Page(props: { id: number }) {
       )}
 
       <section className="panel">
-        <h2>改动（第 {p.baseVersion} 版 → 新内容）</h2>
+        <h2>建议改动</h2>
         {p.base === undefined ? <p className="muted">找不到第 {p.baseVersion} 版。</p> : <Diff before={p.base.content} after={p.content} />}
       </section>
 
