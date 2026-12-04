@@ -110,6 +110,20 @@ test('换了主密钥读不出来：说是另一把密钥、报出两边的指�
   assert.match(explainOtherKey({ kind: 'file', path: '/x', created: false }, K1.id), /当时设置的 EOS_MASTER_KEY，或者之前自动生成、后来被删掉的密钥文件/)
 })
 
+test('stale：列出用另一把密钥保存的凭据和怎么读回来；没有主密钥时为空；keyError 只在用不了时有', () => {
+  const path = join(tmp(), 'eos.db')
+  new Credentials(path, K1).put(LOCAL_OWNER, 'deepseek', 'api-key', SECRET)
+  new Credentials(path, K2).put(LOCAL_OWNER, 'github.com', 'token', SECRET)
+  const c = new Credentials(path, K2, Date.now, { explainOther: id => `用 ${id} 存的` })
+  assert.deepEqual(c.stale(LOCAL_OWNER), [{ name: 'deepseek', explain: `用 ${K1.id} 存的` }])
+  new Credentials(path, K1).put(LOCAL_OWNER, 'github-app.github.com', 'github-app', '{"id":1}')
+  assert.match(c.stale(LOCAL_OWNER).find(s => s.name === 'github-app.github.com')?.explain ?? '', /到代码托管页重新注册、授权/)
+  assert.equal(c.keyError, undefined)
+  const none = new Credentials(path, undefined, Date.now, { keyError: '坏了' })
+  assert.deepEqual(none.stale(LOCAL_OWNER), [])
+  assert.equal(none.keyError, '坏了')
+})
+
 const mode = (p: string) => statSync(p).mode & 0o7777
 
 test('没有设置 EOS_MASTER_KEY：第一次生成密钥文件（目录 0700、文件 0600），以后读同一把；环境变量的值优先、不生成文件', () => {

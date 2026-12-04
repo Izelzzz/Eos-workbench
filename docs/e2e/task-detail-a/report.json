@@ -1,0 +1,123 @@
+{
+  "commit": "e4eb93113dc718114b4fa770dc344a86dce61109",
+  "uncommitted": [],
+  "executor": "dsh",
+  "task": "t261204080745zuz",
+  "killed": true,
+  "killedAtGate": true,
+  "gateLog": [
+    "accept#1 SIGKILL",
+    "accept#1 send-back",
+    "accept#2 accept"
+  ],
+  "atGate": {
+    "status": "waiting_accept",
+    "gate": {
+      "node": "accept",
+      "round": 1,
+      "cycle": 1,
+      "phase": "decide",
+      "fixes": 0,
+      "formatRetries": 0
+    },
+    "calls": 6
+  },
+  "correction": {
+    "before": {
+      "worktree": "/home/user/Eos-workbench/.eos/e2e/data/worktrees/t261204080745zuz",
+      "branch": "eos/t261204080745zuz",
+      "session": "session-b1a11c67ca64ec99bdee46760cd2edaf",
+      "status": "done"
+    },
+    "calls": [
+      "c8"
+    ],
+    "files": [
+      "README.md"
+    ]
+  },
+  "checks": {
+    "任务完成": true,
+    "评审至少打回一次，开发回应": true,
+    "开发的每次调用都在同一个执行器会话里": true,
+    "规划和评审是只读档位，开发是 workspace-write": true,
+    "agent 主动提问并收到回答": true,
+    "一组提问（如果有）按问题逐个回答": true,
+    "杀进程后续跑：没有重复记录同一个调用": true,
+    "每次调用都记下执行器和模型": true,
+    "耗时和 token 都有记录": true,
+    "worktree 里 npm test 通过": true,
+    "agent 验收（sign-off）：结论按评审格式解析，最后一次通过，会话是只读档位": true,
+    "停在人验收的卡点上：状态是等待验收，不挂任何工作": true,
+    "卡点上杀进程后续跑：同一次验收只发起一次（第 1、2 次各一条）": true,
+    "命令行列出等验收的任务": true,
+    "人打回一次（带意见）、改完回到卡点后通过": true,
+    "打回后交回开发原来的会话修改": true,
+    "修正：交给开发原来的会话（同一个执行器会话），在同一个 worktree 和分支上": true,
+    "修正之后只重跑程序检查：没有再请评审或验收，没有重跑别的节点": true,
+    "修正完成，任务回到完成；能看出是第几次修正、改了哪些文件": true,
+    "卡点打回之后没有再请评审 agent": true
+  },
+  "sessions": {
+    "plan": {
+      "sid": "session-2abeb69f001cea803e7337ae6fd6305b",
+      "calls": [
+        "c1"
+      ],
+      "presets": [
+        "workspace-write",
+        "read-only"
+      ],
+      "asks": 1
+    },
+    "build": {
+      "sid": "session-b1a11c67ca64ec99bdee46760cd2edaf",
+      "calls": [
+        "c2",
+        "c4",
+        "c7",
+        "c8"
+      ],
+      "presets": [
+        "workspace-write"
+      ],
+      "asks": 0
+    },
+    "review": {
+      "sid": "session-f71103811f7f86fe9f1d4109a7e7c1c2",
+      "calls": [
+        "c3",
+        "c5"
+      ],
+      "presets": [
+        "workspace-write",
+        "read-only"
+      ],
+      "asks": 0
+    },
+    "sign-off": {
+      "sid": "session-ddf84c71dfe343a9f2f1ccfd22227a91",
+      "calls": [
+        "c6"
+      ],
+      "presets": [
+        "workspace-write",
+        "read-only"
+      ],
+      "asks": 0
+    }
+  },
+  "rejectedReplies": 0,
+  "calls": [
+    "c1 produce@plan 81415ms",
+    "c2 produce@build 26050ms",
+    "c3 critique@review#1 57451ms",
+    "c4 respond@review#1 14883ms",
+    "c5 critique@review#2 13758ms",
+    "c6 accept@sign-off#1 31235ms",
+    "c7 amend@accept#2 11569ms",
+    "c8 correct@build#1 7337ms"
+  ],
+  "commits": "6d34ea2 eos: build correct (c8)\nf800666 eos: accept amend (c7)\n9443a69 eos: review respond (c4)\n8eb4e4f eos: build produce (c2)\n",
+  "npmTest": "名、下标与类型\n        ok 3 - 元素错误消息包含函数名、下标与类型\n          ---\n          duration_ms: 0.084692\n          type: 'test'\n          ...\n        1..3\n    ok 5 - 错误契约\n      ---\n      duration_ms: 0.454046\n      type: 'suite'\n      ...\n    1..5\nok 1 - sum()\n  ---\n  duration_ms: 6.885567\n  type: 'suite'\n  ...\n1..1\n# tests 32\n# suites 6\n# pass 32\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 75.625634\n"
+}
