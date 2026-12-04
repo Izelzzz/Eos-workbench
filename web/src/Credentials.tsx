@@ -36,9 +36,7 @@ export function Credentials() {
 
   // 换过密钥（自动生成和 EOS_MASTER_KEY 来回换）后读不出来的凭据：按怎么读回来分组，每组一条提示。
   const staleNames = new Set((data?.stale ?? []).map(s => s.name))
-  const staleGroups = [
-    ...(data?.stale ?? []).reduce((m, s) => m.set(s.explain, [...(m.get(s.explain) ?? []), s.name]), new Map<string, string[]>()),
-  ]
+  const staleGroups = [...(data?.stale ?? []).reduce((m, s) => m.set(s.explain, [...(m.get(s.explain) ?? []), s.name]), new Map<string, string[]>())]
 
   const existing = data?.items.find(i => i.name === name)?.kind
   // GitHub App 的凭据（id 和私钥）由 GitHub 接入的注册流程写入，这里只能删除，不能用表单覆盖。
@@ -114,9 +112,7 @@ export function Credentials() {
               <tr key={i.name}>
                 <td className="mono">{i.name}</td>
                 <td>{KIND[i.kind]}</td>
-                <td>
-                  {data.keyId === undefined || i.kind === 'unknown' ? '—' : staleNames.has(i.name) ? '读不出来 ⚠' : '可用'}
-                </td>
+                <td>{data.keyId === undefined || i.kind === 'unknown' ? '—' : staleNames.has(i.name) ? '读不出来 ⚠' : '可用'}</td>
                 <td className="fp">{i.updatedAt > 0 ? ago(i.updatedAt) : '—'}</td>
                 <td>
                   <button type="button" onClick={() => void remove(i.name)}>
