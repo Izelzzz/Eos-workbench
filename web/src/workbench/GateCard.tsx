@@ -25,8 +25,23 @@ export const historyLine = (decisions: { pass: boolean }[]) => {
   return back > 0 ? `打回过 ${back} 次` : decisions.length > 0 ? `验收过 ${decisions.length} 次` : '第一次验收'
 }
 
-/** 验收卡片：看被验收节点的产出和改动，通过，或写意见打回（交回修改，改完回到卡点） */
-export function GateCard({ item, onDone, reload, notify }: { item: Gate; onDone: (notice?: string) => void; reload: () => void; notify: (message: string) => void }) {
+/**
+ * 验收卡片：看被验收节点的产出和改动，通过，或写意见打回（交回修改，改完回到卡点）。
+ * taskLink：要不要「查看改动」链到任务页（放在任务详情页上时不要：改动就在下面）
+ */
+export function GateCard({
+  item,
+  onDone,
+  reload,
+  notify,
+  taskLink = true,
+}: {
+  item: Gate
+  onDone: (notice?: string) => void
+  reload: () => void
+  notify: (message: string) => void
+  taskLink?: boolean
+}) {
   const [gate, setGate] = useState<GateInfo>()
   const [changes, setChanges] = useState<TaskChanges | 'error'>()
   const [detailError, setDetailError] = useState(false)
@@ -87,12 +102,14 @@ export function GateCard({ item, onDone, reload, notify }: { item: Gate; onDone:
         onPrimary={() => void decide(true, '')}
         onSecondary={reason => void decide(false, reason)}
         extra={
-          <a
-            href={`#/tasks/${item.taskId}`}
-            className="mr-auto rounded-sm text-sm text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid"
-          >
-            查看改动
-          </a>
+          taskLink && (
+            <a
+              href={`#/tasks/${item.taskId}`}
+              className="mr-auto rounded-sm text-sm text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid"
+            >
+              查看改动
+            </a>
+          )
         }
       />
     </Card>
