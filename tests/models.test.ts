@@ -24,6 +24,7 @@ test('接口地址只接受 https 或本机 http，不带用户名和密码；�
   assert.equal(checkBaseUrl('http://127.0.0.1:9/', 'X'), 'http://127.0.0.1:9', '去掉结尾的斜杠')
   assert.throws(() => checkBaseUrl('http://relay.internal/anthropic', 'X'), /X 只能是 https 地址，或者本机的 http 地址/)
   assert.throws(() => checkBaseUrl('not a url', 'X'), /X 不是合法的地址/)
+  for (const odd of ['https://gw.example/x?a=1', 'https://gw.example/x#y']) assert.throws(() => checkBaseUrl(odd, 'X'), /不能带查询参数/, odd)
   for (const bad of ['https://user:secret-pw@gateway.example/anthropic', 'http://user:secret-pw@relay.internal/anthropic'])
     assert.throws(
       () => checkBaseUrl(bad, 'X'),

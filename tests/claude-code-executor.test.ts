@@ -118,6 +118,30 @@ describe('上游', () => {
     assert.equal(up.active, 0)
     await up.close()
   })
+  test('每个令牌转发到登记时给的地址：换了模型服务的地址，之后的调用发到新地址，已经登记的调用不变', async () => {
+    const hits: string[] = []
+    const target = (name: string) =>
+      createServer((_req, res) => {
+        hits.push(name)
+        res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
+      })
+    const a = target('a')
+    const b = target('b')
+    await Promise.all([a, b].map(s => new Promise<void>(ok => s.listen(0, '127.0.0.1', ok))))
+    const at = (s: ReturnType<typeof createServer>) => `http://127.0.0.1:${(s.address() as { port: number }).port}`
+    const up = new Upstream()
+    const url = await up.url()
+    const post = (token: string) => fetch(`${url}/v1/messages`, { method: 'POST', headers: { 'x-api-key': token }, body: '{}' })
+    assert.throws(() => up.grant(() => 'k'), /没有模型接口地址/)
+    const first = up.grant(() => 'k', at(a))
+    const second = up.grant(() => 'k', at(b))
+    await post(first.token)
+    await post(second.token)
+    await post(first.token)
+    assert.deepEqual(hits, ['a', 'b', 'a'])
+    await up.close()
+    for (const s of [a, b]) s.close()
+  })
   test('路径先规范化再核对：.. 跳不出 /v1/；模型接口流到一半断开时平台不崩，回复被断开', async () => {
     const broken = createServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'text/event-stream' })

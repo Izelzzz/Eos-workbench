@@ -26,11 +26,11 @@
 
 ```mermaid
 flowchart TB
-  cli["src/cli.ts<br/>只建注册表"] --> reg["Executors（registry.ts）<br/>按 spec.executor 分派"]
+  cli["src/cli.ts<br/>建注册表、解析模型服务"] --> reg["Executors（registry.ts）<br/>按 spec.executor 分派"]
   runner["runner、supervisor"] --> red["redacting()<br/>遮蔽凭据"]
   chat["对话 agent、改进提案"] --> red
   red --> reg
-  reg -- "按执行器用的模型服务取地址和 key" --> svc["模型服务<br/>src/models/services.ts"]
+  cli -- "按执行器用的模型服务解析地址和 key" --> svc["模型服务<br/>src/models/services.ts"]
   svc --> creds[("凭据存储<br/>+ 启动时取走的环境变量")]
   reg -- "建（第一次用到时）" --> dsh["dsh 执行器<br/>dsh.ts"]
   reg -- "建（第一次用到时）" --> cc["Claude Code 执行器<br/>claude-code.ts"]
@@ -96,9 +96,9 @@ flowchart TB
 
 - 接口类型说的是执行器实际怎么调模型：dsh 的 DeepSeek 适配器用 DeepSeek 的 Anthropic 消息格式接口，换成别家的同格式接口不一定能用，所以单独算一种；Claude Code 用 Anthropic 的消息接口。
 - 平台启动时按全部模型服务声明的变量名从 `process.env` 里取走 key（`takeKeyEnv`）；每次要用时先读凭据存储，没有才用取走的值（`resolveService`，ADR-005）。
-- 接口地址只接受 https，或者发往本机的 http；不带用户名和密码。改地址的环境变量不合法时这家服务用不了，不悄悄退回默认地址。
+- 接口地址只接受 https，或者发往本机的 http；不带用户名和密码，不带查询参数和片段。改地址的环境变量不合法时这家服务用不了，不悄悄退回默认地址。
 - 执行器拿到的是取服务状态的函数（`ExecutorContext.service`），每次调用重新取：在 Web 上换了 key 之后的调用就用新的。dsh 的地址或 key 变了时重起 dsh 进程；Claude Code 每次调用开始时定下这次转发到哪个地址。
-- 自检里模型服务的两项（key、接口地址）各执行器共用一份（`src/executor/service-health.ts`），默认执行器没准备好时是 `fail`，别的执行器只在 `eos doctor` 里提示。
+- 自检里模型服务的两项（key、接口地址）各执行器共用一份（`src/executor/service-health.ts`），key 没有或读不出来时，默认执行器是 `fail`，别的执行器只在 `eos doctor` 里提示；改地址的环境变量不合法时一律是 `fail`。
 - key 怎么交给执行器自己的进程由执行器决定，见「谁能读到模型 key 和 MCP 令牌」。
 
 **为什么拆出模型服务**：同一家服务可以给不同的执行器用，key 和地址只在一处配置；执行器换一家服务时 key 的去向由平台决定，不在执行器里写死。
@@ -212,7 +212,7 @@ flowchart TB
 | 接口和注册表 | `src/executor/types.ts`、`src/executor/registry.ts` |
 | 模型服务 | `src/models/services.ts`、`src/executor/service-health.ts` |
 | 执行器 | `src/executor/dsh.ts`；`src/executor/claude-code.ts`、`src/executor/claude-code-upstream.ts`、`src/executor/landlock.ts` |
-| 用接口的地方 | `src/cli.ts`、`src/runner/supervisor.ts`、`src/runner/runner.ts`、`src/runner/doctor.ts`、`src/chat/chat.ts`、`src/web/chat.ts`、`src/credentials/redact.ts`、`src/credentials/model-key.ts`、`src/engine/failure.ts` |
+| 用接口的地方 | `src/cli.ts`、`src/runner/supervisor.ts`、`src/runner/runner.ts`、`src/runner/doctor.ts`、`src/chat/chat.ts`、`src/web/chat.ts`、`src/credentials/redact.ts`、`src/engine/failure.ts` |
 | 部署 | `deploy/eos`（`/data/claude-code`）、`compose.yaml` |
 | 约束和测试 | `.github/lint/eslint.config.mjs`、`tests/executor-contract.test.ts`、`tests/claude-code-executor.test.ts`、`tests/models.test.ts`、`scripts/fake-model/`、`scripts/e2e-ci.ts`、`.github/workflows/ci.yml` |
 | 文档 | `docs/deploy.md`「用 Claude Code 执行器」 |
