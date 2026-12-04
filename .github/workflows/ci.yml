@@ -1,6 +1,7 @@
 # 类型检查、单元测试、构建网页、确定性 E2E、lint、格式化。见 docs/roadmap.md 的 CI 一项。
 # job 名字（typecheck、unit-test、build-web、e2e-fake-model、lint、format）会设成必需检查，改名前先改分支保护。
 # e2e-fake-model-claude-code（Claude Code 的确定性 E2E）是不是必需检查，在分支保护里设。
+# layout-sweep（压力数据下的布局扫描）是不是必需检查，也在分支保护里设。
 name: CI
 
 on:
@@ -104,6 +105,60 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:web
+
+  # 布局扫描：用压力数据（scripts/stress-fixture.ts：超长标题和路径、几十条记录、带很多卡片的长对话、空状态）打开所有页面，
+  # 在 1920/1440/1024/390 宽、亮色暗色下跑共用的布局断言（scripts/lib/layout-check.ts）：横向滚动、固定外壳比窗口高、
+  # 内容超出容器、挤成一字一行。不调用模型。见 scripts/layout-sweep.ts。
+  # Playwright 不是项目依赖（本地用环境里预装的那份），这里只为这个 job 装一个锁定的版本：1.63.0（2026-09-04 发布，Apache-2.0），
+  # 和开发环境预装的版本一致；升级时两处一起改。装完浏览器后断开外网，扫描只连本机。
+  layout-sweep:
+    name: layout-sweep
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: 装 Playwright 和 Chromium
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.63.0
+          npx --no-install playwright install --with-deps chromium
+      - run: npm run build:web
+      - name: 断开外网
+        run: |
+          for t in iptables ip6tables; do
+            sudo $t -A OUTPUT -o lo -j ACCEPT
+            sudo $t -A OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+            sudo $t -A OUTPUT -j REJECT
+          done
+          if curl -sS --max-time 5 https://registry.npmjs.org >/dev/null 2>&1; then echo '外网还通，没断开'; exit 1; fi
+      - name: 布局扫描
+        run: node --import tsx scripts/layout-sweep.ts "$RUNNER_TEMP/layout-sweep"
+      # 恢复外网：后面上传 artifact、setup-node 保存缓存都要连 GitHub。扫描失败也要恢复
+      - name: 恢复外网
+        if: always()
+        run: |
+          for t in iptables ip6tables; do
+            sudo $t -D OUTPUT -j REJECT || true
+            sudo $t -D OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT || true
+            sudo $t -D OUTPUT -o lo -j ACCEPT || true
+          done
+      # 报告和有问题的页面的截图（每张一屏）
+      - name: 保存报告和截图
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: layout-sweep
+          path: ${{ runner.temp }}/layout-sweep
+          if-no-files-found: warn
+          retention-days: 14
 
   # 确定性 E2E：用假模型（scripts/fake-model/）代替真实模型，跑一遍 scripts/e2e.ts 的全部核对项。不需要模型 key 和外网。这个 job 用默认执行器 dsh。
   # 覆盖平台、dsh、沙箱、git、检查命令；不覆盖模型本身的行为（提示词、技能、模板），那部分仍要真实模型的 E2E。
