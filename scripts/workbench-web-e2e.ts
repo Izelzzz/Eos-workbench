@@ -1,5 +1,5 @@
 // 工作台页面（web/src/workbench）的浏览器核对，不调用模型：用 scripts/workbench-fixture.ts 摆好的数据起服务，
-// 核对首页是工作台、两栏布局、等你处理和进行中的任务、导航的小圆点、跳转，并截图（亮暗色 × 1440/390），另和设计稿并排截一张。
+// 核对首页是工作台、两栏布局、等你处理和进行中的任务、导航的小圆点、跳转，标题很长时区块标题、下拉和菜单的排版（1920/1440/390），并截图（亮暗色 × 1920/1440/390），另和设计稿并排截一张。
 // 用法：node --import tsx scripts/workbench-web-e2e.ts <输出目录>（先 npm run build:web）
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -81,6 +81,7 @@ const stableShot = async (target: any, path: string) => {
 }
 const pending = (page: any) => page.locator('[aria-labelledby=wb-pending]')
 const active = (page: any) => page.locator('[aria-labelledby=wb-active]')
+const shots: string[] = []
 
 // ---- 宽屏 ----
 {
@@ -92,17 +93,12 @@ const active = (page: any) => page.locator('[aria-labelledby=wb-active]')
     (await nav.locator('a').first().getAttribute('aria-label')) === '工作台，5 件等你处理' && (await nav.locator('[data-slot=waiting-dot]').count()) === 1,
   )
   check(
-    '等你处理：5 张卡片，按出现先后（提案、提问、验收、提问、提问）；第一张是当前的，其余淡一些',
+    '等你处理：5 张卡片，按出现先后（提案、提问、验收、提问、提问）；每张都不淡（没有蒙层，不用先点一下）',
     (await pending(page).locator('#wb-pending').innerText()).replace(/\s+/g, '') === '等你处理5' &&
       JSON.stringify(await pending(page).locator('[data-card] [data-slot=card] p > span:first-child').allInnerTexts()) === JSON.stringify(['提案', '提问', '验收', '提问', '提问']) &&
       (await pending(page)
         .locator('[data-card]')
-        .first()
-        .evaluate((e: Element) => getComputedStyle(e).opacity)) === '1' &&
-      (await pending(page)
-        .locator('[data-card]')
-        .nth(1)
-        .evaluate((e: Element) => getComputedStyle(e).opacity)) === '0.5',
+        .evaluateAll((els: Element[]) => els.map(e => getComputedStyle(e).opacity).join())) === '1,1,1,1,1',
   )
   const names = await active(page).locator('[data-slot=task-row]').allInnerTexts()
   check(
@@ -191,10 +187,47 @@ const active = (page: any) => page.locator('[aria-labelledby=wb-active]')
   await page.context().close()
 }
 
+// ---- 标题很长的提案（第一张）：区块标题一行；下拉只占左栏、一行省略；上下按钮在它右边；菜单里每件一行 ----
+for (const width of [1920, 1440, 390]) {
+  const page = await open(width)
+  const head = await page.locator('#wb-pending').boundingBox()
+  const column = await pending(page).boundingBox()
+  const trigger = pending(page).getByRole('button', { name: /^1 \/ 5/ })
+  const t = await trigger.boundingBox()
+  const up = await pending(page).getByRole('button', { name: '上一件' }).boundingBox()
+  const down = await pending(page).getByRole('button', { name: '下一件' }).boundingBox()
+  const mid = (b: { y: number; height: number }) => b.y + b.height / 2
+  const layout = { head, column, trigger: t, up, down }
+  check(
+    `${width} 宽：标题很长时「等你处理」一行；下拉一行、不超出左栏；上下按钮在下拉右边、同一高度`,
+    head.height < 30 &&
+      t.height < 40 &&
+      t.x > head.x + head.width &&
+      down.x + down.width <= column.x + column.width + 0.5 &&
+      up.x >= t.x + t.width &&
+      down.x >= up.x + up.width &&
+      Math.abs(mid(up) - mid(t)) < 2 &&
+      Math.abs(mid(down) - mid(t)) < 2,
+  )
+  if (!checks[Object.keys(checks).at(-1)!]) console.log(JSON.stringify(layout))
+  await trigger.click()
+  const items = page.getByRole('menuitem')
+  await items.first().waitFor()
+  const heights = await items.evaluateAll((els: Element[]) => els.map(e => Math.round(e.getBoundingClientRect().height)))
+  const menu = await page.getByRole('menu').boundingBox()
+  check(`${width} 宽：菜单里每件一行（长标题省略）、菜单不超出屏幕`, heights.every((h: number) => h === heights[1]) && menu.x >= 0 && menu.x + menu.width <= width)
+  if (!checks[Object.keys(checks).at(-1)!]) console.log(JSON.stringify({ heights, menu }))
+  if (width === 1920) {
+    await page.waitForTimeout(300)
+    await page.screenshot({ path: join(out, 'long-title-menu-light-1920.png') })
+    shots.push('long-title-menu-light-1920.png')
+  }
+  await page.context().close()
+}
+
 // ---- 截图 ----
-const shots: string[] = []
 for (const scheme of ['light', 'dark'] as const)
-  for (const width of [1440, 390]) {
+  for (const width of [1920, 1440, 390]) {
     const page = await open(width, scheme)
     const file = `workbench-${scheme}-${width}.png`
     await page.screenshot({ path: join(out, file), fullPage: true })
@@ -229,6 +262,12 @@ for (const scheme of ['light', 'dark'] as const)
     (await pending(page)
       .getByRole('button', { name: /^2 \/ 5/ })
       .count()) === 1,
+  )
+  check(
+    '卡片列：当前那张（第 2 张）有一圈细边，别的没有；都不变淡',
+    (await pending(page)
+      .locator('[data-card]')
+      .evaluateAll((els: Element[]) => els.map(e => `${getComputedStyle(e).outlineStyle}/${getComputedStyle(e).opacity}`).join())) === 'none/1,solid/1,none/1,none/1,none/1',
   )
   await pending(page)
     .getByRole('button', { name: /^2 \/ 5/ })
