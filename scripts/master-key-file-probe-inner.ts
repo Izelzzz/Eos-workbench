@@ -36,6 +36,7 @@ const report = {
   platform: run(READ),
   checkCommand: { passed: check?.passed, detail: (check?.detail ?? '').trim().split('\n') },
   agentOutsideSandbox: run(asAgent(READ)),
-  agentInLandlock: run(asAgent(confined(['/tmp'], READ))),
+  // /dev/null 要能写：READ 把输出丢到那里；不放行的话命令在重定向时就失败，根本没去读文件。
+  agentInLandlock: run(asAgent(confined(['/tmp', '/dev/null'], READ))),
 }
 process.stdout.write(`${JSON.stringify(report)}\n`)

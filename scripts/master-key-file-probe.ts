@@ -127,7 +127,9 @@ try {
   ])
   const platformView = inner.code === 0 ? JSON.parse(lines(inner.out).at(-1)!) : { code: inner.code, out: inner.out }
   report.viaPlatform = platformView
-  const denied = (out: string[]) => !out.includes('READ_OK') && !out.includes('LIST_OK') && out.some(l => /Permission denied/.test(l))
+  // 要看到 cat 和 ls 自己报的 Permission denied：别处的失败（例如重定向不成）不算读不到。
+  const denied = (out: string[]) =>
+    !out.includes('READ_OK') && !out.includes('LIST_OK') && out.includes('cat: /data/secrets/master-key: Permission denied') && out.includes("ls: cannot open directory '/data/secrets': Permission denied")
   checks['docker compose exec 以 eos-check、eos-agent、root 都读不到，也列不出目录；eos 能读（对照）'] =
     denied(direct['eos-check']) && denied(direct['eos-agent']) && denied(direct.root) && direct.eos.includes('READ_OK')
   checks['平台切换出去的检查命令、沙箱外和 Landlock 里的 eos-agent 都读不到；平台自己能读（对照）'] =
