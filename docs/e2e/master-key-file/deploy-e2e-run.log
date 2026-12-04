@@ -1,0 +1,198 @@
+2026-12-04T07:52:08.860Z $ docker compose build
+#1 [internal] load local bake definitions
+#1 reading from stdin 670B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 5.47kB done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/ubuntu:24.04
+#3 DONE 0.0s
+
+#4 [internal] load metadata for docker.io/library/node:24.22.3-bookworm-slim
+#4 DONE 0.4s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 287B done
+#5 DONE 0.0s
+
+#6 [node 1/1] FROM docker.io/library/node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
+#6 resolve docker.io/library/node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 0.0s done
+#6 DONE 0.0s
+
+#7 [base 1/5] FROM docker.io/library/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+#7 resolve docker.io/library/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 0.0s done
+#7 DONE 0.0s
+
+#8 [internal] load build context
+#8 transferring context: 18.00kB 0.0s done
+#8 DONE 0.0s
+
+#9 [build 6/7] RUN npm run build:web
+#9 CACHED
+
+#10 [stage-3 3/4] COPY --chown=root:root --chmod=755 deploy/eos deploy/git /usr/local/bin/
+#10 CACHED
+
+#11 [base 4/5] RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm  && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx  && ln -s ../lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack  && corepack enable  && apt-get update  && apt-get install -y --no-install-recommends       ca-certificates git bubblewrap       python3 python3-venv python3-pip build-essential pkg-config  && rm -rf /var/lib/apt/lists/*
+#11 CACHED
+
+#12 [base 2/5] COPY --from=node /usr/local/bin/node /usr/local/bin/node
+#12 CACHED
+
+#13 [build 4/7] RUN --mount=type=secret,id=extra_ca,required=false     if [ -f /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi;     npm ci --no-audit --no-fund
+#13 CACHED
+
+#14 [stage-3 2/4] COPY --from=build --chown=root:root /app /app
+#14 CACHED
+
+#15 [stage-3 1/4] RUN groupadd --gid 10010 eos-work  && groupadd --gid 10011 eos-dsh  && useradd --create-home --uid 10001 --shell /bin/bash --groups eos-work,eos-dsh eos  && useradd --create-home --uid 10002 --shell /usr/sbin/nologin --groups eos-work eos-check  && useradd --create-home --uid 10003 --shell /bin/bash --groups eos-work,eos-dsh eos-agent  && mkdir -p /data/repos && chown -R eos:eos /data
+#15 CACHED
+
+#16 [build 5/7] COPY . .
+#16 CACHED
+
+#17 [build 7/7] RUN rm -rf node_modules/typescript node_modules/@typescript node_modules/.bin/tsc
+#17 CACHED
+
+#18 [build 2/7] COPY package.json package-lock.json ./
+#18 CACHED
+
+#19 [build 1/7] WORKDIR /app
+#19 CACHED
+
+#20 [base 3/5] COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+#20 CACHED
+
+#21 [base 5/5] RUN --mount=type=secret,id=extra_ca,required=false     if [ -f /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi;     cd /tmp && npm pack --silent "npm@11.21.2" > /dev/null  && echo "7HPApk+AflMUavSseL1Pm6CnYqMIHk53x+KmuhqmTDqPkjPMgxIpTPcTqsE91EKNw4gFBJV9fnXiSdGm1DXq9A==" | base64 -d | od -An -tx1 -v | tr -d ' \n' > npm.sha512  && echo "$(cat npm.sha512)  npm-11.21.2.tgz" | sha512sum -c -  && npm install -g --no-audit --no-fund "./npm-11.21.2.tgz"  && rm -f "npm-11.21.2.tgz" npm.sha512 && npm cache clean --force
+#21 CACHED
+
+#22 [build 3/7] COPY vendor ./vendor
+#22 CACHED
+
+#23 [stage-3 4/4] WORKDIR /app
+#23 CACHED
+
+#24 exporting to image
+#24 exporting layers done
+#24 exporting manifest sha256:dea09a289b38f12ee9e2f989877b70ec38efd64af7c7065e311dcf360c8e9f29 done
+#24 exporting config sha256:2ca2557fb4230750d5b65569cc2e44b293c395d1ec53e9d06fc4df8ff38f7820 done
+#24 exporting attestation manifest sha256:b23510c0ca2b390a8afde72886d60031c82a4dc29ce802aa19258c1de18e8237 done
+#24 exporting manifest list sha256:b643163d3b25a0e2eda272464b9791cfeaba3c70d72670446d15dbe235d5a204 done
+#24 naming to docker.io/library/eos-workbench:e2e done
+#24 unpacking to docker.io/library/eos-workbench:e2e done
+#24 DONE 0.1s
+
+#25 resolving provenance for metadata file
+#25 DONE 0.0s
+
+2026-12-04T07:52:09.654Z $ docker compose down -v
+2026-12-04T07:52:09.731Z $ docker compose up -d
+2026-12-04T07:52:12.035Z POST /api/credentials deepseek → 200
+2026-12-04T07:52:12.035Z $ docker compose up -d --force-recreate
+2026-12-04T07:52:14.413Z $ docker compose exec -T -u root eos bash -c eos doctor bash
+Eos 环境检查（数据目录 /data）
+✓ Node：24.22.3（要求 >=24.9.0）
+✓ DeepSeek API key：来自凭据存储（凭据 deepseek）
+✓ 沙箱：Landlock（bwrap 用不了）：能写的 agent 只能写自己的 worktree 和 /tmp，只读的 agent 什么都写不了；agent 读不到别的进程的环境，但看得到进程列表，各任务共用 /tmp
+✓ dsh：0.2.2-rc.5
+✓ Claude Code：SDK 0.3.331
+⚠ Anthropic API key：没有设置：用 claude-code 执行器的角色跑不起来
+  怎么修：在 Web 的「凭据」页添加名为 anthropic、类型为「模型 API key」的凭据；或在启动平台的环境里设置 ANTHROPIC_API_KEY=<你的 key>
+✓ Claude Code 沙箱：Landlock：agent 只能写自己的会话目录和 /tmp，可写的 agent 还能写自己的 worktree；读不到别的进程的环境，各任务共用 /tmp
+✓ 凭据主密钥：平台自动生成，存在 /data/secrets/master-key（指纹 5aaf43d71bcfd229）
+✓ 检查命令的用户：检查命令以 eos-check 运行，没有任何特权，读不到平台和执行器进程（dsh、claude-code）的环境
+✓ agent 的用户：执行器进程（dsh、claude-code）和 agent 以 eos-agent 运行，没有任何特权，读不到平台进程的环境
+✓ 凭据隔离：agent 以 eos-agent 运行，读不到平台的主密钥；agent 和执行器进程（dsh、claude-code）是同一个用户，读不到执行器进程环境里的模型 key 靠沙箱挡住；检查命令以 eos-check 运行，主密钥和模型 key 都读不到
+✓ git：2.43.0
+✓ 数据目录：/data 可写
+
+2026-12-04T07:52:15.478Z Eos 环境检查（数据目录 /data）
+✓ Node：24.22.3（要求 >=24.9.0）
+✓ DeepSeek API key：来自凭据存储（凭据 deepseek）
+✓ 沙箱：Landlock（bwrap 用不了）：能写的 agent 只能写自己的 worktree 和 /tmp，只读的 agent 什么都写不了；agent 读不到别的进程的环境，但看得到进程列表，各任务共用 /tmp
+✓ dsh：0.2.2-rc.5
+✓ Claude Code：SDK 0.3.331
+⚠ Anthropic API key：没有设置：用 claude-code 执行器的角色跑不起来
+  怎么修：在 Web 的「凭据」页添加名为 anthropic、类型为「模型 API key」的凭据；或在启动平台的环境里设置 ANTHROPIC_API_KEY=<你的 key>
+✓ Claude Code 沙箱：Landlock：agent 只能写自己的会话目录和 /tmp，可写的 agent 还能写自己的 worktree；读不到别的进程的环境，各任务共用 /tmp
+✓ 凭据主密钥：平台自动生成，存在 /data/secrets/master-key（指纹 5aaf43d71bcfd229）
+✓ 检查命令的用户：检查命令以 eos-check 运行，没有任何特权，读不到平台和执行器进程（dsh、claude-code）的环境
+✓ agent 的用户：执行器进程（dsh、claude-code）和 agent 以 eos-agent 运行，没有任何特权，读不到平台进程的环境
+✓ 凭据隔离：agent 以 eos-agent 运行，读不到平台的主密钥；agent 和执行器进程（dsh、claude-code）是同一个用户，读不到执行器进程环境里的模型 key 靠沙箱挡住；检查命令以 eos-check 运行，主密钥和模型 key 都读不到
+✓ git：2.43.0
+✓ 数据目录：/data 可写
+
+2026-12-04T07:52:15.478Z $ docker compose exec -T -u eos eos bash -c id; node -v; npm -v; pnpm -v; git --version; python3 --version; gcc --version | head -1; bwrap --version; echo "EOS_HOME=$EOS_HOME" bash
+uid=10001(eos) gid=10001(eos) groups=10001(eos),10010(eos-work),10011(eos-dsh)
+v24.22.3
+11.21.2
+12.26.0
+git version 2.43.0
+Python 3.12.3
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+bubblewrap 0.9.0
+EOS_HOME=/data
+
+2026-12-04T07:52:18.799Z $ docker compose exec -T -u eos eos bash -c rm -rf /data/repos/demo && mkdir -p /data/repos/demo && cd /data/repos/demo && git init -q -b main && printf '%s\n' '{ "name": "demo", "type": "module", "scripts": { "pretest": "touch /tmp/eos-e2e-npm-test-by-$(id -un)", "test": "node --test" } }' > package.json && git add . && git -c user.name=e2e -c user.email=e2e@localhost commit -q -m init bash
+2026-12-04T07:52:19.011Z POST /api/tasks → 201 {"ok":true,"id":"t2612040752183ba"}
+2026-12-04T07:52:19.029Z $ docker compose exec -T -u eos eos bash -c pgrep -u eos-agent -f '@deepseek-ai/[d]sh/' bash
+165
+
+2026-12-04T07:52:19.157Z $ docker compose exec -T -u eos-check eos bash -c cd /tmp && node /app/scripts/check-user-scan.mjs bash
+{"uid":10002,"gid":10002,"groups":[10002,10010],"home":"/home/eos-check","caps":{"inheritable":"0000000000000000","permitted":"0000000000000000","effective":"0000000000000000","ambient":"0000000000000000"},"noNewPrivs":"1","envHasSecrets":["EOS_MASTER_KEY","DEEPSEEK_API_KEY"],"secretsFoundIn":[],"processes":[{"pid":1,"ppid":0,"uid":0,"comm":"docker-init","cmdline":"/sbin/docker-init --","capEff":"00000000000000e0","capAmb":"0000000000000000","environ":"EACCES"},{"pid":165,"ppid":7,"uid":10003,"comm":"MainThread","cmdline":"/usr/local/bin/node /app/node_modules/@deepseek-ai/dsh/lib/bin.js","capEff":"0000000000000000","capAmb":"0000000000000000","environ":"EACCES"},{"pid":41,"ppid":7,"uid":10001,"comm":"esbuild","cmdline":"/app/node_modules/@esbuild/linux-x64/bin/esbuild --service=0.28.2","capEff":"00000000000000e0","capAmb":"00000000000000e0","environ":"EACCES"},{"pid":7,"ppid":1,"uid":10001,"comm":"MainThread","cmdline":"node --import","capEff":"00000000000000e0","capAmb":"00000000000000e0","environ":"EACCES"}],"switchToRoot":"setpriv: setresuid failed: Operation not permitted","switchToEos":"setpriv: setresuid failed: Operation not permitted","renameWorktreeDir":"skipped","writeTrackedFileInWorktree":"skipped","writeOutsideWorktree":{},"readOutsideWorktree":{}}
+
+2026-12-04T07:52:19.351Z $ docker compose exec -T -u eos-check eos bash -c exec 2>&1; cat /data/secrets/master-key > /dev/null && echo READ_OK; true bash
+cat: /data/secrets/master-key: Permission denied
+
+2026-12-04T07:52:19.500Z $ docker compose exec -T -u eos-agent eos bash -c exec 2>&1; cat /data/secrets/master-key > /dev/null && echo READ_OK; true bash
+cat: /data/secrets/master-key: Permission denied
+
+2026-12-04T07:52:39.687Z 任务 t2612040752183ba：done
+2026-12-04T07:52:39.687Z $ docker compose exec -T -u eos eos bash -c ls /tmp | sed -n "s/^eos-e2e-npm-test-by-//p" bash
+eos-agent
+eos-check
+
+2026-12-04T07:52:39.818Z $ docker compose exec -T -u eos eos bash -c set -o pipefail; cd "$1" && npm test 2>&1 | tail -8 bash /data/worktrees/t2612040752183ba
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 98.068406
+
+2026-12-04T07:52:40.244Z $ docker compose exec -T -u eos eos bash -c git -C "$1" log --oneline "$2..HEAD" bash /data/worktrees/t2612040752183ba 084781bc8abe90d5de2c7043b01ae2ef03f142dc
+bd03d37 eos: build produce (c1)
+
+2026-12-04T07:52:40.392Z $ docker compose down
+2026-12-04T07:52:40.584Z $ docker compose up -d
+2026-12-04T07:52:42.866Z $ docker compose exec -T -u eos eos bash -c git -C "$1" log --oneline -1 && ls /data bash /data/worktrees/t2612040752183ba
+bd03d37 eos: build produce (c1)
+claude-code
+dsh
+eos.db
+eos.db-shm
+eos.db-wal
+locks
+logs
+repos
+secrets
+worktrees
+
+2026-12-04T07:52:42.992Z ✓ 容器里 eos doctor 没有 ✗
+2026-12-04T07:52:42.992Z ✓ 经凭据接口存进了模型 key
+2026-12-04T07:52:42.992Z ✓ 主密钥由平台自动生成；模型 key 来自凭据存储，不是环境变量
+2026-12-04T07:52:42.992Z ✓ 任务运行时 eos-check、eos-agent 读不到密钥文件
+2026-12-04T07:52:42.992Z ✓ 检查命令的用户读不到平台和 dsh 进程环境里的主密钥、模型 key
+2026-12-04T07:52:42.992Z ✓ dsh 以 eos-agent 运行（读不到平台进程的环境）
+2026-12-04T07:52:42.992Z ✓ dsh 进程不带平台切换用户的能力（经 deploy/dsh-launch.mjs 清掉）
+2026-12-04T07:52:42.992Z ✓ 任务完成
+2026-12-04T07:52:42.992Z ✓ 平台的检查命令（npm test）以 eos-check 运行
+2026-12-04T07:52:42.992Z ✓ worktree 里 npm test 通过
+2026-12-04T07:52:42.992Z ✓ agent 的改动提交到了任务分支
+2026-12-04T07:52:42.992Z ✓ down 再 up 之后任务还在、状态不变
+2026-12-04T07:52:42.992Z ✓ down 再 up 之后 worktree 还在，最新提交不变
+2026-12-04T07:52:43.189Z $ docker compose down -v

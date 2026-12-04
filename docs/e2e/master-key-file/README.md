@@ -1,5 +1,10 @@
 # 自动生成的主密钥：Docker 部署下的验证记录
 
+| 文件 | 怎么来的 | 提交 | 调用模型 |
+|---|---|---|---|
+| `probe-report.json` | `scripts/master-key-file-probe.ts` | d82c6e1，工作区干净 | 否 |
+| `deploy-e2e-report.json`、`deploy-e2e-run.log`、`deploy-e2e-platform.log`、`deploy-e2e-task-logs.txt` | `EOS_E2E_AUTO_KEY=1 scripts/deploy-e2e.ts`（真实模型，mini 工作流） | e8ea2e3，工作区干净 | 是，这个 PR 唯一的一次 |
+
 ## probe-report.json
 
 `scripts/master-key-file-probe.ts` 的结果。不调用模型，不设置 `EOS_MASTER_KEY`，模型 key 是假值。报告里只有主密钥的指纹，没有主密钥本身。
@@ -31,3 +36,14 @@
 
 - 「把密钥和数据分开放」第 1 步的管道是原样运行的，只是把输出追加到一个临时文件，而不是仓库目录下的 `.env`。
 - `switchToEnv` 时 `deepseek` 读不出来，平台不启动（容器会重启），所以这一步用 `docker compose run` 运行 doctor。
+
+## deploy-e2e-report.json
+
+按用户实际的用法跑：`.env` 里没有 `EOS_MASTER_KEY`；第一次启动后经凭据接口保存 `deepseek`，去掉环境变量里的 `DEEPSEEK_API_KEY` 重建容器，再跑一个真实任务。本环境的模型 key 由出网代理注入，脚本存进凭据的是占位值。
+
+13 项核对全部为 true，其中和这次改动直接相关的：
+
+- 经凭据接口存进了模型 key（200）。
+- doctor：「凭据主密钥：平台自动生成，存在 /data/secrets/master-key」，「DeepSeek API key：来自凭据存储」。
+- 任务运行、dsh 在跑时，以 `eos-check`、`eos-agent` 读密钥文件都是 Permission denied（`keyFileReads`）。
+- 任务 `t2612040752183ba` 完成；检查命令以 `eos-check` 运行；down 再 up 之后任务和 worktree 都在。
