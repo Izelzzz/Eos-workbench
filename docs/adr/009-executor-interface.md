@@ -132,7 +132,7 @@ flowchart TB
 - 一次性令牌只在本机上游登记。上游只听 127.0.0.1，定长比较，调用结束就撤销；只转发 `POST /v1/messages`（和 `count_tokens`）到配置的 Anthropic 地址，不跟随重定向，请求体和回复各有上限。拿到令牌的进程在那次调用结束前能经上游调模型，拿不到真 key。
 - `redacting()` 遮住模型 key、主密钥、凭据存储里的凭据，以及运行时登记的短期凭据：GitHub 令牌（最近的 256 个），两种令牌（`holdSecret`：发出时登记，有效期间一直遮；失效后只留最近的 64 个，调用结束时交出去的回复也是遮住的）。agent 把环境打印出来时，实时记下的 trace、回复、日志里的令牌是遮住的。事后从会话日志回放 trace 时（平台重启之后，或者之后又结束了 64 次以上的调用），那次的令牌可能已经不在登记里。执行器自己的会话日志（`dsh/`、`claude-code/sessions/` 下）不经过遮蔽。
 
-**不用 Docker 部署时**：所有这些进程和平台是同一个用户。平台启动时从 `process.env` 里删掉主密钥和模型 key，但进程的初始环境（`/proc/<pid>/environ`）里还在（ADR-005）。所以不在沙箱里的进程——dsh 进程、dsh 在沙箱外启动的 MCP 服务、检查命令——读得到主密钥，能解开凭据存储，等于读得到全部模型 key 和令牌。在沙箱里的进程（dsh 的 agent、Claude Code 和它的命令）仍然读不到别的进程的环境。
+**不用 Docker 部署时**：所有这些进程和平台是同一个用户。没有设置 `EOS_MASTER_KEY` 时，主密钥在数据目录的密钥文件里，沙箱只限制写，所以包括 agent 在内的所有这些进程都读得到它，能解开凭据存储，等于读得到全部模型 key 和令牌（ADR-005）。设置了 `EOS_MASTER_KEY` 时，平台启动时从 `process.env` 里删掉它和模型 key，但进程的初始环境（`/proc/<pid>/environ`）里还在：不在沙箱里的进程（dsh 进程、dsh 在沙箱外启动的 MCP 服务、检查命令）读得到；在沙箱里的进程（dsh 的 agent、Claude Code 和它的命令）读不到别的进程的环境。
 
 **为什么 Claude Code 的 key 走本机上游**：交给 Claude Code 进程的 key，agent 的命令能从自己的环境和 Claude Code 进程的环境里读到（`poc/claude-code/README.md`）。dsh 做不到这一点：这一版 dsh 只能从环境变量拿模型 key（ADR-005），所以 dsh 那边靠沙箱挡住 agent。
 

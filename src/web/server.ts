@@ -642,7 +642,7 @@ export const createWebServer = (o: {
     if (appName === '' || Array.from(appName).length > reg.appNameMax) return [400, { ok: false, error: `App 名字要 1 到 ${reg.appNameMax} 个字符` }]
     const org = typeof body.org === 'string' && body.org.trim() !== '' ? body.org.trim() : undefined
     if (org !== undefined && !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(org)) return [400, { ok: false, error: `组织名不对：${org}` }]
-    if (!o.credentials.usable) return [409, { ok: false, error: `平台没有主密钥，注册后存不了 App 的凭据。${GENERATE_HINT}` }]
+    if (!o.credentials.usable) return [409, { ok: false, error: `平台加密凭据用的密钥用不了，注册后存不了 App 的凭据。${GENERATE_HINT}` }]
     // 已经注册过：不悄悄换掉正在用的 App（换掉后，装了旧 App 的仓库都要重新安装）。
     if (o.credentials.list(LOCAL_OWNER).some(i => i.name === reg.credentialName)) return [409, { ok: false, error: `已经有凭据「${reg.credentialName}」；要换一个 App，先在凭据页删掉它` }]
     // 不挤掉进行中的注册：挤掉后，那个人在托管平台上建好的 App 回来时会被拒，成了没人用的 App。
@@ -684,7 +684,7 @@ export const createWebServer = (o: {
   const authorizeUser = (req: IncomingMessage, body: Record<string, unknown>): [number, AuthorizeUserResponse] => {
     const u = userAuthOf(body.name)
     if (u === undefined) return [400, { ok: false, error: '没有这个托管平台，或者它不支持用户授权' }]
-    if (!o.credentials.usable) return [409, { ok: false, error: `平台没有主密钥，存不了授权。${GENERATE_HINT}` }]
+    if (!o.credentials.usable) return [409, { ok: false, error: `平台加密凭据用的密钥用不了，存不了授权。${GENERATE_HINT}` }]
     const app = o.credentials.get(LOCAL_OWNER, u.app)
     if (app.kind !== 'ok') return [409, { ok: false, error: app.kind === 'error' ? app.error : '先注册 App，再用 GitHub 账号授权' }]
     const callback = userCallbackUrl(req)

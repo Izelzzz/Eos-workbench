@@ -1,5 +1,6 @@
 // 画板的纯逻辑：节点放在哪、连线怎么连。页面和测试共用。
 import type { FlowGraph, WorkflowChanges } from '../api.ts'
+import { telling } from './cards/cards.ts'
 
 /** 节点的大小和间距（像素）：每行 perRow 个（宽屏 4 个，手机 2 个），从左到右、从上到下。打开之后可以拖 */
 export const NODE = { w: 184, h: 68, gapX: 72, gapY: 92 }
@@ -39,7 +40,7 @@ export const canvasOf = (graph: FlowGraph, stages: WorkflowChanges | undefined, 
   const list = stages?.stages ?? graph.nodes.map(n => ({ id: n.id, kind: n.kind, change: 'same' as const, details: [] }))
   const nodes = list.map((s, i) => {
     const role = info.get(s.id)?.role
-    return { id: s.id, kind: s.kind, ...(role === undefined ? {} : { role }), change: s.change, details: s.details, ...positionOf(i, perRow) }
+    return { id: s.id, kind: s.kind, ...(role === undefined ? {} : { role }), change: s.change, details: telling(s.details), ...positionOf(i, perRow) }
   })
   const index = new Map(nodes.map((n, i) => [n.id, i]))
   // 绕着走的线按出现的顺序各占一条道（上方、下方分开数）：不同行之间的线也会横穿目标那一行的空隙，所以整张图一起数

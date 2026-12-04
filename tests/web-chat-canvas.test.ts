@@ -188,3 +188,11 @@ test('连到不存在的节点的线不画', () => {
     [],
   )
 })
+
+test('画板的阶段说明也去掉只说「改了」的话（和卡片同一个过滤）', () => {
+  const c = canvasOf(
+    { nodes: [{ id: 'spec', kind: 'agent', role: 'w' }], edges: [] },
+    { total: 1, changed: 1, other: [], stages: [{ id: 'spec', kind: 'agent', change: 'modified', details: ['工作说明改了', '轮数 5 → 3'] }] },
+  )
+  assert.deepEqual(c.nodes[0]!.details, ['轮数 5 → 3'])
+})

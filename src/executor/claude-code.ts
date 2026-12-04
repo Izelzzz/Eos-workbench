@@ -13,7 +13,6 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, sep } from 'node:path'
 import { query, type CanUseTool, type HookCallback, type Options, type SDKMessage, type SpawnOptions } from '@anthropic-ai/claude-agent-sdk'
-import { MASTER_KEY_ENV } from '../credentials/key.ts'
 import type { Usage } from '../engine/types.ts'
 import { zeroUsage } from '../engine/types.ts'
 import { asUser, withoutCaps, type CheckUser } from '../runner/check-user.ts'
@@ -681,7 +680,7 @@ export const claudeCodeHealth = (f: ClaudeCodeFacts): Health => {
       items.push(
         note(
           key.label,
-          `没有设置：用 claude-code 执行器的角色跑不起来${f.credentialsUsable ? '' : `（主密钥 ${MASTER_KEY_ENV} 没有设置或无效，凭据存储存不进凭据）`}`,
+          `没有设置：用 claude-code 执行器的角色跑不起来${f.credentialsUsable ? '' : '（平台加密凭据用的密钥用不了，凭据存储存不进凭据，见「凭据主密钥」一项）'}`,
           `在 Web 的「凭据」页添加名为 ${key.credential}、类型为「模型 API key」的凭据；或在启动平台的环境里设置 ${key.env}=<你的 key>`,
         ),
       )

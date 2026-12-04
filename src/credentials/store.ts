@@ -5,7 +5,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
-import { GENERATE_HINT, MASTER_KEY_ENV, type MasterKey } from './key.ts'
+import { GENERATE_HINT, type MasterKey } from './key.ts'
 import { CREDENTIAL_KINDS, type CredentialInfo, type CredentialKind, type Owner } from './types.ts'
 
 const SCHEMA = `
@@ -30,7 +30,14 @@ export const MAX_VALUE_BYTES = 16 * 1024
 
 const aad = (owner: Owner, name: string, kind: CredentialKind): Buffer => Buffer.from(['eos-credential:v1', owner, name, kind].join('\0'), 'utf8')
 
-const NO_KEY = `没有设置主密钥 ${MASTER_KEY_ENV}，不能保存或读取凭据。${GENERATE_HINT}`
+/** 没有可用的主密钥时的报错。why 是用不了的原因（平台启动时得到的）。 */
+const noKey = (why: string | undefined): string => `平台加密凭据用的密钥用不了${why === undefined ? '' : `（${why}）`}，不能保存或读取凭据。${GENERATE_HINT}`
+
+/**
+ * explainOther：一条凭据是用另一把密钥加密的时，说明为什么、怎么读回来（key.ts 的 explainOtherKey，按密钥的来源说）。
+ * keyError：没有主密钥时的原因。
+ */
+export type CredentialsOptions = { explainOther?: (recordKeyId: string) => string; keyError?: string }
 
 export type PutResult = { ok: true } | { ok: false; error: string }
 export type GetResult = { kind: 'ok'; value: string } | { kind: 'absent' } | { kind: 'error'; error: string }
@@ -48,6 +55,7 @@ export class Credentials {
     path: string,
     private readonly key: MasterKey | undefined,
     private readonly now: () => number = Date.now,
+    private readonly opts: CredentialsOptions = {},
   ) {
     this.db = new DatabaseSync(path, { timeout: 10_000 })
     this.db.exec('PRAGMA journal_mode = WAL;')
@@ -82,7 +90,7 @@ export class Credentials {
 
   /** 新建或替换一条凭据。替换时保留创建时间。 */
   put(owner: Owner, name: string, kind: CredentialKind, value: string): PutResult {
-    if (this.key === undefined) return { ok: false, error: NO_KEY }
+    if (this.key === undefined) return { ok: false, error: noKey(this.opts.keyError) }
     // 不回显名字：用户可能把值误填进了名字。
     if (!NAME.test(name)) return { ok: false, error: '凭据名不合规：只能用小写字母、数字和 . _ - :，以字母或数字开头，最长 64 个字符' }
     if (!isKind(kind)) return { ok: false, error: `不认识的凭据类型「${String(kind)}」，可选：${CREDENTIAL_KINDS.join('、')}` }
@@ -105,12 +113,15 @@ export class Credentials {
   get(owner: Owner, name: string): GetResult {
     const raw = this.db.prepare('SELECT name, kind, key_id, iv, tag, ciphertext, created_at, updated_at FROM credentials WHERE owner = ? AND name = ?').get(owner, name)
     if (raw === undefined) return { kind: 'absent' }
-    if (this.key === undefined) return { kind: 'error', error: NO_KEY }
+    if (this.key === undefined) return { kind: 'error', error: noKey(this.opts.keyError) }
     const r = sealedRow.safeParse(raw).data
     if (r === undefined) return { kind: 'error', error: `凭据 ${name} 在数据库里的记录格式不对，请删掉重新录入` }
     if (!isKind(r.kind)) return { kind: 'error', error: `凭据 ${name} 的类型「${r.kind}」不认识，请删掉重新录入` }
     if (r.key_id !== this.key.id)
-      return { kind: 'error', error: `凭据 ${name} 是用另一个主密钥（指纹 ${r.key_id}）加密的，当前主密钥的指纹是 ${this.key.id}。换回原来的 ${MASTER_KEY_ENV}，或重新录入这条凭据` }
+      return {
+        kind: 'error',
+        error: `凭据 ${name} 是用另一把密钥加密的，平台现在用的密钥解不开它（保存时的密钥指纹 ${r.key_id}，现在的 ${this.key.id}）。${this.opts.explainOther?.(r.key_id) ?? '换回原来的密钥，或者删掉这条凭据重新录入'}`,
+      }
     try {
       const decipher = createDecipheriv('aes-256-gcm', this.key.key, r.iv, { authTagLength: 16 })
       decipher.setAAD(aad(owner, r.name, r.kind))
