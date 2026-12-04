@@ -630,7 +630,7 @@ export class DshExecutor implements Executor {
       dshBin: string
       /** 模型 API key：每次调用前取一次；和这个工作目录的 dsh 进程启动时用的不一样（在 Web 上换了或删了），就关掉旧进程用新 key 重起。只交给 dsh 进程，dsh 不会把它传给 agent 的工具子进程。 */
       modelKey: () => string
-      /** 模型接口地址：和 key 一样每次调用前取一次，变了就重起进程。不给时 dsh 用它自己的默认地址。 */
+      /** 模型接口地址：和 key 一样每次调用前取一次，变了就重起进程。平台总是给（模型服务的默认地址和 dsh 自己的默认地址相同，有测试核对）；不给时 dsh 用它自己的默认地址。 */
       baseUrl?: () => string
       /** 从中按白名单挑出交给 dsh 的变量；默认是平台进程的环境。 */
       env?: NodeJS.ProcessEnv

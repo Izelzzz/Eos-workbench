@@ -43,7 +43,8 @@ if (EXECUTOR !== 'dsh' && EXECUTOR !== 'claude-code') throw new Error(`EOS_E2E_E
 /** 执行器默认用的那家模型服务的 key：凭据名和环境变量名。 */
 const serviceKey = (service: string): { credential: string; env: string } => {
   const s = BUILTIN_SERVICES.find(x => x.id === service)
-  if (s?.keyEnv === undefined) throw new Error(`没有模型服务 ${service}`)
+  if (s === undefined) throw new Error(`没有模型服务 ${service}`)
+  if (s.keyEnv === undefined) throw new Error(`模型服务 ${service} 没有声明 key 的环境变量`)
   return { credential: s.credential, env: s.keyEnv }
 }
 const DSH_KEY = serviceKey(dsh.defaultService)

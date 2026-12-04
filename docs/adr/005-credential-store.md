@@ -190,7 +190,7 @@ flowchart LR
 
 | 范围 | 文件 |
 |---|---|
-| 凭据存储 | `src/credentials/key.ts`（主密钥的解析、来源和提示）、`key-file.ts`（密钥文件的生成、核对和读取）、`store.ts`（存储和加密）、`types.ts`（对外类型）、`model-key.ts`（按模型服务的凭据名和环境变量取 key）；`src/models/services.ts`（模型服务的定义、地址和 key 的解析）、`redact.ts`（遮蔽） |
+| 凭据存储 | `src/credentials/key.ts`（主密钥的解析、来源和提示）、`key-file.ts`（密钥文件的生成、核对和读取）、`store.ts`（存储和加密）、`types.ts`（对外类型）、`model-key.ts`（按模型服务的凭据名和环境变量取 key）、`redact.ts`（遮蔽）；`src/models/services.ts`（模型服务的定义、地址和 key 的解析） |
 | 启动和检查 | `src/cli.ts`（启动时定下主密钥）、`src/runner/doctor.ts`（「凭据主密钥」「凭据」「凭据隔离」三项） |
 | Web | `src/web/server.ts` 的 `/api/credentials` 接口，以及凭据页 |
 
