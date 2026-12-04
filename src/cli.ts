@@ -29,6 +29,7 @@ import { Supervisor } from './runner/supervisor.ts'
 import { Store } from './store/store.ts'
 import { createWebServer, listenFailure, listenPlan, parsePublicUrl } from './web/server.ts'
 import { WebChats } from './web/chat.ts'
+import { settingsApi } from './web/settings.ts'
 import { Conventions } from './conventions/conventions.ts'
 import { generate } from './improve/generate.ts'
 import { KIND_NAMES, Proposals, STATUS_NAMES } from './improve/proposals.ts'
@@ -487,6 +488,15 @@ const commands: Record<string, () => Promise<void> | void> = {
         now: Date.now,
         createTask: input => sup.create(input),
         startTask: id => sup.start(id),
+      }),
+      settings: settingsApi({
+        credentials,
+        settings: (settingsStore ??= new ModelSettingsStore(dbPath)),
+        executors: INFO,
+        health: () => healthOf(executorContext(svc => resolveService(svc, { credentials, envKeys: envModelKeys, env: process.env }))),
+        envKeys: envModelKeys,
+        env: process.env,
+        conventions: sup.conventions,
       }),
       ...(publicUrl === undefined ? {} : { publicUrl }),
     })

@@ -25,6 +25,7 @@ import { committedChanges, fileDiff, filesByCall, onBranch } from '../runner/git
 import type { Supervisor } from '../runner/supervisor.ts'
 import type { Store } from '../store/store.ts'
 import type { WebChats } from './chat.ts'
+import type { SettingsApi } from './settings.ts'
 import { readWorkbench } from './workbench.ts'
 import type { SaveOutcome } from '../chat/save.ts'
 import { buildTrace } from '../trace/build.ts'
@@ -221,6 +222,8 @@ export const createWebServer = (o: {
   improve?: { executor: Executor; dataDir: string }
   /** 对话 agent；不给就没有对话接口（返回 503）。 */
   chat?: WebChats
+  /** 设置页的模型服务和执行器（src/web/settings.ts）；不给就没有这些接口（返回 503）。 */
+  settings?: SettingsApi
   publicUrl?: URL
 }): Server => {
   const allowedOrigin = (req: IncomingMessage) => originFor(req.headers.host, req.socket.localPort, o.publicUrl)
@@ -800,7 +803,9 @@ export const createWebServer = (o: {
         const chatSave = CHAT_SAVE.exec(url.pathname)
         const chatAct = CHAT_ACT.exec(url.pathname)
         const chatArchive = CHAT_ARCHIVE.exec(url.pathname)
+        const settings = url.pathname.startsWith('/api/settings/')
         if (
+          !settings &&
           url.pathname !== '/api/tasks' &&
           action === null &&
           conv === null &&
@@ -817,6 +822,11 @@ export const createWebServer = (o: {
           return json(res, 404, { error: '没有这个接口' })
         const g = await guarded(req)
         if (Array.isArray(g)) return json(res, ...g)
+        if (settings) {
+          if (o.settings === undefined) return json(res, 503, { ok: false, error: '这个服务没有配置模型设置' })
+          const r = await o.settings.post(url.pathname, g.body)
+          return r === undefined ? json(res, 404, { error: '没有这个接口' }) : json(res, ...r)
+        }
         if (chatSend || chatSave !== null || chatAct !== null || chatArchive !== null) {
           if (o.chat === undefined) return json(res, 503, { ok: false, error: '这个服务没有配置对话 agent' })
           if (chatArchive !== null) {
@@ -867,6 +877,11 @@ export const createWebServer = (o: {
       if (url.pathname === '/api/workflows') return json(res, 200, workflows())
       if (url.pathname === '/api/conventions') return json(res, 200, conventions())
       if (url.pathname === '/api/credentials') return json(res, 200, credentialList())
+      if (url.pathname === '/api/settings' || url.pathname === '/api/settings/models') {
+        if (o.settings === undefined) return json(res, 503, { error: '这个服务没有配置模型设置' })
+        if (url.pathname === '/api/settings') return json(res, 200, o.settings.get())
+        return json(res, ...(await o.settings.modelsFor(url.searchParams.get('executor') ?? '')))
+      }
       if (url.pathname === '/api/forge-apps') return json(res, 200, forgeApps(req))
       if (url.pathname === APP_CALLBACK || url.pathname === USER_CALLBACK) {
         const location = url.pathname === APP_CALLBACK ? await appCallback(url) : await userCallback(url)

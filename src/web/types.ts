@@ -211,3 +211,61 @@ export type DropChatProposalResponse = { ok: true } | { ok: false; error: string
 
 /** 发话的请求体（POST /api/chats）：不给 chat 是新建对话；给 revises（提议号）是请 agent 按这句话重提那条提议，这时不能给 chat（对话由提议决定）。 */
 export type ChatSendRequest = { text: string; chat?: string; revises?: number }
+
+// ---- 设置页：模型服务和执行器 ----
+
+/** 一家模型服务的 key 状态：不含 key 的值。 */
+export type KeyStatus = { kind: 'saved'; updatedAt?: number } | { kind: 'env'; name: string } | { kind: 'none' } | { kind: 'error'; error: string }
+
+export type ServiceInfo = {
+  id: string
+  name: string
+  api: string
+  apiLabel: string
+  /** 现在用的接口地址（环境变量改过时是改过的）。 */
+  baseUrl: string
+  /** 地址来自哪个环境变量（没改过时没有）。 */
+  baseUrlEnv?: string
+  /** 改地址的环境变量不合法时的原因：这家服务用不了。 */
+  addressError?: string
+  builtin: boolean
+  key: KeyStatus
+  /** 现在用这家的执行器。 */
+  usedBy: string[]
+}
+
+/** 一个 Agent 模板用哪个执行器：inherited 表示模板没写执行器、跟着平台的默认值。 */
+export type ExecutorUse = { template: string; executor: string; inherited?: true; model?: string; workflows: string[] }
+
+export type HealthInfo = { name: string; status: 'ok' | 'warn' | 'fail'; detail: string; fix?: string }
+
+export type ExecutorInfoResponse = {
+  name: string
+  api: string
+  /** 用哪家模型服务；选的服务不在了时没有，serviceError 给出原因。 */
+  service?: string
+  serviceError?: string
+  /** 现在的默认模型（设置里选的，否则执行器自己的）。 */
+  model: string
+  /** 执行器自己的默认模型。 */
+  ownModel: string
+  isDefault: boolean
+  /** 模型服务有 key、地址可用。 */
+  usable: boolean
+  health: HealthInfo[]
+  roles: ExecutorUse[]
+}
+
+export type SettingsResponse = {
+  /** 存的设置读不出来时的原因（这时按没有设置显示）。 */
+  error?: string
+  apis: { api: string; label: string }[]
+  services: ServiceInfo[]
+  defaultExecutor: string
+  executors: ExecutorInfoResponse[]
+}
+
+export type SettingsActionResponse = { ok: true; id?: string } | { ok: false; error: string }
+
+/** 列模型（也是测试连接）：connected 表示连上了、key 也被接受，只是列不出模型。 */
+export type ModelListResponse = { ok: true; models: string[] } | { ok: false; error: string; connected?: true }
