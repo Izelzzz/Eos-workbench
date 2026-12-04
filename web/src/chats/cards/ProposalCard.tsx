@@ -66,13 +66,16 @@ export function ProposalCard({
 
   return (
     <ChatCard title={title} cardId={`proposal-${p.id}`} open={open} result={proposalResult(v)} {...(error === undefined ? {} : { error })}>
-      {v.stages !== undefined && (
+      {(v.stages !== undefined || onCanvas !== undefined) && (
         <p className="m-0 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-3">
-          <span>
-            {v.stages.total} 个阶段，{p.baseVersion === undefined ? '都是新的' : `改了 ${v.stages.changed} 个`}
-          </span>
+          {v.stages !== undefined && (
+            <span>
+              {v.stages.total} 个阶段，{p.baseVersion === undefined ? '都是新的' : `改了 ${v.stages.changed} 个`}
+            </span>
+          )}
           {onCanvas !== undefined && (
-            <Button variant="link" className="h-auto px-0 text-sm text-ink-2" onClick={onCanvas}>
+            // data-canvas：从画板回来时焦点放回这里
+            <Button data-canvas="" variant="link" className="h-auto px-0 text-sm text-ink-2" onClick={onCanvas}>
               在画板里看整个流程
             </Button>
           )}

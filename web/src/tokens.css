@@ -178,3 +178,19 @@
   --shadow-segment: var(--segment-shadow);
   --shadow-selected: var(--selected-ring);
 }
+
+/* 第三方组件接到令牌上。对话页的画板（React Flow）：连线、底色、标签、缩放按钮的颜色 */
+.chat-canvas .react-flow {
+  --xy-background-color: var(--bg);
+  --xy-edge-stroke: var(--ink-3);
+  --xy-edge-label-color: var(--ink-3);
+  --xy-edge-label-background-color: var(--bg);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--fill);
+  --xy-controls-button-color: var(--ink-2);
+  --xy-controls-button-color-hover: var(--ink);
+  --xy-controls-button-border-color: var(--line);
+  --xy-controls-box-shadow: var(--card-shadow);
+  --xy-attribution-background-color: transparent;
+  font-family: var(--font-sans);
+}
