@@ -450,6 +450,7 @@ export const reduce = (task: Task, event: Event, at: number): Step => {
           usage: event.usage,
           ms: event.ms,
           ...(event.model === undefined ? {} : { model: event.model }),
+          ...(event.executor === undefined ? {} : { executor: event.executor }),
           ...(reverted.length === 0 ? {} : { reverted }),
         },
       )

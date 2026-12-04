@@ -135,6 +135,7 @@ export const buildTrace = (task: Task, trace: { call: string; event: TraceEvent 
       status,
       usage,
       ...(model === undefined ? {} : { model }),
+      ...(entry?.executor === undefined ? {} : { executor: entry.executor }),
       input: info.prompt,
       ...(entry === undefined ? {} : { output: entry.reply }),
       meta: {

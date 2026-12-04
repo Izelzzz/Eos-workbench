@@ -64,12 +64,14 @@ export class Executors implements Executor {
     const name = p.spec.executor ?? this.default
     const problem = checkExecutor(name, needsOf(p.spec.profile), this.kinds)
     if (problem !== undefined) throw new Error(problem)
-    return this.get(name).send(p)
+    return { ...(await this.get(name).send(p)), executor: name }
   }
 
   /** 找回一次调用：只问那次调用用的执行器（建不起来时报出原因，不当成没有回复）。 */
   async findReply(key: string, nonce: string, executor?: string): Promise<Reply | undefined> {
-    return this.get(executor ?? this.default).findReply(key, nonce)
+    const name = executor ?? this.default
+    const reply = await this.get(name).findReply(key, nonce)
+    return reply === undefined ? undefined : { ...reply, executor: name }
   }
 
   /** 那次调用用的执行器认得这个错误时给出修法；不用为此建执行器。 */
