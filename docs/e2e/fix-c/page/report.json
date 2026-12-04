@@ -1,0 +1,22 @@
+{
+ "ok": true,
+ "commit": "74561d749641cbaf875f2c9f0dacc4393a563439",
+ "uncommitted": [],
+ "checks": {
+  "1920 宽：内容列最宽 880px，理由一行不超过它（窄屏照旧占满、不横向滚动）": true,
+  "1920 宽：差异那一块的标题是「建议改动」": true,
+  "1440 宽：内容列最宽 880px，理由一行不超过它（窄屏照旧占满、不横向滚动）": true,
+  "1440 宽：差异那一块的标题是「建议改动」": true,
+  "390 宽：内容列最宽 880px，理由一行不超过它（窄屏照旧占满、不横向滚动）": true,
+  "390 宽：差异那一块的标题是「建议改动」": true
+ },
+ "errors": [],
+ "shots": [
+  "improve-light-1920.png",
+  "improve-light-1440.png",
+  "improve-light-390.png",
+  "improve-dark-1920.png",
+  "improve-dark-1440.png",
+  "improve-dark-390.png"
+ ]
+}

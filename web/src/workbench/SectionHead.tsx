@@ -6,7 +6,7 @@ export function SectionHead({ id, title, count, dot = false, action }: { id: str
   return (
     <div className="mb-3.5 flex min-h-8 items-center justify-between gap-3">
       {/* tabIndex=-1：从任务详情返回、原来那一行不在了时，焦点放到这里 */}
-      <h2 id={id} tabIndex={-1} className="m-0 flex items-center gap-2 text-sm font-medium text-ink-2 outline-hidden">
+      <h2 id={id} tabIndex={-1} className="m-0 flex flex-none items-center gap-2 text-sm font-medium whitespace-nowrap text-ink-2 outline-hidden">
         {dot && <AccentDot />}
         {title}
         <span className="font-normal text-ink-3 tabular-nums">{count}</span>

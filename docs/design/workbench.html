@@ -77,8 +77,8 @@ a.ghost { text-decoration: none; }
 .track { height: 100%; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; padding: 6px 40px 0; scroll-padding-top: 6px; }
 .track::-webkit-scrollbar { display: none; }
 .card { flex: none; scroll-snap-align: start; background: var(--surface); border-radius: 18px; box-shadow: var(--shadow); padding: 28px 28px 22px; transition: opacity .25s, transform .25s; }
-.card:not(.active) { opacity: .5; cursor: pointer; }
-.card:not(.active) * { pointer-events: none; }
+.card.active { outline: 1px solid var(--ink-3); } /* 不再把别的卡片变淡、也不用先点一下（用户试用后的要求）：每张都能直接操作，当前那张只加一圈细边 */
+.track.single .card.active { outline: none; } /* 只有一张时不加细边 */
 .card.leaving { opacity: 0; transform: translateY(-28px) scale(.98); }
 .card.entering { animation: enter .3s ease-out; }
 @keyframes enter { from { opacity: .3; transform: translateY(28px); } }
@@ -295,7 +295,7 @@ function pending(entering) {
   const cur = S.pending[S.idx];
   const head = `<div class="sec-head"><h1 class="sec-title">${n ? '<span class="dot"></span>' : ''}等你处理 <span class="count num">${n || ''}</span></h1>${n > 1 ? `<div class="pop-wrap"><button type="button" class="ghost" data-act="menu" data-m="jump" aria-haspopup="listbox" aria-expanded="${S.menu === 'jump'}"><span class="num" id="pager">${S.idx + 1} / ${n}</span><span class="trunc" id="pager-t">${cur.title}</span>${I(ic.down, 14)}</button><button type="button" class="ghost icon" aria-label="上一件" data-act="jump" data-i="${S.idx - 1}" ${S.idx === 0 ? 'disabled style="opacity:.3"' : ''}>${I(ic.cu)}</button><button type="button" class="ghost icon" aria-label="下一件" data-act="jump" data-i="${S.idx + 1}" ${S.idx >= n - 1 ? 'disabled style="opacity:.3"' : ''}>${I(ic.down)}</button>${S.menu === 'jump' ? `<div class="pop right" role="listbox" aria-label="跳到某一件">${S.pending.map((p, i) => `<button type="button" role="option" aria-selected="${i === S.idx}" class="${i === S.idx ? 'on' : ''}" data-act="jump" data-i="${i}"><span class="k">${KIND[p.kind]}</span><span>${p.title}</span></button>`).join('')}</div>` : ''}</div>` : ''}</div>`;
   if (!n) { el.innerHTML = head + `<p class="empty">都处理完了。任务需要你时会出现在这里。</p>`; return; }
-  el.innerHTML = head + `<div class="deck"><div class="track ${n === 1 ? 'single' : ''}" id="track">${S.pending.map((p, i) => `<article class="card ${i === S.idx ? 'active' : ''} ${entering === p.id ? 'entering' : ''}" data-id="${p.id}" data-i="${i}" ${i === S.idx ? '' : 'inert'}><div class="meta"><span class="kind">${KIND[p.kind]}</span>${p.meta.map(m => `<span class="sep">${m}</span>`).join('')}</div><h2>${p.title}</h2>${cardBody(p)}</article>`).join('')}<div class="tail" aria-hidden="true"></div></div><div class="fade" aria-hidden="true"></div></div>`;
+  el.innerHTML = head + `<div class="deck"><div class="track ${n === 1 ? 'single' : ''}" id="track">${S.pending.map((p, i) => `<article class="card ${i === S.idx ? 'active' : ''} ${entering === p.id ? 'entering' : ''}" data-id="${p.id}" data-i="${i}"><div class="meta"><span class="kind">${KIND[p.kind]}</span>${p.meta.map(m => `<span class="sep">${m}</span>`).join('')}</div><h2>${p.title}</h2>${cardBody(p)}</article>`).join('')}<div class="tail" aria-hidden="true"></div></div><div class="fade" aria-hidden="true"></div></div>`;
   const tr = $('track'), c = tr.children[S.idx];
   tr.scrollTop = c.offsetTop - tr.children[0].offsetTop;
   wireTrack(tr);

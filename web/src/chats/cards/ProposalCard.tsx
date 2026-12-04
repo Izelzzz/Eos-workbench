@@ -4,7 +4,7 @@ import { dropChatProposal, saveChatProposal } from '../../api.ts'
 import { Diff } from '../../Conventions.tsx'
 import { Badge, Button, cn, Input, Note } from '../../ui/index.ts'
 import { ChatCard, Collapse } from './ChatCard.tsx'
-import { CHANGE_LABEL, proposalResult, stageLines } from './cards.ts'
+import { CHANGE_LABEL, proposalResult, stageLines, telling } from './cards.ts'
 
 type View = ChatView['proposals'][number]
 
@@ -34,7 +34,8 @@ export function ProposalCard({
   const [ask, setAsk] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
-  const [full, setFull] = useState(false)
+  // 修改工作流的提议默认展开全文和理由：卡片上只列改到的阶段，具体改成什么要看差异。新建的（全文就是整个工作流）和模板的照旧收起
+  const [full, setFull] = useState(p.kind === 'workflow' && p.baseVersion !== undefined)
   // 确认码变了（看过之后权限清单变了）就是另一份要确认的东西：勾选清掉，要重新勾
   useEffect(() => setAgreed(false), [v.code])
   const open = v.state === 'pending' || v.state === 'stale' || v.state === 'unanswered'
@@ -44,6 +45,7 @@ export function ProposalCard({
   const what = p.kind === 'workflow' ? '' : 'Agent 模板 '
   const title = `${p.baseVersion === undefined ? '新建' : '修改'}：${what}${p.name}`
   const lines = v.stages === undefined ? [] : stageLines(v.stages)
+  const other = telling(v.stages?.other ?? [])
 
   const act = async (fn: () => Promise<{ ok: boolean; error?: string }>) => {
     setBusy(true)
@@ -97,7 +99,7 @@ export function ProposalCard({
           ))}
         </ul>
       )}
-      {v.stages?.other !== undefined && v.stages.other.length > 0 && <p className="m-0 text-ink-2">另外：{v.stages.other.join('；')}</p>}
+      {other.length > 0 && <p className="m-0 text-ink-2">另外：{other.join('；')}</p>}
       {v.fields !== undefined && (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {v.fields.map(f => (
