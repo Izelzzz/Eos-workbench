@@ -45,8 +45,7 @@ export const takeMasterKey = (env: NodeJS.ProcessEnv): ParsedKey => {
 }
 
 /** 主密钥的来源，给人看的说法（eos doctor 用）。 */
-export const describeSource = (s: KeySource): string =>
-  s.kind === 'env' ? `来自环境变量 ${MASTER_KEY_ENV}` : `${s.created ? '这次启动时由平台自动生成' : '平台自动生成'}，存在 ${s.path}`
+export const describeSource = (s: KeySource): string => (s.kind === 'env' ? `来自环境变量 ${MASTER_KEY_ENV}` : `${s.created ? '这次启动时由平台自动生成' : '平台自动生成'}，存在 ${s.path}`)
 
 /**
  * 一条凭据保存时用的密钥（指纹 recordKeyId）和现在的不同：用普通人能看懂的话说为什么，以及怎么读回来。

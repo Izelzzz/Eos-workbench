@@ -185,9 +185,9 @@ try {
     ...(AUTO_KEY
       ? {
           '经凭据接口存进了模型 key': stored?.status === 200,
-          '主密钥由平台自动生成；模型 key 来自凭据存储，不是环境变量': /✓ 凭据主密钥：平台自动生成，存在 \/data\/secrets\/master-key/.test(doctor.out) && /✓ DeepSeek API key：来自凭据存储/.test(doctor.out),
-          '任务运行时 eos-check、eos-agent 读不到密钥文件':
-            keyFileReads !== undefined && Object.values(keyFileReads).every(o => o === 'cat: /data/secrets/master-key: Permission denied'),
+          '主密钥由平台自动生成；模型 key 来自凭据存储，不是环境变量':
+            /✓ 凭据主密钥：平台自动生成，存在 \/data\/secrets\/master-key/.test(doctor.out) && /✓ DeepSeek API key：来自凭据存储/.test(doctor.out),
+          '任务运行时 eos-check、eos-agent 读不到密钥文件': keyFileReads !== undefined && Object.values(keyFileReads).every(o => o === 'cat: /data/secrets/master-key: Permission denied'),
         }
       : { '设置了主密钥（扫描时平台进程的环境里有它）': /✓ 凭据主密钥：来自环境变量/.test(doctor.out) }),
     '检查命令的用户读不到平台和 dsh 进程环境里的主密钥、模型 key':
@@ -241,7 +241,12 @@ try {
 } finally {
   // 删数据卷之前留下平台自己的日志（任务失败时看原因要用）。
   try {
-    const big = { cwd: ROOT, encoding: 'utf8' as const, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, EOS_IMAGE: 'eos-workbench:e2e', EOS_MASTER_KEY: MASTER_KEY, DEEPSEEK_API_KEY: composeModelKey } }
+    const big = {
+      cwd: ROOT,
+      encoding: 'utf8' as const,
+      maxBuffer: 256 * 1024 * 1024,
+      env: { ...process.env, EOS_IMAGE: 'eos-workbench:e2e', EOS_MASTER_KEY: MASTER_KEY, DEEPSEEK_API_KEY: composeModelKey },
+    }
     writeFileSync(join(OUT, 'platform.log'), execFileSync('docker', ['compose', '-p', PROJECT, ...files, 'logs', '--no-color', 'eos'], big))
     writeFileSync(
       join(OUT, 'task-logs.txt'),
