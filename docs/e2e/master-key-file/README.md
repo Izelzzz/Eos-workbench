@@ -6,7 +6,7 @@
 
 | 项 | 值 |
 |---|---|
-| 提交 | 8209061，工作区干净（报告的 `commit`、`uncommitted`） |
+| 提交 | d82c6e1，工作区干净（报告的 `commit`、`uncommitted`） |
 | 新镜像 | 这个提交构建 |
 | 旧镜像 | main 的 59049bb 构建（还不会生成密钥） |
 | 运行环境 | 内核 6.18，Docker 29.9。另加了一个只用于这个云端环境的 compose 文件（没有提交）：host 网络、出网代理和代理的根证书，见 `docs/e2e/deploy-2-image/README.md` |
