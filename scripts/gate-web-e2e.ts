@@ -149,7 +149,7 @@ await until('打回、改完回到卡点（第 2 次）', () => store.get(id)?.s
 // 页面每 2 秒刷新：等卡片换成第 2 次验收
 await page.locator(`[aria-labelledby="g-${id}"]`, { hasText: '第 2 次验收' }).waitFor({ timeout: 15_000 })
 const round2Text = await card.innerText()
-const railText = await page.locator('aside').innerText()
+const railText = await page.getByRole('complementary', { name: '任务信息' }).innerText()
 await shot(page, '4-gate-round2.png')
 
 const narrow = await open(390)
@@ -192,8 +192,8 @@ await dialog.getByLabel('要改正或补充什么').fill(CORRECTION)
 await shot(page, '10-correction-dialog.png')
 await dialog.getByRole('button', { name: '提交修正' }).click()
 await until('修正完成', () => store.get(id)?.status === 'done' && store.get(id)!.log.some(e => e.type === 'note' && e.text === '第 1 次修正完成'))
-await page.locator('aside', { hasText: '第 1 次修正' }).waitFor({ timeout: 15_000 })
-const correctionText = await page.locator('aside').innerText()
+await page.getByRole('complementary', { name: '任务信息' }).filter({ hasText: '第 1 次修正' }).waitFor({ timeout: 15_000 })
+const correctionText = await page.getByRole('complementary', { name: '任务信息' }).innerText()
 await page.getByRole('tab', { name: '改动' }).click()
 const correctedFile = await page
   .locator('section.changes')
@@ -207,7 +207,7 @@ const correctedFile = await page
 await shot(page, '11-correction.png')
 const narrowDone = await open(390)
 await narrowDone.goto(`${base}/#/tasks/${id}`)
-await narrowDone.locator('aside', { hasText: '第 1 次修正' }).waitFor()
+await narrowDone.getByRole('complementary', { name: '任务信息' }).filter({ hasText: '第 1 次修正' }).waitFor()
 const narrowCorrection = await overflow(narrowDone)
 await shot(narrowDone, '12-correction-390.png')
 await browser.close()
