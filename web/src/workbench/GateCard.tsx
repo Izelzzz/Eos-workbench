@@ -25,8 +25,23 @@ export const historyLine = (decisions: { pass: boolean }[]) => {
   return back > 0 ? `打回过 ${back} 次` : decisions.length > 0 ? `验收过 ${decisions.length} 次` : '第一次验收'
 }
 
-/** 验收卡片：看被验收节点的产出和改动，通过，或写意见打回（交回修改，改完回到卡点） */
-export function GateCard({ item, onDone, reload, notify }: { item: Gate; onDone: (notice?: string) => void; reload: () => void; notify: (message: string) => void }) {
+/**
+ * 验收卡片：看被验收节点的产出和改动，通过，或写意见打回（交回修改，改完回到卡点）。
+ * place：卡片放在哪。放在任务详情页上（task）时不链到任务页（改动就在下面），处理完的提示也按那一页写
+ */
+export function GateCard({
+  item,
+  onDone,
+  reload,
+  notify,
+  place = 'workbench',
+}: {
+  item: Gate
+  onDone: (notice?: string) => void
+  reload: () => void
+  notify: (message: string) => void
+  place?: 'workbench' | 'task'
+}) {
   const [gate, setGate] = useState<GateInfo>()
   const [changes, setChanges] = useState<TaskChanges | 'error'>()
   const [detailError, setDetailError] = useState(false)
@@ -56,7 +71,9 @@ export function GateCard({ item, onDone, reload, notify }: { item: Gate; onDone:
       return reload()
     }
     // 结论记下后由平台让任务接着跑；起不来时卡片照样淡出，提示留在区块顶上
-    onDone(r.resumeNeeded ? `已${pass ? '通过' : '打回'}「${item.title || item.taskId}」，但没有程序接着跑这个任务：到任务页点「继续」。` : undefined)
+    const what = `已${pass ? '通过' : '打回'}`
+    if (place === 'task') return onDone(r.resumeNeeded ? `${what}。没有程序在运行这个任务，点上面的「继续」让它接着跑。` : `${what}。`)
+    onDone(r.resumeNeeded ? `${what}「${item.title || item.taskId}」，但没有程序接着跑这个任务：到任务页点「继续」。` : undefined)
   }
   return (
     <Card aria-labelledby={`g-${item.taskId}`}>
@@ -87,12 +104,14 @@ export function GateCard({ item, onDone, reload, notify }: { item: Gate; onDone:
         onPrimary={() => void decide(true, '')}
         onSecondary={reason => void decide(false, reason)}
         extra={
-          <a
-            href={`#/tasks/${item.taskId}`}
-            className="mr-auto rounded-sm text-sm text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid"
-          >
-            查看改动
-          </a>
+          place === 'workbench' && (
+            <a
+              href={`#/tasks/${item.taskId}`}
+              className="mr-auto rounded-sm text-sm text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid"
+            >
+              查看改动
+            </a>
+          )
         }
       />
     </Card>

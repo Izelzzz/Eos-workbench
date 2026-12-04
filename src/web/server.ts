@@ -317,6 +317,7 @@ export const createWebServer = (o: {
       metrics: taskMetrics(task, Date.now(), o.store.createdAt(id)),
       trace: buildTrace(task, await traceRows(task)),
       graph: flowGraph(task.workflow),
+      outputs: task.workflow.nodes.flatMap(n => n.checks.flatMap(c => (c.kind === 'file' ? [{ node: n.id as string, path: c.path, sections: c.sections }] : []))),
       runnerAlive: o.supervisor.running(id),
       ...(meta.conventions === undefined ? {} : { conventions: meta.conventions }),
     }

@@ -1,9 +1,9 @@
 // 卡点的网页验证（路线图 5b）：真实的 Web 服务、Supervisor、git worktree 和浏览器，agent 用不调模型的假执行器。
 // 1. 建一个示例仓库，工作流是「规划 → 开发 → 评审 → 人验收的卡点」；假开发每次回复都在 worktree 里改 src/math.js（平台提交）；
-// 2. 任务停在卡点上后，浏览器打开任务列表（能看出、能筛出等验收的任务）和任务页（卡点面板、被验收的产出、改动）；
-// 3. 在页面上不写意见点「打回修改」（应提示要写意见），写意见后打回；改完回到卡点（第 2 次）后在页面上点「通过」，任务完成；
+// 2. 任务停在卡点上后，浏览器打开任务列表（能看出、能筛出等验收的任务）和任务详情页（等你验收的卡片、画板上的卡点、改动）；
+// 3. 在卡片上点「打回」，不写意见时「打回修改」不能点，写意见后打回；改完回到卡点（第 2 次）后在页面上点「通过」，任务完成；
 // 4. 390 宽度下打开列表和任务页，核对没有横向滚动；
-// 4b. 修正（路线图 5c）：任务完成后在页面上提交一条补充，交给开发；改完任务回到完成，修正记录显示第几次、内容和改到的文件；
+// 4b. 修正（路线图 5c）：任务完成后从「更多」菜单提交一条补充，交给开发；改完任务回到完成，右栏的决定里有这次修正，改动里有改到的文件；
 // 5. 从存储里核对结果，写 gate-web-report.json，截图在同一目录。
 // 用法：node --import tsx scripts/gate-web-e2e.ts [输出目录]
 import { execFileSync } from 'node:child_process'
@@ -122,8 +122,14 @@ const filteredRows = await page.locator('table.tasks tbody tr').count()
 await shot(page, '2-list-filtered.png')
 
 await page.goto(`${base}/#/tasks/${id}`)
-await page.waitForSelector('section.gate')
-const gateText = await page.locator('section.gate').innerText()
+// 新的任务详情页：等你验收是一张卡片（和工作台上的是同一张），改动在「改动」分段里
+const card = page.locator(`[aria-labelledby="g-${id}"]`)
+await card.waitFor()
+const gateText = await card.innerText()
+await page.locator('[data-stage="accept"]').waitFor()
+const acceptStage = await page.locator('[data-stage="accept"]').innerText()
+await shot(page, '3-gate-round1.png')
+await page.getByRole('tab', { name: '改动' }).click()
 const changed = await page
   .locator('section.changes')
   .getByText('src/math.js')
@@ -133,16 +139,17 @@ const changed = await page
     () => true,
     () => false,
   )
-await shot(page, '3-gate-round1.png')
-// 不写意见就打回：页面提示要写意见，任务不变。
-await page.getByRole('button', { name: '打回修改' }).click()
-const emptyError = await page.locator('section.gate .error').innerText()
-await page.getByLabel('验收意见').fill(SEND_BACK)
-await page.getByRole('button', { name: '打回修改' }).click()
+await page.getByRole('tab', { name: '过程' }).click()
+// 打回要写意见：点「打回」展开输入框，不写时「打回修改」不能点
+await card.getByRole('button', { name: '打回', exact: true }).click()
+const emptyDisabled = await card.getByRole('button', { name: '打回修改' }).isDisabled()
+await card.getByLabel('要改什么').fill(SEND_BACK)
+await card.getByRole('button', { name: '打回修改' }).click()
 await until('打回、改完回到卡点（第 2 次）', () => store.get(id)?.status === 'waiting_accept' && store.get(id)?.gate?.round === 2)
-// 第几次在打回时就加一，修改进行中页面也显示第 2 次：等面板回到「等待验收」（有意见框）再读。
-await page.waitForSelector('section.gate.waiting textarea')
-const round2Text = await page.locator('section.gate').innerText()
+// 页面每 2 秒刷新：等卡片换成第 2 次验收
+await page.locator(`[aria-labelledby="g-${id}"]`, { hasText: '第 2 次验收' }).waitFor({ timeout: 15_000 })
+const round2Text = await card.innerText()
+const railText = await page.getByRole('complementary', { name: '任务信息' }).innerText()
 await shot(page, '4-gate-round2.png')
 
 const narrow = await open(390)
@@ -151,18 +158,21 @@ await narrow.waitForSelector('table.tasks tbody tr')
 const narrowList = await overflow(narrow)
 await shot(narrow, '5-list-390.png')
 await narrow.goto(`${base}/#/tasks/${id}`)
-await narrow.waitForSelector('section.gate textarea')
+await narrow.locator(`[aria-labelledby="g-${id}"]`).waitFor()
+await narrow.locator('[data-stage="accept"]').waitFor()
 const narrowTask = await overflow(narrow)
-await narrow.locator('section.gate').screenshot({ path: join(out, '6-gate-390.png') })
+await narrow.locator(`[aria-labelledby="g-${id}"]`).screenshot({ path: join(out, '6-gate-390.png') })
 await shot(narrow, '7-task-390.png')
 
 // 另一个标签页开着「只看等验收的」：任务被通过之后（没有等验收的了），还要能切回显示全部。
 const filtered = await open(1280)
 await filtered.goto(`${base}/#/tasks`)
 await filtered.getByRole('button', { name: '只看等验收的' }).click()
-await page.getByRole('button', { name: '通过' }).click()
+await card.getByRole('button', { name: '通过', exact: true }).click()
 await until('通过后任务完成', () => store.get(id)?.status === 'done')
-await page.waitForSelector('text=已完成')
+// 通过后卡片消失，画板上的 accept 不再是等你验收
+await card.waitFor({ state: 'detached', timeout: 15_000 })
+await page.locator('[data-stage="accept"]', { hasNotText: '等你验收' }).waitFor({ timeout: 15_000 })
 await shot(page, '8-done.png')
 // 列表每 5 秒刷新一次：等到刷新后没有等验收的任务，再看切换按钮还在不在。
 await filtered.waitForSelector('tr.awaiting', { state: 'detached', timeout: 15_000 })
@@ -171,21 +181,35 @@ await filtered.getByRole('button', { name: '显示全部' }).click()
 const allBack = await filtered.locator('table.tasks tbody tr').count()
 await shot(filtered, '9-list-filter-after-accept.png')
 
-// 修正：任务完成后在页面上提交一条补充（默认交给最后一个 agent 节点 build），改完任务回到完成。
+// 修正：任务完成后从「更多」菜单提交一条补充（默认交给最后一个 agent 节点 build），改完任务回到完成。
 const CORRECTION = '补充：在 README.md 里写一段 sum 的用法示例。'
 const sessionBefore = store.get(id)!.sessions.build
-await page.getByLabel('改正或补充').fill(CORRECTION)
-await page.getByRole('button', { name: '提交修正' }).click()
+await page.getByRole('button', { name: '更多操作' }).click()
+await page.getByRole('menuitem', { name: '提交一条修正' }).click()
+const dialog = page.getByRole('dialog')
+const correctTo = await dialog.getByLabel('交给').inputValue()
+await dialog.getByLabel('要改正或补充什么').fill(CORRECTION)
+await shot(page, '10-correction-dialog.png')
+await dialog.getByRole('button', { name: '提交修正' }).click()
 await until('修正完成', () => store.get(id)?.status === 'done' && store.get(id)!.log.some(e => e.type === 'note' && e.text === '第 1 次修正完成'))
-await page.waitForSelector('section.corrections li .pill.ok')
-await page.waitForSelector('section.corrections >> text=README.md')
-const correctionText = await page.locator('section.corrections').innerText()
-await page.locator('section.corrections').screenshot({ path: join(out, '10-correction.png') })
+await page.getByRole('complementary', { name: '任务信息' }).filter({ hasText: '第 1 次修正' }).waitFor({ timeout: 15_000 })
+const correctionText = await page.getByRole('complementary', { name: '任务信息' }).innerText()
+await page.getByRole('tab', { name: '改动' }).click()
+const correctedFile = await page
+  .locator('section.changes')
+  .getByText('README.md')
+  .first()
+  .waitFor({ timeout: 10_000 })
+  .then(
+    () => true,
+    () => false,
+  )
+await shot(page, '11-correction.png')
 const narrowDone = await open(390)
 await narrowDone.goto(`${base}/#/tasks/${id}`)
-await narrowDone.waitForSelector('section.corrections li')
+await narrowDone.getByRole('complementary', { name: '任务信息' }).filter({ hasText: '第 1 次修正' }).waitFor()
 const narrowCorrection = await overflow(narrowDone)
-await narrowDone.locator('section.corrections').screenshot({ path: join(out, '11-correction-390.png') })
+await shot(narrowDone, '12-correction-390.png')
 await browser.close()
 await supervisor.idle()
 
@@ -198,10 +222,11 @@ const actors = store
 const committed = execFileSync('git', ['show', `${store.meta(id).branch}:src/math.js`], { cwd: REPO, encoding: 'utf8' })
 const checks = {
   '列表能看出等验收的任务（提示条、行标记），能筛出只看等验收的': /1 个任务在等验收/.test(listBanner) && awaitingRows === 1 && filteredRows === 1,
-  '任务页显示卡点：第几次、验收对象和验收人、被验收的产出': /第 1 次验收/.test(gateText) && /验收「build」，验收人：任何能访问平台的人/.test(gateText) && gateText.includes('实现了 sum。'),
+  '任务页显示等你验收的卡片：第几次、被验收节点的说明；画板上卡点是等你验收':
+    /第 1 次验收/.test(gateText) && /「build」的说明/.test(gateText) && gateText.includes('实现了 sum。') && acceptStage.includes('等你验收'),
   任务页的改动里有被验收的文件: changed,
-  '不写意见打回：页面提示要写意见': /打回时要写明意见/.test(emptyError),
-  '页面上打回后交回开发修改，改完回到卡点（第 2 次），页面显示打回记录和新的产出': /第 2 次验收/.test(round2Text) && round2Text.includes(SEND_BACK) && round2Text.includes('按验收意见'),
+  '不写意见打回：「打回修改」不能点': emptyDisabled,
+  '页面上打回后交回开发修改，改完回到卡点（第 2 次），卡片显示打回过，右栏的决定里有打回的意见': /第 2 次验收/.test(round2Text) && round2Text.includes('打回过 1 次') && railText.includes(SEND_BACK),
   页面上通过后任务完成: task.status === 'done',
   '结论来自网页（actor 是 web），先打回后通过':
     JSON.stringify(actors) ===
@@ -218,12 +243,11 @@ const checks = {
   '390 宽度：任务列表没有横向滚动': narrowList.scrollWidth <= narrowList.innerWidth,
   '390 宽度：任务页没有横向滚动': narrowTask.scrollWidth <= narrowTask.innerWidth,
   '筛选打开时任务被通过（没有等验收的了）：还能切回显示全部': toggleLeft && allBack === 2,
-  '页面上提交修正：交给 build 原来的会话，改完回到完成；修正记录显示第几次、交给谁、内容、完成、改到的文件':
-    /第 1 次修正/.test(correctionText) &&
-    correctionText.includes('交给「build」') &&
+  '从「更多」提交修正：默认交给 build，交给它原来的会话，改完回到完成；右栏的决定里有这次修正，改动里有改到的文件':
+    correctTo === 'build' &&
+    correctionText.includes('第 1 次修正') &&
     correctionText.includes(CORRECTION) &&
-    correctionText.includes('完成') &&
-    correctionText.includes('改动的文件：README.md') &&
+    correctedFile &&
     task.sessions.build === sessionBefore &&
     JSON.stringify(
       store
