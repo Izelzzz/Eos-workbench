@@ -18,6 +18,11 @@ button:hover { background: var(--fill); }
 .tasks tbody tr { cursor: pointer; }
 .tasks tbody tr:hover { background: var(--fill); }
 .tasks td.request { max-width: 560px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 任务列表、改进列表：短的列不换行（工作流、要改的约定可以换行：名字可能很长）；需求、理由一列占剩下的宽度、一行省略
+   （表格里 max-width 不起作用，用 max-width: 0 加 width: 100%）。凭据表另有排法，不在这里 */
+.tasks:not(.credential-list) th, .tasks:not(.credential-list) td:not(.request):not(.col-target):not(.col-workflow) { white-space: nowrap; }
+.tasks td.col-workflow, .tasks td.col-target { overflow-wrap: anywhere; }
+@media (width > 600px) { .tasks td.request { max-width: 0; width: 100%; } }
 
 .pill { display: inline-block; padding: 1px 8px; border-radius: var(--radius-full); font-size: var(--text-xs); font-weight: var(--font-weight-semibold); color: var(--on-solid); background: var(--pending); white-space: nowrap; }
 .pill.ok { background: var(--ok); } .pill.error { background: var(--error); } .pill.running { background: var(--running); } .pill.waiting { background: var(--waiting); }
@@ -187,7 +192,7 @@ span.diff-add { color: var(--ok); } span.diff-del { color: var(--error); }
 .generate-form input, .generate-form select, .improve textarea { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 5px 8px; min-width: 0; }
 .improve textarea { width: 100%; resize: vertical; }
 .improve .refused { margin: 6px 0 0; padding-left: 20px; }
-.proposal .rationale { margin: 0; white-space: pre-wrap; }
+.proposal .rationale { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* 改进详情页：宽屏上一行文字不要太长（一行中文约 50 个字，差异里一行代码约 100 个字符） */
 .improve.proposal { max-width: 880px; }
 .signals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
@@ -247,11 +252,13 @@ span.diff-add { color: var(--ok); } span.diff-del { color: var(--error); }
 .gate-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
 .gate-filter button.active { border-color: var(--waiting); }
 .tasks tr.awaiting td:first-child { box-shadow: inset 3px 0 0 var(--waiting); }
-/* 窄屏的任务列表：只留任务、状态、需求三列，需求换行显示，不横向滚动 */
+/* 窄屏的任务列表：只留任务、状态、需求三列，需求换行显示，不横向滚动（改进列表同样只留提案、状态、理由） */
 @media (max-width: 600px) {
-  .tasks .col-workflow, .tasks .col-updated { display: none; }
+  .tasks .col-workflow, .tasks .col-updated, .tasks .col-target, .tasks .col-evidence { display: none; }
   .tasks th, .tasks td { padding: 8px; }
-  .tasks td:first-child { overflow-wrap: anywhere; }
+  /* 任务号（t 加 15 位，等宽也只要 130px 左右）、提案号不断行：断行会被需求一列挤成一字一行。凭据表的第一列是名字，可以断（以前整行不换行，长名字会撑宽表格） */
+  .tasks td:first-child { white-space: nowrap; }
+  .tasks.credential-list td:first-child { white-space: normal; overflow-wrap: anywhere; }
   .tasks td.request { max-width: none; white-space: normal; overflow-wrap: anywhere; }
 }
 
