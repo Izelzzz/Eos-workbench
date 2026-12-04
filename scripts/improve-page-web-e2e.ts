@@ -1,11 +1,12 @@
 // 改进详情页（#/improve/<id>）的浏览器核对，不调用模型：用 scripts/workbench-fixture.ts 摆好的数据起服务（里面有一条理由很长的提案 #1），
-// 核对宽屏下一行文字不会太长（内容列有最大宽度）、「建议改动」这个标题，并截图（亮暗色 × 1920/1440/390）。
+// 核对宽屏下一行文字不会太长（内容列有最大宽度）、「建议改动」这个标题，并截图（亮暗色 × 1920/1440/1024/390），每个宽度跑共用的布局断言（scripts/lib/layout-check.ts）。
 // 用法：node --import tsx scripts/improve-page-web-e2e.ts <输出目录>（先 npm run build:web）
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { layoutProblems, WIDTHS } from './lib/layout-check.ts'
 
 // Playwright 用环境里预装的那份（NODE_PATH 指向它），不装进项目依赖，所以这里不做类型检查。
 const require = createRequire(import.meta.url)
@@ -60,7 +61,7 @@ const browser = await chromium.launch()
 const MAX = 880
 
 for (const scheme of ['light', 'dark'] as const)
-  for (const width of [1920, 1440, 390]) {
+  for (const width of WIDTHS) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: scheme })
     const page = await context.newPage()
     page.on('pageerror', (e: Error) => errors.push(`${width} ${scheme} pageerror: ${e.message}`))
@@ -87,6 +88,8 @@ for (const scheme of ['light', 'dark'] as const)
       const headings = await page.locator('.improve.proposal h2').allInnerTexts()
       check(`${width} 宽：差异那一块的标题是「建议改动」`, headings.includes('建议改动') && !headings.some((h: string) => h.startsWith('改动（')), headings)
     }
+    const problems = await layoutProblems(page)
+    check(`布局 ${width} ${scheme}：没有溢出、一字一行、横向滚动`, problems.length === 0, problems.slice(0, 6))
     const file = `improve-${scheme}-${width}.png`
     await page.screenshot({ path: join(out, file), fullPage: true })
     shots.push(file)

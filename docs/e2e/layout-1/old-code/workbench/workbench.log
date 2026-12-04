@@ -1,0 +1,113 @@
+ok   首页 #/ 是工作台，导航当前项是「工作台」
+ok   导航「工作台」的读屏名字带上件数，有小圆点
+FAIL 等你处理：5 张卡片，按出现先后（提案、提问、验收、提问、提问）；每张都不淡（没有蒙层，不用先点一下）
+ok   进行中的任务：7 个，等你处理的四个在前
+ok   进行中的任务：等你处理的四行有强调色圆点
+ok   进度按工作流节点数分段：带卡点的任务 4 段，其余 3 段
+ok   宽屏：页面只有一屏高，卡片在左栏里自己滚（不把页面撑高）
+ok   宽屏两栏：右栏 600px 宽、在左栏右边、通到页面底
+ok   点一行任务：右栏原地换成任务详情，地址不变
+ok   详情：焦点在「进行中的任务」返回按钮上
+ok   详情：阶段按工作流节点（plan、build、review），正在走的是 review
+ok   详情：「过程」列出调用，进行中的在最上面，不显示提示词
+ok   详情：「改动」显示任务分支上的文件
+ok   详情：「打开完整页面」链到任务页
+ok   详情：返回后回到进行中的任务列表
+ok   详情：返回后焦点回到刚才打开的那一行
+ok   详情：点「打开完整页面」到任务页
+ok   「全部」到任务列表 #/tasks，导航当前项是「任务」
+ok   窄屏：上下排，进行中的任务在等你处理下面
+ok   窄屏：两块之间没有大片空白（不超过 80px）
+ok   窄屏：不横向滚动
+ok   窄屏：滚动整页时「N / 5」跟着当前那张变
+FAIL 1920 宽：标题很长时「等你处理」一行；下拉一行、不超出左栏；上下按钮在下拉右边、同一高度
+{"head":{"x":338,"y":36,"width":43.4375,"height":80.5625},"column":{"x":338,"y":36,"width":700,"height":864},"trigger":{"x":393.4375,"y":60.28125,"width":1428.796875,"height":32},"up":{"x":1826.234375,"y":60.28125,"width":32,"height":32},"down":{"x":1862.234375,"y":60.28125,"width":32,"height":32}}
+FAIL 1920 宽：菜单里每件一行（长标题省略）、菜单不超出屏幕
+{"heights":[146,38,38,38,38],"menu":{"x":1462,"y":98,"width":360,"height":314.875}}
+FAIL 1440 宽：标题很长时「等你处理」一行；下拉一行、不超出左栏；上下按钮在下拉右边、同一高度
+{"head":{"x":98,"y":36,"width":43.4375,"height":80.5625},"column":{"x":98,"y":36,"width":700,"height":864},"trigger":{"x":153.4375,"y":60.28125,"width":1428.796875,"height":32},"up":{"x":1586.234375,"y":60.28125,"width":32,"height":32},"down":{"x":1622.234375,"y":60.28125,"width":32,"height":32}}
+FAIL 1440 宽：菜单里每件一行（长标题省略）、菜单不超出屏幕
+{"heights":[146,38,38,38,38],"menu":{"x":11,"y":98,"width":360,"height":314.875}}
+ok   390 宽：标题很长时「等你处理」一行；下拉一行、不超出左栏；上下按钮在下拉右边、同一高度
+FAIL 390 宽：菜单里每件一行（长标题省略）、菜单不超出屏幕
+{"heights":[146,38,38,38,38],"menu":{"x":5,"y":114,"width":360,"height":314.875}}
+FAIL 布局 1920 light：没有溢出、一字一行、横向滚动，页面不比窗口高
+["挤成一字一行：<h2 wb-pending>「等你处理5」 宽 43，文字排了 4 行","超出右边：<button menu-trigger>「1 / 5standard：开发阶段增加「改动要有对应测试」」 右边 1822 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 1038","超出右边：<button 上一件>「」 右边 1858 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 1038","超出右边：<button 下一件>「」 右边 1894 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 1038"]
+FAIL 布局 1440 light：没有溢出、一字一行、横向滚动，页面不比窗口高
+["横向滚动：页面宽 1654，窗口 1440","挤成一字一行：<h2 wb-pending>「等你处理5」 宽 43，文字排了 4 行","超出右边：<button menu-trigger>「1 / 5standard：开发阶段增加「改动要有对应测试」」 右边 1582 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 798","超出右边：<button 上一件>「」 右边 1618 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 798","超出右边：<button 下一件>「」 右边 1654 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 798"]
+FAIL 布局 1024 light：没有溢出、一字一行、横向滚动，页面不比窗口高
+["横向滚动：页面宽 1652，窗口 1024","挤成一字一行：<h2 wb-pending>「等你处理5」 宽 43，文字排了 4 行","超出右边：<button menu-trigger>「1 / 5standard：开发阶段增加「改动要有对应测试」」 右边 1580 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 384","超出右边：<button 上一件>「」 右边 1616 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 384","超出右边：<button 下一件>「」 右边 1652 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 384"]
+ok   布局 390 light：没有溢出、一字一行、横向滚动
+FAIL 布局 1920 dark：没有溢出、一字一行、横向滚动，页面不比窗口高
+["挤成一字一行：<h2 wb-pending>「等你处理5」 宽 43，文字排了 4 行","超出右边：<button menu-trigger>「1 / 5standard：开发阶段增加「改动要有对应测试」」 右边 1822 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 1038","超出右边：<button 上一件>「」 右边 1858 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 1038","超出右边：<button 下一件>「」 右边 1894 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 1038"]
+FAIL 布局 1440 dark：没有溢出、一字一行、横向滚动，页面不比窗口高
+["横向滚动：页面宽 1654，窗口 1440","挤成一字一行：<h2 wb-pending>「等你处理5」 宽 43，文字排了 4 行","超出右边：<button menu-trigger>「1 / 5standard：开发阶段增加「改动要有对应测试」」 右边 1582 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 798","超出右边：<button 上一件>「」 右边 1618 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 798","超出右边：<button 下一件>「」 右边 1654 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 798"]
+FAIL 布局 1024 dark：没有溢出、一字一行、横向滚动，页面不比窗口高
+["横向滚动：页面宽 1652，窗口 1024","挤成一字一行：<h2 wb-pending>「等你处理5」 宽 43，文字排了 4 行","超出右边：<button menu-trigger>「1 / 5standard：开发阶段增加「改动要有对应测试」」 右边 1580 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 384","超出右边：<button 上一件>「」 右边 1616 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 384","超出右边：<button 下一件>「」 右边 1652 > 容器 <div>「1 / 5standard：开发阶段增加「改动要有对应测试」」 的 384"]
+ok   布局 390 dark：没有溢出、一字一行、横向滚动
+ok   卡片列：标题右边是「1 / 5」和当前那件的标题
+ok   卡片列：「下一件」翻到第 2 张
+FAIL 卡片列：当前那张（第 2 张）有一圈细边，别的没有；都不变淡
+ok   卡片列：下拉里选第 4 件，翻到那张
+ok   提问卡片：「看任务」链到任务页
+ok   提问卡片：没选之前「回答」不能点
+ok   提问卡片：在「其他」里写字后选项取消
+ok   提问卡片：回答后卡片淡出、少一张；任务收到回答「不包含」、接着跑
+ok   回答后焦点交给补上来的那张卡片的标题，不掉到页面开头
+ok   回答后导航的件数跟着变
+ok   任务页：一组提问分三步（表格、按钮、汇总），第一步是当前的，只显示第一个问题，没回答不能继续
+ok   任务页：继续到第二步，焦点在这一步的内容上；选项带说明，不预选；「看汇总」要先选
+ok   任务页：在「其他」里按回车到汇总；汇总列出每个问题的回答（多行的照原样分行），前两步打勾，可以提交
+ok   任务页：点步骤条回到第一步，写过的回答还在
+ok   一组提问：卡片上分步，第一步只有第一个问题
+ok   一组提问：跳到汇总时，没回答的写「还没回答」，「回答」不能点
+ok   一组提问：在汇总上回答后卡片淡出，任务接着跑，回答按问题逐个记下
+ok   流程的提问：回答前没有程序在跑这个任务
+ok   流程的提问：回答后自动继续，有程序在跑这个任务；没有留下提示
+ok   验收卡片：显示改动的文件数和行数、「build」的说明
+ok   验收卡片：「查看改动」链到任务页
+ok   验收卡片：点「打回」先要写意见，没写不能确认
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+locator.click: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for locator('[aria-labelledby=wb-pending]').locator('[data-card]').filter({ hasText: '任务列表支持按状态筛选' }).getByRole('button', { name: '取消' })[22m
+[2m    - locator resolved to <button tabindex="0" type="button" data-slot="button" class="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-transparent py-0 font-sans text-control font-medium whitespace-nowrap select-none transition duration-150 motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-35 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:…>取消</button>[22m
+[2m  - attempting click action[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not stable[22m
+[2m    - retrying click action[22m
+[2m    - waiting 20ms[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not stable[22m
+[2m    - retrying click action[22m
+[2m      - waiting 100ms[22m
+[2m    56 × waiting for element to be visible, enabled and stable[22m
+[2m       - element is not stable[22m
+[2m     - retrying click action[22m
+[2m       - waiting 500ms[22m
+
+    at <anonymous> (/home/user/wb-l/scripts/workbench-web-e2e.ts:407:54) {
+  log: [
+    "  - waiting for locator('[aria-labelledby=wb-pending]').locator('[data-card]').filter({ hasText: '任务列表支持按状态筛选' }).getByRole('button', { name: '取消' })",
+    '    - locator resolved to <button tabindex="0" type="button" data-slot="button" class="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-transparent py-0 font-sans text-control font-medium whitespace-nowrap select-none transition duration-150 motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-35 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:…>取消</button>',
+    '  - attempting click action',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is not stable',
+    '    - retrying click action',
+    '    - waiting 20ms',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is not stable',
+    '    - retrying click action',
+    '      - waiting 100ms',
+    '    56 × waiting for element to be visible, enabled and stable',
+    '       - element is not stable',
+    '     - retrying click action',
+    '       - waiting 500ms'
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v22.23.5

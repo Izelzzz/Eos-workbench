@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { layoutProblems, WIDTHS } from './lib/layout-check.ts'
 
 // Playwright 用环境里预装的那份（NODE_PATH 指向它），不装进项目依赖，所以这里不做类型检查。
 const require = createRequire(import.meta.url)
@@ -225,10 +226,13 @@ for (const width of [1920, 1440, 390]) {
   await page.context().close()
 }
 
-// ---- 截图 ----
+// ---- 截图和布局断言（四种宽度 × 亮暗）：宽屏（≥ 900）是一屏高的固定外壳 ----
 for (const scheme of ['light', 'dark'] as const)
-  for (const width of [1920, 1440, 390]) {
+  for (const width of WIDTHS) {
     const page = await open(width, scheme)
+    const problems = await layoutProblems(page, { fixedShell: width >= 900 })
+    check(`布局 ${width} ${scheme}：没有溢出、一字一行、横向滚动${width >= 900 ? '，页面不比窗口高' : ''}`, problems.length === 0)
+    if (problems.length > 0) console.log(JSON.stringify(problems.slice(0, 8)))
     const file = `workbench-${scheme}-${width}.png`
     await page.screenshot({ path: join(out, file), fullPage: true })
     shots.push(file)
