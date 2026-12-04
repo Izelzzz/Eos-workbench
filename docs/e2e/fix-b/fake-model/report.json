@@ -1,8 +1,8 @@
 {
   "mode": "fake-model",
-  "commit": "7913b9e27792218868205d549d155b75784ef5e9",
+  "commit": "dab22ad3ddef5da84f9a4e06bde5211efa79bf96",
   "uncommitted": [],
-  "chat": "cmx8npy3l8363d4c9",
+  "chat": "cmx8o5jn3f0e287bb",
   "checks": [
     {
       "name": "导航里有「对话」，点进去是新对话",
@@ -76,7 +76,7 @@
       "detail": {
         "version": 1,
         "actor": "web",
-        "note": "来自对话 cmx8npy3l8363d4c9 的提议 #1（确认了权限改动：新建的工作流：其中角色的执行器、模型、写入范围、工具和 MCP，检查命令、评审和交付的顺序、卡点，都要确认）"
+        "note": "来自对话 cmx8o5jn3f0e287bb 的提议 #1（确认了权限改动：新建的工作流：其中角色的执行器、模型、写入范围、工具和 MCP，检查命令、评审和交付的顺序、卡点，都要确认）"
       }
     },
     {
@@ -121,7 +121,7 @@
       "seq": 2,
       "role": "assistant",
       "text": "已经提议了工作流 review-only，等你确认后保存。",
-      "call": "{\"model\":\"deepseek-flash\",\"usage\":{\"input\":300,\"output\":30,\"cacheRead\":0,\"cacheWrite\":0},\"ms\":4613,\"reads\":[{\"tool\":\"get_convention\",\"args\":\"{\\\"kind\\\":\\\"workflow\\\",\\\"name\\\":\\\"standard\\\"}\",\"isError\":false},{\"tool\":\"propose_convention\",\"args\":\"{\\\"kind\\\":\\\"workflow\\\",\\\"name\\\":\\\"review-only\\\",\\\"content\\\":\\\"name: review-only\\\\ndescription: 标准交付：规格 → 开发 → 测试（失败退回开发）→ 评审（和开发对话）→ 交付（平台推送并开 PR）。每个阶段的交付物由平台检查。\\\\ndocs: [研发约定]\\\\n\\\\n# 角色引用平台上的 Agent 模板（团队约定页 → Agent 模板）：提示词、可写路径、工具和技能都在模板里统一维护。\\\\nroles:\\\\n  spec-writer: { template: spec-writer }\\\\n  developer: { template: developer }\\\\n  reviewer: { template: reviewer }\\\\n\\\\nnodes:\\\\n  - id: spec\\\\n    kind: agent\\\\n    role: spec-writer\\\\n    task: 为下面的需求写规格，保存到 docs/spec.md。最终回复用几句话总结规格要点。\\\\n    deliverables:\\\\n      - \",\"isError\":false}]}"
+      "call": "{\"model\":\"deepseek-flash\",\"usage\":{\"input\":300,\"output\":30,\"cacheRead\":0,\"cacheWrite\":0},\"ms\":4638,\"reads\":[{\"tool\":\"get_convention\",\"args\":\"{\\\"kind\\\":\\\"workflow\\\",\\\"name\\\":\\\"standard\\\"}\",\"isError\":false},{\"tool\":\"propose_convention\",\"args\":\"{\\\"kind\\\":\\\"workflow\\\",\\\"name\\\":\\\"review-only\\\",\\\"content\\\":\\\"name: review-only\\\\ndescription: 标准交付：规格 → 开发 → 测试（失败退回开发）→ 评审（和开发对话）→ 交付（平台推送并开 PR）。每个阶段的交付物由平台检查。\\\\ndocs: [研发约定]\\\\n\\\\n# 角色引用平台上的 Agent 模板（团队约定页 → Agent 模板）：提示词、可写路径、工具和技能都在模板里统一维护。\\\\nroles:\\\\n  spec-writer: { template: spec-writer }\\\\n  developer: { template: developer }\\\\n  reviewer: { template: reviewer }\\\\n\\\\nnodes:\\\\n  - id: spec\\\\n    kind: agent\\\\n    role: spec-writer\\\\n    task: 为下面的需求写规格，保存到 docs/spec.md。最终回复用几句话总结规格要点。\\\\n    deliverables:\\\\n      - \",\"isError\":false}]}"
     },
     {
       "seq": 3,
@@ -133,7 +133,7 @@
       "seq": 4,
       "role": "assistant",
       "text": "好的，还有别的要改的吗？",
-      "call": "{\"model\":\"deepseek-flash\",\"usage\":{\"input\":100,\"output\":10,\"cacheRead\":0,\"cacheWrite\":0},\"ms\":1538,\"reads\":[]}"
+      "call": "{\"model\":\"deepseek-flash\",\"usage\":{\"input\":100,\"output\":10,\"cacheRead\":0,\"cacheWrite\":0},\"ms\":1540,\"reads\":[]}"
     }
   ],
   "proposals": [
