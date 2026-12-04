@@ -39,7 +39,11 @@ const must = (r: { code: number; out: string }, what: string) => {
   return r.out
 }
 const exec = (image: string, args: string[], extra: NodeJS.ProcessEnv = {}) => compose(image, ['exec', '-T', ...args], extra)
-const lines = (s: string) => s.trim().split('\n').filter(l => l !== '')
+const lines = (s: string) =>
+  s
+    .trim()
+    .split('\n')
+    .filter(l => l !== '')
 const waitUp = (image: string, extra: NodeJS.ProcessEnv = {}) => {
   for (let i = 0; i < 60; i++) {
     if (exec(image, ['-u', 'eos', 'eos', 'node', '-e', "fetch('http://127.0.0.1:4317/api/tasks').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"], extra).code === 0) return
@@ -56,7 +60,13 @@ const doctor = (image: string, extra: NodeJS.ProcessEnv = {}) => {
 }
 /** 以 user 的身份读密钥文件、列目录：只说成没成，不输出内容。 */
 const readAs = (image: string, user: string) => {
-  const r = exec(image, [...(user === 'root' ? [] : ['-u', user]), 'eos', 'sh', '-c', 'exec 2>&1; id; cat /data/secrets/master-key > /dev/null && echo READ_OK; ls /data/secrets > /dev/null && echo LIST_OK; true'])
+  const r = exec(image, [
+    ...(user === 'root' ? [] : ['-u', user]),
+    'eos',
+    'sh',
+    '-c',
+    'exec 2>&1; id; cat /data/secrets/master-key > /dev/null && echo READ_OK; ls /data/secrets > /dev/null && echo LIST_OK; true',
+  ])
   return lines(r.out)
 }
 const containerId = (image: string) => must(compose(image, ['ps', '-aq', 'eos']), 'ps').trim()
@@ -129,7 +139,10 @@ try {
   report.viaPlatform = platformView
   // 要看到 cat 和 ls 自己报的 Permission denied：别处的失败（例如重定向不成）不算读不到。
   const denied = (out: string[]) =>
-    !out.includes('READ_OK') && !out.includes('LIST_OK') && out.includes('cat: /data/secrets/master-key: Permission denied') && out.includes("ls: cannot open directory '/data/secrets': Permission denied")
+    !out.includes('READ_OK') &&
+    !out.includes('LIST_OK') &&
+    out.includes('cat: /data/secrets/master-key: Permission denied') &&
+    out.includes("ls: cannot open directory '/data/secrets': Permission denied")
   checks['docker compose exec 以 eos-check、eos-agent、root 都读不到，也列不出目录；eos 能读（对照）'] =
     denied(direct['eos-check']) && denied(direct['eos-agent']) && denied(direct.root) && direct.eos.includes('READ_OK')
   checks['平台切换出去的检查命令、沙箱外和 Landlock 里的 eos-agent 都读不到；平台自己能读（对照）'] =
@@ -217,7 +230,13 @@ try {
 
   // 7. docs/deploy.md「把密钥和数据分开放」：把自动生成的密钥移到 EOS_MASTER_KEY（用同样的管道写进一个临时的 env 文件，值不经过终端），删掉文件。
   const envFile = join(backupDir, 'moved.env')
-  must(sh('sh', ['-c', `docker compose -p ${PROJECT} ${files.join(' ')} exec -T -u eos eos cat /data/secrets/master-key | sed 's/^/EOS_MASTER_KEY=/' >> "$1"`, 'sh', envFile], { ...baseEnv, EOS_IMAGE: NEW2 }), 'move key')
+  must(
+    sh('sh', ['-c', `docker compose -p ${PROJECT} ${files.join(' ')} exec -T -u eos eos cat /data/secrets/master-key | sed 's/^/EOS_MASTER_KEY=/' >> "$1"`, 'sh', envFile], {
+      ...baseEnv,
+      EOS_IMAGE: NEW2,
+    }),
+    'move key',
+  )
   const moved = { EOS_MASTER_KEY: /^EOS_MASTER_KEY=(.*)$/m.exec(readFileSync(envFile, 'utf8'))?.[1] ?? '' }
   must(compose(NEW2, ['up', '-d', '--no-build', '--force-recreate'], moved), 'up moved')
   waitUp(NEW2, moved)
@@ -229,7 +248,10 @@ try {
   const secretsGone = lines(exec(NEW2, ['-u', 'eos', 'eos', 'sh', '-c', 'test -e /data/secrets && echo still-there || echo gone'], moved).out)
   report.moveToEnv = { doctor: movedDoctor, afterRemovingFile: afterRemove, secrets: secretsGone }
   const fromEnvSame = (d: { out: string[] }) =>
-    d.out.some(l => l.startsWith('✓ 凭据主密钥：来自环境变量 EOS_MASTER_KEY')) && fingerprintOf(d.out.join('\n')) === fp && d.out.some(l => l.startsWith('✓ DeepSeek API key：来自凭据存储')) && !d.out.some(l => l.startsWith('⚠ 凭据：'))
+    d.out.some(l => l.startsWith('✓ 凭据主密钥：来自环境变量 EOS_MASTER_KEY')) &&
+    fingerprintOf(d.out.join('\n')) === fp &&
+    d.out.some(l => l.startsWith('✓ DeepSeek API key：来自凭据存储')) &&
+    !d.out.some(l => l.startsWith('⚠ 凭据：'))
   checks['按部署文档把密钥移到 EOS_MASTER_KEY、删掉文件后：指纹不变、凭据读得出来、不再生成文件'] = fromEnvSame(movedDoctor) && fromEnvSame(afterRemove) && secretsGone.join() === 'gone'
 
   report.checks = checks

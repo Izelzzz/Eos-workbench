@@ -99,10 +99,7 @@ test('Node 版本不够是 ⚠（只提示），其余不满足是 ✗；每项�
     /✗ DeepSeek API key：凭据存储里没有 deepseek：平台加密凭据用的密钥用不了（见「凭据主密钥」一项），凭据存储存不进凭据；也没有设置环境变量 DEEPSEEK_API_KEY\n  怎么修：/,
   )
   assert.equal(dshFacts({ ...ctx({ source: 'missing' }), credentialsUsable: false }).credentialsUsable, false)
-  assert.match(
-    text,
-    /✗ 凭据主密钥：EOS_MASTER_KEY 不是 base64 编码\n  怎么修：平台用一把密钥加密保存凭据，没有设置 EOS_MASTER_KEY 时自己生成/,
-  )
+  assert.match(text, /✗ 凭据主密钥：EOS_MASTER_KEY 不是 base64 编码\n  怎么修：平台用一把密钥加密保存凭据，没有设置 EOS_MASTER_KEY 时自己生成/)
   assert.match(text, /✗ git：找不到 git 命令/)
   assert.match(text, /✗ 数据目录：\/srv\/eos：没有写权限（EACCES）\n  怎么修：用 --data/)
   assert.match(text, /✗ dsh：没有安装，或安装不完整\n  怎么修：在仓库目录运行 npm install/)
@@ -138,7 +135,10 @@ test('换过密钥后解不开的凭据：列出名字，按原因分组说怎�
     ],
   }).find(i => i.name === '凭据')!
   assert.deepEqual([stale.status, stale.doctorOnly], ['warn', undefined])
-  assert.match(formatItems([stale]), /^⚠ 凭据：有 3 条凭据是用另一把密钥保存的，现在读不出来，用到它们的任务会失败\n  怎么修：deepseek、github\.com：去掉 EOS_MASTER_KEY 后重启平台就能读回来\n  old：把 EOS_MASTER_KEY 改回原来的值$/)
+  assert.match(
+    formatItems([stale]),
+    /^⚠ 凭据：有 3 条凭据是用另一把密钥保存的，现在读不出来，用到它们的任务会失败\n  怎么修：deepseek、github\.com：去掉 EOS_MASTER_KEY 后重启平台就能读回来\n  old：把 EOS_MASTER_KEY 改回原来的值$/,
+  )
 })
 
 test('沙箱按实际生效的后端报告：bwrap、Landlock（完整 / 部分）、都不可用、非 Linux', () => {
@@ -236,7 +236,7 @@ test('gather：设置了检查命令的用户时真的切换一次；系统里�
     dataDir: join(tmp(), 'data'),
     executors: noExecutors,
     masterKey: { kind: 'fail', error: 'x' },
-      staleCredentials: [],
+    staleCredentials: [],
     checkUser: { kind: 'invalid', error: 'EOS_CHECK_USER=nobody-here，但系统里没有这个用户' },
     agentUser: { kind: 'none' },
   })
@@ -283,7 +283,7 @@ test('gather：读 package.json 的 engines；执行器的自检原样带上；�
     dataDir: join(tmp(), 'data'),
     executors,
     masterKey: { kind: 'fail', error: 'x' },
-      staleCredentials: [],
+    staleCredentials: [],
     checkUser: { kind: 'none' },
     agentUser: { kind: 'none' },
   })
@@ -295,7 +295,15 @@ test('gather：读 package.json 的 engines；执行器的自检原样带上；�
   assert.ok(existsSync(f.dataDir), '和别的命令一样会建出数据目录')
   const file = join(tmp(), 'a-file')
   writeFileSync(file, '')
-  const blocked = gather({ root: ROOT, dataDir: join(file, 'data'), executors: noExecutors, masterKey: { kind: 'fail', error: 'x' }, staleCredentials: [], checkUser: { kind: 'none' }, agentUser: { kind: 'none' } })
+  const blocked = gather({
+    root: ROOT,
+    dataDir: join(file, 'data'),
+    executors: noExecutors,
+    masterKey: { kind: 'fail', error: 'x' },
+    staleCredentials: [],
+    checkUser: { kind: 'none' },
+    agentUser: { kind: 'none' },
+  })
   assert.equal(blocked.dataDirError, '路径里有一段不是目录（是普通文件）（ENOTDIR）')
 })
 
@@ -385,7 +393,10 @@ test('自动生成和 EOS_MASTER_KEY 来回换：doctor 和读凭据的报错指
   c.close()
   // 后来设了 EOS_MASTER_KEY：两条都解不开，说去掉它就能读回来。
   const withEnv = cli(['doctor', '--data', data], { DEEPSEEK_API_KEY: 'k', EOS_MASTER_KEY: KEY })
-  assert.match(withEnv.stdout, /⚠ 凭据：有 2 条凭据是用另一把密钥保存的，现在读不出来[^\n]*\n  怎么修：deepseek、github\.com：保存它时平台用的是自己生成的密钥（数据目录里的 secrets\/master-key），现在设置了 EOS_MASTER_KEY，用的是另一把。去掉 EOS_MASTER_KEY 后重启平台就能读回来；找不回原来的密钥时，删掉这条凭据重新录入/)
+  assert.match(
+    withEnv.stdout,
+    /⚠ 凭据：有 2 条凭据是用另一把密钥保存的，现在读不出来[^\n]*\n  怎么修：deepseek、github\.com：保存它时平台用的是自己生成的密钥（数据目录里的 secrets\/master-key），现在设置了 EOS_MASTER_KEY，用的是另一把。去掉 EOS_MASTER_KEY 后重启平台就能读回来；找不回原来的密钥时，删掉这条凭据重新录入/,
+  )
   assert.match(withEnv.stdout, /✗ DeepSeek API key：凭据存储里的 deepseek 读不出来：凭据 deepseek 是用另一把密钥加密的.*去掉 EOS_MASTER_KEY 后重启平台就能读回来/)
   // 去掉环境变量：又能读了。
   const back = cli(['doctor', '--data', data], { DEEPSEEK_API_KEY: 'k' })
@@ -399,7 +410,10 @@ test('自动生成和 EOS_MASTER_KEY 来回换：doctor 和读凭据的报错指
   assert.ok(d.put(LOCAL_OWNER, 'deepseek', 'api-key', 'sk-stored-key-0000').ok)
   d.close()
   const without = cli(['doctor', '--data', other], { DEEPSEEK_API_KEY: 'k' })
-  assert.match(without.stdout, /怎么修：deepseek：保存它时用的是另一把密钥：当时设置的 EOS_MASTER_KEY，或者之前自动生成、后来被删掉的密钥文件。现在平台用的是自己生成的密钥。当时设置过 EOS_MASTER_KEY 的，把原来的值设回去后重启平台就能读回来/)
+  assert.match(
+    without.stdout,
+    /怎么修：deepseek：保存它时用的是另一把密钥：当时设置的 EOS_MASTER_KEY，或者之前自动生成、后来被删掉的密钥文件。现在平台用的是自己生成的密钥。当时设置过 EOS_MASTER_KEY 的，把原来的值设回去后重启平台就能读回来/,
+  )
   for (const r of [withEnv, back, without]) {
     const out = r.stdout + r.stderr
     assert.ok(!out.includes(KEY) && !out.includes(file.kind === 'ok' ? file.key.key.toString('base64') : 'x') && !out.includes('sk-stored-key-0000'))
