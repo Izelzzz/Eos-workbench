@@ -1,6 +1,8 @@
 // 对话里卡片的纯逻辑（web/src/chats/cards/cards.ts）：改到的阶段一处一行、处理过的结果说法。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { workflowChanges } from '../src/workflow/changes.ts'
+import { parseWorkflow } from '../src/workflow/parse.ts'
 import { proposalResult, stageLines, taskResult, telling } from '../web/src/chats/cards/cards.ts'
 
 test('只列改到的阶段：新增的写在哪个阶段之后（删掉的不算），删掉和改了的带上改了什么', () => {
@@ -39,6 +41,19 @@ test('只说「改了」、不说改成什么的话不列：只改了工作说�
     { id: 'review', change: 'modified', details: ['轮数 5 → 3'] },
   ])
   assert.deepEqual(telling(['说明改了', '约定文档 研发约定 → 发布约定']), ['约定文档 研发约定 → 发布约定'])
+})
+
+test('后端真正给出的「工作说明改了」「说明改了」都被去掉（后端改了说法、过滤失效时这里会失败）', () => {
+  const wf = (description: string, task: string) => {
+    const r = parseWorkflow(`name: t\ndescription: ${description}\nroles:\n  dev: { prompt: 写代码 }\nnodes:\n  - { id: build, kind: agent, role: dev, task: ${task} }\n`)
+    assert.ok(r.ok, JSON.stringify(r))
+    return r.workflow
+  }
+  const c = workflowChanges(wf('旧的说明', '实现'), wf('新的说明', '先读代码再实现'))
+  assert.deepEqual(c.stages.map(s => s.details), [['工作说明改了']])
+  assert.deepEqual(c.other, ['说明改了'])
+  assert.deepEqual(stageLines(c), [{ id: 'build', change: 'modified', details: [] }])
+  assert.deepEqual(telling(c.other), [])
 })
 
 test('处理过的卡片的结果（只给读屏）：还要人处理的没有结果', () => {

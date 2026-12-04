@@ -605,6 +605,10 @@ for (const scheme of ['light', 'dark'] as const)
 
   const tpl = card('修改：Agent 模板 reviewer')
   check(
+    '模板的提议：全文和理由照旧收起（只有修改工作流的默认展开）',
+    (await tpl.locator('button[aria-expanded=false]', { hasText: '看全文和理由' }).count()) === 1 && (await tpl.locator('pre').count()) === 0,
+  )
+  check(
     '模板的提议：按字段一处一行',
     (await tpl.locator('li').allInnerTexts()).some((t: string) => t.includes('模型 默认 → deepseek-pro')),
     await tpl.locator('li').allInnerTexts(),

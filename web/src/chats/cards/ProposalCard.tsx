@@ -34,8 +34,8 @@ export function ProposalCard({
   const [ask, setAsk] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
-  // 工作流的提议默认展开全文和理由：卡片上只列改到的阶段，具体改成什么要看差异
-  const [full, setFull] = useState(p.kind === 'workflow')
+  // 修改工作流的提议默认展开全文和理由：卡片上只列改到的阶段，具体改成什么要看差异。新建的（全文就是整个工作流）和模板的照旧收起
+  const [full, setFull] = useState(p.kind === 'workflow' && p.baseVersion !== undefined)
   // 确认码变了（看过之后权限清单变了）就是另一份要确认的东西：勾选清掉，要重新勾
   useEffect(() => setAgreed(false), [v.code])
   const open = v.state === 'pending' || v.state === 'stale' || v.state === 'unanswered'
