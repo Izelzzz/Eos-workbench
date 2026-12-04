@@ -383,8 +383,7 @@ const checks = {
   ),
   '杀进程后续跑：没有重复记录同一个调用': new Set(ids).size === ids.length,
   // 任务详情页显示「由 <执行器> · <模型> 运行」。执行器包括杀进程后从会话日志找回的那次；模型取决于会话日志里有没有记，只要求每个角色至少有一次
-  每次调用都记下执行器和模型:
-    calls.every(c => c.executor === EXECUTOR) && [...new Set(calls.map(c => c.role))].every(r => calls.some(c => c.role === r && c.model !== undefined)),
+  每次调用都记下执行器和模型: calls.every(c => c.executor === EXECUTOR) && [...new Set(calls.map(c => c.role))].every(r => calls.some(c => c.role === r && c.model !== undefined)),
   '耗时和 token 都有记录': calls.every(c => c.ms > 0 && c.usage.input + c.usage.cacheRead > 0),
   'worktree 里 npm test 通过': testRun.ok,
   'agent 验收（sign-off）：结论按评审格式解析，最后一次通过，会话是只读档位':
