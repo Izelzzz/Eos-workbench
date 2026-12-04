@@ -96,8 +96,7 @@ const staleCredentials = (): { name: string; explain: string }[] => {
   let c: Credentials | undefined
   try {
     c = openCredentials()
-    const { key, source } = masterKey
-    return c.list(LOCAL_OWNER).flatMap(i => (i.kind !== 'unknown' && i.keyId !== key.id ? [{ name: i.name, explain: explainOtherKey(source, i.keyId) }] : []))
+    return c.stale(LOCAL_OWNER)
   } catch {
     return []
   } finally {

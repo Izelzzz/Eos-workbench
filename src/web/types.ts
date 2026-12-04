@@ -130,8 +130,11 @@ export type GenerateResponse =
 export type DecideRequest = { note?: string } | { reason: string }
 export type DecideResponse = { ok: true; proposal: ProposalRow } | { ok: false; error: string }
 
-/** 凭据页：usable 为 false 时没有主密钥，只能列出和删除；hint 写明怎么设置主密钥。列表里没有凭据的值。 */
-export type CredentialsResponse = { usable: boolean; keyId?: string; hint?: string; items: CredentialInfo[] }
+/**
+ * 凭据页：usable 为 false 时加密凭据用的密钥用不了，只能列出和删除；hint 写明原因和怎么办。
+ * stale：保存时用的是另一把密钥、现在读不出来的凭据，和怎么读回来。列表里没有凭据的值。
+ */
+export type CredentialsResponse = { usable: boolean; keyId?: string; hint?: string; stale: { name: string; explain: string }[]; items: CredentialInfo[] }
 export type SaveCredentialRequest = { name: string; kind: CredentialKind; value: string }
 export type SaveCredentialResponse = { ok: true } | { ok: false; error: string }
 export type DeleteCredentialResponse = { ok: true } | { ok: false; error: string }
