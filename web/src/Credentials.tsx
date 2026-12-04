@@ -105,7 +105,7 @@ export function Credentials() {
               <th>名字</th>
               <th>类型</th>
               <th>状态</th>
-              <th>更新</th>
+              <th className="fp">更新</th>
               <th />
             </tr>
           </thead>
@@ -117,7 +117,7 @@ export function Credentials() {
                 <td>
                   {data.keyId === undefined || i.kind === 'unknown' ? '—' : staleNames.has(i.name) ? '读不出来 ⚠' : '可用'}
                 </td>
-                <td>{i.updatedAt > 0 ? ago(i.updatedAt) : '—'}</td>
+                <td className="fp">{i.updatedAt > 0 ? ago(i.updatedAt) : '—'}</td>
                 <td>
                   <button type="button" onClick={() => void remove(i.name)}>
                     删除
