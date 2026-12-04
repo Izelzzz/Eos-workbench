@@ -1,5 +1,5 @@
 // 工作台页面（web/src/workbench）的浏览器核对，不调用模型：用 scripts/workbench-fixture.ts 摆好的数据起服务，
-// 核对首页是工作台、两栏布局、等你处理和进行中的任务、导航的小圆点、跳转，并截图（亮暗色 × 1440/390），另和设计稿并排截一张。
+// 核对首页是工作台、两栏布局、等你处理和进行中的任务、导航的小圆点、跳转，标题很长时区块标题、下拉和菜单的排版（1920/1440/390），并截图（亮暗色 × 1920/1440/390），另和设计稿并排截一张。
 // 用法：node --import tsx scripts/workbench-web-e2e.ts <输出目录>（先 npm run build:web）
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -262,6 +262,12 @@ for (const scheme of ['light', 'dark'] as const)
     (await pending(page)
       .getByRole('button', { name: /^2 \/ 5/ })
       .count()) === 1,
+  )
+  check(
+    '卡片列：当前那张（第 2 张）有一圈细边，别的没有；都不变淡',
+    (await pending(page)
+      .locator('[data-card]')
+      .evaluateAll((els: Element[]) => els.map(e => `${getComputedStyle(e).outlineStyle}/${getComputedStyle(e).opacity}`).join())) === 'none/1,solid/1,none/1,none/1,none/1',
   )
   await pending(page)
     .getByRole('button', { name: /^2 \/ 5/ })

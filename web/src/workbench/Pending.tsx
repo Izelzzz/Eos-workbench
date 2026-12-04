@@ -15,7 +15,8 @@ const NARROW_ANCHOR = 80
 
 /**
  * 等你处理：一件一张卡片，上下滚动、对齐到顶，没有滚动条，底部渐变（宽屏）。
- * 每张都是实的（不用先点一下才能操作）；标题右边的下拉和上下按钮跳到某一张，下拉写着当前那张（顶上的）是第几件。
+ * 每张都是实的（不用先点一下才能操作）；标题右边的下拉和上下按钮跳到某一张，下拉写着当前那张是第几件。
+ * 宽屏时当前那张有一圈细边（不止一张时）：卡片都放得下、或者跳到最后几张时列不会滚，没有它就看不出跳到了哪张
  * 做完一件，卡片淡出、下一张补上，并马上刷新工作台的数据。
  */
 export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () => void }) {
@@ -136,13 +137,17 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
             <span className="tabular-nums">
               {at + 1} / {shown.length}
             </span>
-            <span className="truncate max-sm:hidden">{titleOf(shown[at]!)}</span>
+            <span className="truncate max-sm:hidden" title={titleOf(shown[at]!)}>
+              {titleOf(shown[at]!)}
+            </span>
             <ChevronDownIcon />
           </MenuTrigger>
           <MenuContent>
             {shown.map((i, n) => (
               <MenuItem key={keyOf(i)} lead={String(n + 1)} trail={KIND_LABEL[i.kind]} current={n === at} onClick={() => go(n)}>
-                <span className="inline-block w-full truncate align-bottom">{titleOf(i)}</span>
+                <span className="inline-block w-full truncate align-bottom" title={titleOf(i)}>
+                  {titleOf(i)}
+                </span>
               </MenuItem>
             ))}
           </MenuContent>
@@ -185,7 +190,11 @@ export function Pending({ items, reload }: { items: WorkbenchItem[]; reload: () 
                   key={key}
                   data-card={key}
                   data-leaving={leaving.has(key) || undefined}
-                  className={cn('flex-none snap-start transition duration-250 motion-reduce:transition-none', leaving.has(key) && 'pointer-events-none -translate-y-7 scale-98 opacity-0')}
+                  className={cn(
+                    'flex-none snap-start rounded-card transition duration-250 motion-reduce:transition-none',
+                    n === at && shown.length > 1 && 'lg:outline lg:outline-ink-3',
+                    leaving.has(key) && 'pointer-events-none -translate-y-7 scale-98 opacity-0',
+                  )}
                   onFocusCapture={() => n !== at && setCurrent(n)}
                 >
                   {i.kind === 'question' ? (
