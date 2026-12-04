@@ -3,7 +3,7 @@
 import type { AgentQuestion } from '../executor/types.ts'
 import type { Call, CheckResult, CheckRun, Task } from '../engine/types.ts'
 import { isCheck } from '../engine/types.ts'
-import type { AgentProfile, Executor } from '../executor/types.ts'
+import type { AgentProfile, Executor, Routing } from '../executor/types.ts'
 import type { Store } from '../store/store.ts'
 import { role as roleOf, type Role } from '../workflow/types.ts'
 import { explain } from '../engine/failure.ts'
@@ -23,6 +23,8 @@ export const roleProfile = (role: Pick<Role, 'write' | 'denyTools' | 'mcp'>): Om
 export type RunnerOptions = {
   store: Store
   executor: Executor
+  /** 平台现在的默认执行器和默认模型（设置页上选的）。没有时交给注册表自己的默认值。 */
+  routing?: Routing
   now?: () => number
   pollMs?: number
   /** 对话尽头需要用户指示时：true 留在这里等回答，false 直接返回。 */
@@ -102,16 +104,41 @@ export const runTask = async (id: string, o: RunnerOptions): Promise<Task> => {
     }
   }
 
+  /**
+   * 这次调用交给哪个执行器、用哪个模型。
+   * - 已经发出过（崩溃后续跑）：按 call_start 里记下的，不按现在的设置；
+   * - 角色写了 executor、model：用角色的；
+   * - 执行器：这个会话之前的调用用的哪个就还用哪个（会话在那个执行器里，换了就丢掉上下文），新会话用现在的默认执行器；
+   * - 模型：现在给这个执行器设的默认模型（同一个会话里换模型不丢上下文）。
+   * 没有 routing（测试）且角色没写时是 undefined，由注册表按它的默认值定。
+   */
+  const routeOf = (call: Call, role: { executor?: string; model?: string }): { executor?: string; model?: string } => {
+    const starts = o.store.callStarts(id)
+    const mine = starts.filter(s => s.call === call.id && s.event.executor !== undefined).at(-1)?.event
+    if (mine !== undefined) return { executor: mine.executor, ...(mine.model === undefined ? {} : { model: mine.model }) }
+    const executor = role.executor ?? sessionExecutor(starts, call.session) ?? o.routing?.defaultExecutor()
+    const model = role.model ?? (executor === undefined ? undefined : o.routing?.defaultModel(executor))
+    return { ...(executor === undefined ? {} : { executor }), ...(model === undefined ? {} : { model }) }
+  }
+  /** 这个会话之前的调用用的执行器：先看 call_start 的记录，再看调用日志（记录执行器之前的调用只有日志里有，按会话所属的节点认）。 */
+  const sessionExecutor = (starts: ReturnType<Store['callStarts']>, session: string): string | undefined => {
+    const started = starts.filter(s => s.event.call?.session === session && s.event.executor !== undefined).at(-1)?.event.executor
+    if (started !== undefined) return started
+    const logged = o.store.get(id)?.log.flatMap(e => (e.type === 'call' && e.node === session && e.executor !== undefined ? [e.executor] : []))
+    return logged?.at(-1)
+  }
+
   const execute = async (task: Task, call: Call): Promise<void> => {
     const role = roleOf(task.workflow, call.role)
     const key = keyOf(id, call.session)
     const nonce = nonceOf(id, call)
-    // 找回时交给这次调用该用的执行器：角色在任务的工作流快照里，之后改模板不影响（旧任务的角色没写，用默认执行器）
-    const recovered = await o.executor.findReply(key, nonce, role.executor)
+    const { executor, model } = routeOf(call, role)
+    // 找回时交给这次调用实际用的执行器：发出前记在 call_start 里，续跑时按记录找，不按现在的设置（设置页上可能改过默认执行器）
+    const recovered = await o.executor.findReply(key, nonce, executor)
     if (recovered !== undefined) {
       log(`↺ ${label(task, call)}：会话里已有这次调用的回复，直接使用`)
       // 崩溃前那次运行的事件流可能没记全：已有的保留，没有就从会话日志回放。
-      if (!o.store.hasTrace(id, call.id)) o.store.appendTrace(id, call.id, await o.executor.traceOf(key, nonce, role.executor))
+      if (!o.store.hasTrace(id, call.id)) o.store.appendTrace(id, call.id, await o.executor.traceOf(key, nonce, executor))
     } else log(`→ ${label(task, call)}`)
     let reply = recovered
     let asking: Promise<unknown> = Promise.resolve()
@@ -122,7 +149,15 @@ export const runTask = async (id: string, o: RunnerOptions): Promise<Task> => {
       // 角色写了技能名但任务快照里没有：agent 会少一份本该有的说明，结果看着正常却是错的，所以记一行。
       const missing = role.skills.filter(name => !skills.some(s => s.name === name))
       if (missing.length > 0) log(`  （警告：角色 ${call.role} 要的技能 ${missing.join('、')} 不在任务快照里，这次调用看不到它们）`)
-      o.store.appendTrace(id, call.id, [{ kind: 'call_start', t: now(), call: { node: call.node, role: call.role, purpose: call.purpose, prompt: call.prompt } }])
+      o.store.appendTrace(id, call.id, [
+        {
+          kind: 'call_start',
+          t: now(),
+          call: { node: call.node, role: call.role, purpose: call.purpose, prompt: call.prompt, session: call.session },
+          ...(executor === undefined ? {} : { executor }),
+          ...(model === undefined ? {} : { model }),
+        },
+      ])
       try {
         reply = await o.executor.send({
           key,
@@ -137,8 +172,8 @@ export const runTask = async (id: string, o: RunnerOptions): Promise<Task> => {
             }
           },
           spec: {
-            ...(role.executor === undefined ? {} : { executor: role.executor }),
-            ...(role.model === undefined ? {} : { model: role.model }),
+            ...(executor === undefined ? {} : { executor }),
+            ...(model === undefined ? {} : { model }),
             ...(role.effort === undefined ? {} : { effort: role.effort }),
             write: role.write,
             cwd: meta.worktree,
@@ -154,7 +189,7 @@ export const runTask = async (id: string, o: RunnerOptions): Promise<Task> => {
       } catch (e) {
         const reason = keyLine((e as Error).message)
         // 这个角色用的执行器认得这个错误时，修法由它给（具体到它的 key、模型接口）
-        fail(`${label(task, call)}（调用 ${call.id}）`, call.id, reason, e, o.executor.failureHint?.(reason, role.executor))
+        fail(`${label(task, call)}（调用 ${call.id}）`, call.id, reason, e, o.executor.failureHint?.(reason, executor))
         return
       }
     }

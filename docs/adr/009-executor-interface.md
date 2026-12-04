@@ -4,7 +4,7 @@
 - 读者：要理解执行器怎么接进平台、要加一个执行器、或者要改凭据和沙箱相关代码的人
 - 关联：ADR-003（能力面、Agent 模板）、ADR-005（凭据存储、模型 key 的来源）、ADR-006（部署里的用户和沙箱）、ADR-008（对话 agent 的 MCP 端点）
 
-平台跑 agent 的部分叫执行器。现在有两个：dsh（默认）和 Claude Code。角色、Agent 模板、对话用 `executor` 选执行器，不写时用默认执行器。引擎、runner、对话 agent、改进提案只认 `src/executor/types.ts` 的 `Executor` 接口；执行器在 `src/executor/registry.ts` 里登记，`src/cli.ts` 只建注册表。换一个执行器时，`src/executor/` 以外的代码不用改。
+平台跑 agent 的部分叫执行器。现在有两个：dsh 和 Claude Code。角色、Agent 模板、对话用 `executor` 选执行器，不写时用默认执行器（没有另选时是 dsh）。引擎、runner、对话 agent、改进提案只认 `src/executor/types.ts` 的 `Executor` 接口；执行器在 `src/executor/registry.ts` 里登记，`src/cli.ts` 只建注册表。换一个执行器时，`src/executor/` 以外的代码不用改。
 
 ## 背景
 
@@ -47,8 +47,9 @@ flowchart TB
 | 方面 | 设计 |
 |---|---|
 | 接口 | `Executor`：`send`、`findReply`、`traceOf`、`release`、`close`，可选的 `failureHint` |
-| 登记 | `ExecutorKind`：名字、能力面、能接的模型接口类型、默认的模型服务和模型、失败的修法、怎么建、怎么自检。`EXECUTORS` 的第一个是默认执行器 |
-| 选执行器 | 角色、Agent 模板写 `executor`；对话建时定下，记在 `chats` 表的 `executor` 列。不写时用默认执行器 |
+| 登记 | `ExecutorKind`：名字、能力面、能接的模型接口类型、默认的模型服务和模型、失败的修法、怎么建、怎么自检。没有另选时 `EXECUTORS` 的第一个是默认执行器 |
+| 选执行器 | 角色、Agent 模板写 `executor`；不写时用调用时的默认执行器，会话已经开始的留在原来的执行器。对话建时定下，记在 `chats` 表的 `executor` 列 |
+| 模型设置 | 默认执行器、每个执行器用哪家模型服务和默认模型、添加的模型服务，存在 `eos.db` 的 `model_settings` 表，每次调用时读 |
 | 能力面 | 和执行器无关的 `AgentProfile`；执行器声明 `Capabilities`，平台用 `checkExecutor` 提前核对 |
 | 模型服务 | 执行器声明能接哪种接口类型和默认用哪家；平台解析那家服务的地址和 key，交给执行器的是取它们的函数 |
 | 自检 | 执行器的 `health` 给出 `eos doctor` 的几项、是否在沙箱里、能不能以 agent 的用户运行 |
@@ -103,13 +104,35 @@ flowchart TB
 
 **为什么拆出模型服务**：同一家服务可以给不同的执行器用，key 和地址只在一处配置；执行器换一家服务时 key 的去向由平台决定，不在执行器里写死。
 
+### 模型设置和每次调用的去向
+
+上面两张表是没有另选时的默认值。平台的模型设置（`src/models/settings.ts` 存取，`src/models/choice.ts` 生效和修改的规则）可以改：
+
+| 设置 | 规则 |
+|---|---|
+| 默认执行器 | 选的执行器必须登记着；不再登记时退回 `EXECUTORS` 的第一个 |
+| 执行器用哪家模型服务 | 只能选接口类型和执行器相同的服务。选的服务不在了时这个执行器不能用：自检报出（默认执行器拦下启动），调用时报错 |
+| 执行器的默认模型 | 角色没写 `model` 时用。模型名只能由字母、数字和 `. _ : / @ -` 组成 |
+| 添加的模型服务 | 名字、接口类型、接口地址（和环境变量里的地址按同样的规则核对）。key 存在凭据存储里，凭据名是 `model-service.<id>`，没有环境变量。内置的服务不能删；有执行器选着时不能删 |
+
+平台把现在的默认值交给注册表、runner 和对话 agent（`Routing`：`defaultExecutor`、`defaultModel`），每次调用时取：
+
+- 没写 `executor` 的角色：这个会话之前用过哪个执行器就还用哪个，新会话用现在的默认执行器。会话在执行器自己的会话日志里，换执行器就丢掉之前的上下文。
+- 没写 `model` 的角色：用现在给那个执行器设的默认模型。同一个会话里换模型不丢上下文。
+- runner 在调用发出前把实际交给的执行器和模型记进 trace 的 `call_start`（连同会话）。平台在回复之前崩溃、续跑时按这条记录找回和重发，不按续跑时的设置。记录执行器之前的调用，按调用日志里同一个节点上次用的执行器找。
+- 对话：模板没写 `executor` 时，建对话时用现在的默认执行器并记进 `chats` 表，之后不换。
+- 失败的修法按执行器现在用的服务给（`ExecutorKind.failureHints` 收到那家服务）：说那家的凭据名、环境变量和主机。
+
+**为什么默认值在调用时取，已经开始的会话却不换执行器**：改了默认模型、换了 key 希望马上生效；但执行器之间不能续接会话，换执行器会让进行中的角色从头开始。
+
 ### 自检和失败的修法
 
 - `health` 返回 `eos doctor` 的几项（`ok`、`warn`、`fail`）、agent 是否在沙箱里、设置了 agent 的用户时能不能以它运行。
 - 启动前检查（启动 Web 和会跑 agent 的命令之前）里，`fail` 拦下，`warn` 只提示；标了 `doctorOnly` 的只在 `eos doctor` 里列出。
-- dsh 的各项（模型 key、安装、沙箱、DeepSeek 的接口地址）没准备好时是 `fail`，平台不启动。所有角色都用 Claude Code 时也一样。
-- Claude Code 没准备好（没装好、没有 key、没有 Landlock）只在 `eos doctor` 里显示 ⚠，用它的角色在调用时报错。`EOS_ANTHROPIC_BASE_URL` 不合法时是 `fail`。
-- 调用失败时，runner 先问那次调用用的执行器（`failureHint`，来自 `ExecutorKind.failureHints`），执行器认不出时才用 `src/engine/failure.ts` 的通用说法。具体的凭据名、环境变量、模型接口主机只出现在执行器给的修法里。
+- dsh 的安装、沙箱没准备好时是 `fail`，平台不启动，不管它是不是默认执行器。
+- 模型服务的两项（key、接口地址）的轻重见「模型服务」：默认执行器的是 `fail`，别的执行器只在 `eos doctor` 里显示 ⚠；改地址的环境变量不合法时一律是 `fail`。
+- Claude Code 没装好、没有 Landlock 只在 `eos doctor` 里显示 ⚠，用它的角色在调用时报错。
+- 调用失败时，runner 先问那次调用用的执行器（`failureHint`，来自 `ExecutorKind.failureHints`，按它现在用的模型服务给），执行器认不出时才用 `src/engine/failure.ts` 的通用说法。具体的凭据名、环境变量、模型接口主机只出现在执行器给的修法里。
 
 **为什么 Claude Code 没准备好不拦下启动**：不是每个部署都用 Claude Code。总会出现的 ⚠ 会让人习惯性忽略真正的提示，所以只在 `eos doctor` 里列出。
 
@@ -192,7 +215,8 @@ flowchart TB
 
 | 限制 | 说明 |
 |---|---|
-| 所有角色都用 Claude Code 时平台启动仍要 DeepSeek key | 默认执行器的启动检查照旧 |
+| 不是默认执行器的 dsh 没装好、没有沙箱时平台仍不启动 | dsh 的安装、沙箱两项不分是不是默认执行器 |
+| 换了默认执行器，同一个任务里的角色可能在不同的执行器里 | 已经开始的会话留在原来的执行器，之后才开始的会话用新的默认执行器 |
 | 对话用 dsh 时，同时在跑的任务的 agent 能读到对话的 MCP 令牌 | 见 ADR-008「已知限制」 |
 | dsh 进程和它在沙箱外起的 MCP 服务读得到正在跑的 Claude Code 的一次性令牌 | 同一个用户、不在沙箱里；能在那次调用结束前经上游调模型，拿不到真 key。和路线图第 16 项「任务之间的隔离」是同一个问题 |
 | 事后回放的 trace 里，令牌可能不遮 | 登记只在平台进程的内存里，失效的只留最近 64 个：平台重启之后，或者之后又结束了 64 次以上的调用时，从会话日志回放的 trace 里那次的令牌不遮。令牌那时已经没用。执行器自己的会话日志不经过遮蔽 |
@@ -210,7 +234,7 @@ flowchart TB
 | 范围 | 文件 |
 |---|---|
 | 接口和注册表 | `src/executor/types.ts`、`src/executor/registry.ts` |
-| 模型服务 | `src/models/services.ts`、`src/executor/service-health.ts` |
+| 模型服务和设置 | `src/models/services.ts`、`src/models/settings.ts`、`src/models/choice.ts`、`src/executor/service-health.ts`；调用的去向在 `src/runner/runner.ts`（`routeOf`） |
 | 执行器 | `src/executor/dsh.ts`；`src/executor/claude-code.ts`、`src/executor/claude-code-upstream.ts`、`src/executor/landlock.ts` |
 | 用接口的地方 | `src/cli.ts`、`src/runner/supervisor.ts`、`src/runner/runner.ts`、`src/runner/doctor.ts`、`src/chat/chat.ts`、`src/web/chat.ts`、`src/credentials/redact.ts`、`src/engine/failure.ts` |
 | 部署 | `deploy/eos`（`/data/claude-code`）、`compose.yaml` |

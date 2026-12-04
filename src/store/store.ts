@@ -230,6 +230,14 @@ export class Store {
     })
   }
 
+  /** 任务里每次调用开始时记下的事件（call_start），按记录的顺序：续跑时找回这次调用、这个会话用的执行器。 */
+  callStarts(id: string): { call: string; event: Extract<TraceEvent, { kind: 'call_start' }> }[] {
+    return (this.db.prepare(`SELECT call_id, event FROM trace WHERE task_id = ? AND event LIKE '{"kind":"call_start"%' ORDER BY rowid`).all(id) as Record<string, unknown>[]).map(r => ({
+      call: String(r.call_id),
+      event: JSON.parse(String(r.event)) as Extract<TraceEvent, { kind: 'call_start' }>,
+    }))
+  }
+
   hasTrace(id: string, call: string): boolean {
     return this.db.prepare('SELECT 1 FROM trace WHERE task_id = ? AND call_id = ? LIMIT 1').get(id, call) !== undefined
   }

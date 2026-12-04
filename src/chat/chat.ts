@@ -9,7 +9,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Conventions } from '../conventions/conventions.ts'
 import { redactDeep } from '../credentials/redact.ts'
-import type { AgentNeeds, AgentProfile, Executor, ExecutorCheck, Reply } from '../executor/types.ts'
+import type { AgentNeeds, AgentProfile, Executor, ExecutorCheck, Reply, Routing } from '../executor/types.ts'
 import { needsOf } from '../executor/types.ts'
 import { acquire } from '../runner/lock.ts'
 import type { TraceEvent } from '../trace/types.ts'
@@ -44,6 +44,8 @@ export type ChatOptions = {
   /** 模板写的执行器没有登记时返回原因：建对话时核对，没登记的名字不记进对话。不给时不核对。 */
   /** 建对话时核对模板写的执行器：没登记、或者做不到对话 agent 要的能力面（没有自带工具、接平台的 HTTP MCP）时返回原因。不给时不核对。 */
   checkExecutor?: ExecutorCheck
+  /** 平台现在的默认执行器：模板没写 executor 时，建对话时用它并记下来。不给时不记，由注册表按它的默认值定。 */
+  routing?: Routing
 }
 
 const keyOf = (id: string) => `chat/${id}`
@@ -119,8 +121,8 @@ export class Chats {
   async start(text: string, actor: ChatActor): Promise<SendResult> {
     const bad = this.invalid(text)
     if (bad !== undefined) return { ok: false, cause: 'input', error: bad }
-    // 执行器在建对话时定下：会话在那个执行器里，之后改了模板的 executor 也不换（换了就续接不上，也找不回回复）。
-    const executor = this.o.conventions.lookup()(ASSISTANT)?.template.executor
+    // 执行器在建对话时定下：会话在那个执行器里，之后改了模板的 executor 或默认执行器也不换（换了就续接不上，也找不回回复）。
+    const executor = this.o.conventions.lookup()(ASSISTANT)?.template.executor ?? this.o.routing?.defaultExecutor()
     const problem = this.o.checkExecutor?.(executor, CHAT_NEEDS)
     if (problem !== undefined) return { ok: false, cause: 'config', error: `Agent 模板「${ASSISTANT}」：${problem}` }
     const id = `c${this.o.now().toString(36)}${randomBytes(4).toString('hex')}`

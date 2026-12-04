@@ -5,8 +5,12 @@ export type ToolCall = { id: string; name: string; args: string }
 
 /** 一次 agent 调用期间发生的事，时间 t 是毫秒时间戳。step 是 agent 内部的第几次模型请求。 */
 export type TraceEvent =
-  /** call 记下这次调用属于哪个节点、角色和用途：调用被中止后不在任务状态里了，trace 仍能把它放回原处。 */
-  | { kind: 'call_start'; t: number; call?: { node: string; role: string; purpose: Purpose; prompt: string } }
+  /**
+   * call 记下这次调用属于哪个节点、角色和用途：调用被中止后不在任务状态里了，trace 仍能把它放回原处。
+   * session 是在谁的会话里说话；executor、model 是这次调用实际交给的执行器和模型（发出之前定下）：
+   * 回复之前平台崩溃、续跑时按它找回，不按续跑时的设置。之前的任务没有这几项。
+   */
+  | { kind: 'call_start'; t: number; call?: { node: string; role: string; purpose: Purpose; prompt: string; session?: string }; executor?: string; model?: string }
   | { kind: 'step_start'; t: number; step: number }
   | { kind: 'model'; t: number; step: number; model?: string; usage: Usage; reasoning: string; text: string; toolCalls: ToolCall[] }
   | { kind: 'tool_start'; t: number; step: number; id: string; name: string; args: string }

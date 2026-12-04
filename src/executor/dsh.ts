@@ -19,8 +19,8 @@ import { zeroUsage } from '../engine/types.ts'
 import type { DeepSeekHarness as Harness, HarnessSession } from '../../vendor/dsh-sdk-client/index.ts'
 import { DeepSeekHarness } from '../../vendor/dsh-sdk-client/index.ts'
 import type { DeepSeekHarnessOptions } from '../../vendor/dsh-sdk-client/types.ts'
-import { addressValue, keyValue } from '../models/services.ts'
-import { serviceFacts, serviceItems, type ServiceFacts } from './service-health.ts'
+import { addressValue, keyValue, type ModelService } from '../models/services.ts'
+import { serviceFacts, serviceHints, serviceItems, type ServiceFacts } from './service-health.ts'
 import { AGENT_USER_ENV, asUser, type CheckUser } from '../runner/check-user.ts'
 import type { TraceEvent } from '../trace/types.ts'
 import type { ToolGroup } from '../workflow/types.ts'
@@ -955,6 +955,8 @@ export type DshFacts = {
   sandbox: DshSandbox
   /** 用的模型服务：key 的来源（没有 key 本身）和接口地址。 */
   service: ServiceFacts
+  /** 是不是现在的默认执行器：是时模型服务没准备好拦下平台启动。 */
+  isDefault: boolean
   /** 设置了 agent 的用户时：dsh 的入口（EOS_DSH_LAUNCHER）设没设。切换用户由入口做，没有入口时 dsh 还是平台的用户。 */
   agentUser?: { name: string; launcher: boolean }
 }
@@ -1002,7 +1004,7 @@ const installItem = (f: DshFacts): HealthItem =>
       : { name: 'dsh', status: 'fail', detail: f.install.error, fix: '改正 EOS_DSH_LAUNCHER，或去掉它直接用装好的 dsh' }
 
 export const dshHealth = (f: DshFacts): Health => ({
-  items: [...serviceItems(f.service, { strict: true, who: ' dsh 执行器' }), sandboxItem(f), installItem(f)],
+  items: [...serviceItems(f.service, { strict: f.isDefault, who: ' dsh 执行器' }), sandboxItem(f), installItem(f)],
   sandboxed: f.sandbox.backend !== 'none',
   ...(f.agentUser === undefined || f.agentUser.launcher ? {} : { agentUser: `设置了 ${AGENT_USER_ENV}，但没有设置 EOS_DSH_LAUNCHER：dsh 不会切换到 ${f.agentUser.name}，还是平台的用户` }),
 })
@@ -1023,21 +1025,18 @@ export const dshFacts = (ctx: ExecutorContext): DshFacts => {
     install: installFact(ctx),
     sandbox: dshSandbox(),
     service: serviceFacts(ctx.service(), ctx.credentialsUsable),
+    isDefault: ctx.isDefault,
     ...(ctx.agentUser === undefined ? {} : { agentUser: { name: ctx.agentUser.name, launcher: (ctx.env.EOS_DSH_LAUNCHER ?? '') !== '' } }),
   }
 }
 
 /** dsh 的错误怎么修：key 在哪设置、模型接口是哪个主机。 */
-export const FAILURE_HINTS: FailureHint[] = [
-  {
-    test: /\b401\b|unauthori[sz]ed|invalid[ _-]?api[ _-]?key|authentication/i,
-    fix: 'DeepSeek API key 无效或过期：在 Web 的「凭据」页更新 deepseek，或改启动平台的环境变量 DEEPSEEK_API_KEY 后重启平台',
-  },
-  { test: /\b402\b|insufficient[ _]balance|余额/i, fix: 'DeepSeek 账户余额不足：充值后重试' },
-  {
-    test: /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up|network|(connection|socket|other side) closed/i,
-    fix: '连不上模型服务：检查平台所在机器的网络和代理设置（能否访问 api.deepseek.com，或 EOS_MODEL_BASE_URL 指向的地址）',
-  },
+export const failureHints = (svc: ModelService): FailureHint[] => [
+  ...serviceHints(svc, {
+    auth: /\b401\b|unauthori[sz]ed|invalid[ _-]?api[ _-]?key|authentication/i,
+    balance: /\b402\b|insufficient[ _]balance|余额/i,
+    network: /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up|network|(connection|socket|other side) closed/i,
+  }),
   { test: /runtime exited|process (exited|terminated)|exited with code|SIGKILL|SIGTERM|进程(退出|崩溃)|进程.*被关闭/i, fix: 'agent 进程意外退出：直接重试；反复出现时看日志里 dsh 的报错' },
 ]
 
@@ -1047,7 +1046,7 @@ export const dsh: ExecutorKind = {
   api: 'deepseek',
   defaultService: 'deepseek',
   defaultModel: DEFAULT_MODEL,
-  failureHints: FAILURE_HINTS,
+  failureHints,
   create: ctx => {
     const bin = dshEntry(ctx.env, ctx.root)
     if (bin === undefined) throw new Error('找不到 dsh，先在仓库目录运行 npm install')

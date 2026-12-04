@@ -236,12 +236,13 @@ test('自检：没准备好的只提示、只在 eos doctor 里列出，不拦�
     address: { kind: 'ok', host: 'api.anthropic.com', path: '/', loopback: false, official: true },
     credentialsUsable: true,
   }
-  const h = claudeCodeHealth({ install: { missing: true }, landlock: 'unusable', service })
+  const h = claudeCodeHealth({ install: { missing: true }, landlock: 'unusable', service, isDefault: false })
   assert.ok(h.items.every(i => i.status === 'warn' && i.doctorOnly === true))
   assert.equal(h.sandboxed, true, 'Landlock 用不了时拒绝调用，agent 不会在沙箱外运行')
   const ok = claudeCodeHealth({
     install: { version: 'SDK 1' },
     landlock: 'full',
+    isDefault: false,
     service: { ...service, key: { source: 'env' }, address: { kind: 'invalid', env: 'EOS_ANTHROPIC_BASE_URL', error: '错' } },
   })
   assert.deepEqual(
@@ -256,6 +257,7 @@ test('自检：没准备好的只提示、只在 eos doctor 里列出，不拦�
   const other = claudeCodeHealth({
     install: { version: 'SDK 1' },
     landlock: 'full',
+    isDefault: false,
     service: { ...service, address: { kind: 'ok', host: 'gw.example', path: '/', loopback: false, official: false, env: 'EOS_ANTHROPIC_BASE_URL' } },
   })
   assert.deepEqual(other.items.find(i => i.name === 'Anthropic 接口地址')?.doctorOnly, true, '不是默认执行器：别的主机也只在 doctor 里提示')

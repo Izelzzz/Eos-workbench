@@ -160,6 +160,7 @@ const ctx: ExecutorContext = {
   env: {},
   service: () => ({ service: BUILTIN_SERVICES[0]!, address: { kind: 'ok', url: 'https://example.invalid' }, key: { source: 'missing' } }),
   credentialsUsable: true,
+  isDefault: true,
 }
 const ctxFor = () => ctx
 /** 什么都做得到的能力面；测试里按需改掉几项。 */
@@ -177,7 +178,7 @@ const kind = (name: string, made: MemoryExecutor[], o: { fails?: boolean; sandbo
   api: 'deepseek',
   defaultService: name,
   defaultModel: `${name}-model`,
-  failureHints: [{ test: /401/, fix: `${name} 的 key 无效` }],
+  failureHints: () => [{ test: /401/, fix: `${name} 的 key 无效` }],
   create: () => {
     if (o.fails) throw new Error(`${name} 没装好`)
     const ex = new MemoryExecutor(name)
@@ -226,11 +227,10 @@ test('失败的修法按那次调用用的执行器给；不写名字时是默�
   assert.equal(made.length, 0)
 })
 
-test('每个登记的执行器的修法都说得出它默认那家模型服务的 key：401 时指向它的凭据名和环境变量', () => {
-  const reg = new Executors(ctxFor)
+test('每个登记的执行器的修法都说得出它用的模型服务的 key：401 时指向那家的凭据名和环境变量', () => {
   for (const k of EXECUTORS) {
     const svc = findService(BUILTIN_SERVICES, k.defaultService)!
-    const fix = reg.failureHint('Request failed with status 401 Unauthorized', k.name) ?? ''
+    const fix = k.failureHints(svc).find(h => h.test.test('Request failed with status 401 Unauthorized'))?.fix ?? ''
     assert.ok(fix.includes(svc.credential) && fix.includes(svc.keyEnv!), `${k.name}：${fix}`)
   }
 })
@@ -325,4 +325,34 @@ test('每个执行器的上下文按那种执行器给（ctxFor 收到的是那�
   const seen: string[] = []
   healthOf(k => (seen.push(k.defaultService), ctx), [kind('a', []), kind('b', [])])
   assert.deepEqual(seen, ['a', 'b'])
+})
+
+test('注册表按 routing 定默认执行器和默认模型：每次调用时取，改了之后下一次调用就用新的；写了的不改', async () => {
+  const made: MemoryExecutor[] = []
+  const now = { executor: 'b', model: 'm1' }
+  const reg = new Executors(ctxFor, [kind('a', made), kind('b', made)], { defaultExecutor: () => now.executor, defaultModel: name => `${name}-${now.model}` })
+  const noModel: AgentSpec = { write: 'worktree', cwd: '/w', profile: spec('/w').profile }
+  const first = await reg.send({ key: 't/dev', spec: noModel, prompt: '默认', nonce: 'n1', ask })
+  assert.deepEqual([first.executor, first.model], ['b', 'b-m1'])
+  now.executor = 'a'
+  now.model = 'm2'
+  const second = await reg.send({ key: 't/dev2', spec: noModel, prompt: '默认', nonce: 'n1', ask })
+  assert.deepEqual([second.executor, second.model], ['a', 'a-m2'])
+  const pinned = await reg.send({ key: 't/dev3', spec: { ...spec('/w'), executor: 'b', model: 'fixed' }, prompt: '写了', nonce: 'n1', ask })
+  assert.deepEqual([pinned.executor, pinned.model], ['b', 'fixed'])
+  assert.equal(reg.failureHint('HTTP 401'), 'a 的 key 无效', '不写名字的修法也按现在的默认执行器给')
+  const skills = needsOf({ builtinTools: 'standard', denyTools: [], mcp: [], background: true, skills: ['s'] })
+  const kinds = [kind('a', []), kind('b', [], { capabilities: { skills: false } })]
+  assert.equal(checkExecutor(undefined, skills, kinds, 'a'), undefined)
+  assert.match(checkExecutor(undefined, skills, kinds, 'b') ?? '', /执行器「b」不支持技能/, '不写名字时核对的是现在的默认执行器')
+})
+
+test('失败的修法按执行器现在用的模型服务说：添加的服务指向它自己的凭据和主机，不提内置服务的环境变量', () => {
+  const custom = { id: 'custom-0000abcd', name: '网关', api: 'deepseek' as const, baseUrl: 'https://gw.example/anthropic', credential: 'model-service.custom-0000abcd' }
+  for (const k of EXECUTORS) {
+    const fix = k.failureHints(custom).find(h => h.test.test('Request failed with status 401 Unauthorized'))?.fix ?? ''
+    assert.match(fix, /网关 API key 无效或过期：在设置页的「模型服务」里更换 网关 的 key（凭据 model-service\.custom-0000abcd）$/, k.name)
+    const net = k.failureHints(custom).find(h => h.test.test('fetch failed'))?.fix ?? ''
+    assert.match(net, /能否访问 gw\.example）/, k.name)
+  }
 })

@@ -18,10 +18,10 @@ import { zeroUsage } from '../engine/types.ts'
 import { asUser, withoutCaps, type CheckUser } from '../runner/check-user.ts'
 import type { TraceEvent } from '../trace/types.ts'
 import type { ToolGroup } from '../workflow/types.ts'
-import { addressValue, keyValue } from '../models/services.ts'
+import { addressValue, keyValue, type ModelService } from '../models/services.ts'
 import { Upstream } from './claude-code-upstream.ts'
 import { confined, landlockProbe, type LandlockEnforcement } from './landlock.ts'
-import { serviceFacts, serviceItems, type ServiceFacts } from './service-health.ts'
+import { serviceFacts, serviceHints, serviceItems, type ServiceFacts } from './service-health.ts'
 import type { AgentMcp, AgentProfile, AgentSpec, AskHandler, Capabilities, Executor, ExecutorContext, ExecutorKind, FailureHint, Health, HealthItem, Reply } from './types.ts'
 import { isHttpMcp } from './types.ts'
 
@@ -650,6 +650,8 @@ export type ClaudeCodeFacts = {
   landlock: LandlockEnforcement
   /** 用的模型服务：key 的来源（没有 key 本身）和接口地址。 */
   service: ServiceFacts
+  /** 是不是现在的默认执行器：是时模型服务没准备好拦下平台启动。 */
+  isDefault: boolean
 }
 
 /**
@@ -664,7 +666,7 @@ export const claudeCodeHealth = (f: ClaudeCodeFacts): Health => {
       ? { name: 'Claude Code', status: 'ok', detail: f.install.version }
       : note('Claude Code', '没有安装，或安装不完整：用 claude-code 执行器的角色跑不起来', '在仓库目录运行 npm install'),
   )
-  items.push(...serviceItems(f.service, { strict: false, who: ` ${NAME} 执行器` }))
+  items.push(...serviceItems(f.service, { strict: f.isDefault, who: ` ${NAME} 执行器` }))
   items.push(
     f.landlock === 'full'
       ? { name: 'Claude Code 沙箱', status: 'ok', detail: 'Landlock：agent 只能写自己的会话目录和 /tmp，可写的 agent 还能写自己的 worktree；读不到别的进程的环境，各任务共用 /tmp' }
@@ -694,20 +696,17 @@ export const claudeCodeFacts = (ctx: ExecutorContext, landlock: () => LandlockEn
     install: installFact(ctx.root),
     landlock: landlock(),
     service: serviceFacts(ctx.service(), ctx.credentialsUsable),
+    isDefault: ctx.isDefault,
   }
 }
 
 /** Claude Code 的错误怎么修：key 在哪设置、模型接口是哪个主机。 */
-export const FAILURE_HINTS: FailureHint[] = [
-  {
-    test: /\b401\b|unauthori[sz]ed|invalid[ _-]?(x-)?api[ _-]?key|authentication/i,
-    fix: 'Anthropic API key 无效或过期：在 Web 的「凭据」页更新 anthropic，或改启动平台的环境变量 ANTHROPIC_API_KEY 后重启平台',
-  },
-  { test: /credit balance|billing|\b402\b/i, fix: 'Anthropic 账户余额不足：充值后重试' },
-  {
-    test: /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up|network|(connection|socket|other side) closed|转发到模型接口失败/i,
-    fix: '连不上模型服务：检查平台所在机器的网络和代理设置（能否访问 api.anthropic.com，或 EOS_ANTHROPIC_BASE_URL 指向的地址）',
-  },
+export const failureHints = (svc: ModelService): FailureHint[] => [
+  ...serviceHints(svc, {
+    auth: /\b401\b|unauthori[sz]ed|invalid[ _-]?(x-)?api[ _-]?key|authentication/i,
+    balance: /credit balance|billing|\b402\b/i,
+    network: /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up|network|(connection|socket|other side) closed|转发到模型接口失败/i,
+  }),
   { test: /Landlock 用不了/, fix: '这台机器上 Landlock 用不了：换用启用了 Landlock 的 Linux 内核（5.13 以上），或者让这个角色改用别的执行器' },
   { test: /Claude Code 出错|没有给出这一轮的结果就退出/, fix: 'Claude Code 进程意外退出：直接重试；反复出现时看日志里 Claude Code 的报错' },
 ]
@@ -718,7 +717,7 @@ export const claudeCode: ExecutorKind = {
   api: 'anthropic',
   defaultService: 'anthropic',
   defaultModel: DEFAULT_MODEL,
-  failureHints: FAILURE_HINTS,
+  failureHints,
   create: ctx =>
     new ClaudeCodeExecutor({
       home: join(ctx.dataDir, NAME),

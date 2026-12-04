@@ -33,7 +33,7 @@ const GOOD_SERVICE: ServiceFacts = {
 }
 /** dsh 用的模型服务的事实（改掉其中几项）。 */
 const svc = (p: Partial<ServiceFacts>): ServiceFacts => ({ ...GOOD_SERVICE, ...p })
-const goodDsh: DshFacts = { install: { version: '0.2.2-rc.5' }, sandbox: { backend: 'bwrap' }, service: GOOD_SERVICE }
+const goodDsh: DshFacts = { install: { version: '0.2.2-rc.5' }, sandbox: { backend: 'bwrap' }, service: GOOD_SERVICE, isDefault: true }
 /** 平台的事实加上 dsh 的自检（dsh 的事实改掉其中几项）。 */
 const withDsh = (d: Partial<DshFacts>, f: Omit<Facts, 'executors'>): Facts => ({ ...f, executors: [{ name: 'dsh', health: dshHealth({ ...goodDsh, ...d }) }] })
 const platform: Omit<Facts, 'executors'> = {
@@ -57,6 +57,7 @@ const ctx = (modelKey: ModelKey, env: NodeJS.ProcessEnv = {}): ExecutorContext =
   env,
   service: () => ({ service: DEEPSEEK, address: serviceAddress(DEEPSEEK, env), key: modelKey }),
   credentialsUsable: true,
+  isDefault: true,
 })
 
 test('版本比较按主、次、修订号', () => {
@@ -501,4 +502,28 @@ test('现有部署不用迁移：凭据存储里叫 deepseek 的凭据照常被�
   const r = cli(['doctor', '--data', data], { EOS_MASTER_KEY: KEY, DEEPSEEK_API_KEY: 'sk-env-key-1111' })
   assert.match(r.stdout, /✓ DeepSeek API key：来自凭据存储（凭据 deepseek）/)
   assert.ok(!r.stdout.includes('sk-stored-key-0000') && !r.stdout.includes('sk-env-key-1111'))
+})
+
+test('模型服务的两项按是不是默认执行器定轻重：默认的拦下启动，别的只在 doctor 里提示；选的服务不在了只报一条，指向设置页', () => {
+  const items = (d: Partial<DshFacts>) => evaluate(withDsh(d, platform)).filter(i => i.name.startsWith('DeepSeek') || i.name.startsWith('模型服务'))
+  const missing = svc({ key: { source: 'missing' } })
+  assert.deepEqual(
+    items({ service: missing, isDefault: true }).map(i => [i.status, i.doctorOnly]),
+    [['fail', undefined]],
+  )
+  assert.deepEqual(
+    items({ service: missing, isDefault: false }).map(i => [i.status, i.doctorOnly]),
+    [['warn', true]],
+  )
+  const gone = svc({ name: '模型服务「custom-ffffffff」', address: { kind: 'invalid', error: '执行器「dsh」用的模型服务「custom-ffffffff」不存在了：在设置页给它另选一家' } })
+  const g = items({ service: gone, isDefault: true })
+  assert.deepEqual(
+    g.map(i => [i.name, i.status]),
+    [['模型服务「custom-ffffffff」 接口地址', 'fail']],
+  )
+  assert.match(g[0]!.fix ?? '', /在设置页的「执行器」里给它另选一家模型服务/)
+  assert.deepEqual(
+    items({ service: gone, isDefault: false }).map(i => [i.status, i.doctorOnly]),
+    [['warn', true]],
+  )
 })

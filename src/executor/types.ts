@@ -1,6 +1,6 @@
 // 执行器接口：引擎、runner、对话 agent 只认这个接口。每种执行器在 src/executor/ 下自己的文件里实现它，
 // 在 registry.ts 里按名字登记；别的模块不知道有哪些执行器。
-import type { ModelApi, ServiceState } from '../models/services.ts'
+import type { ModelApi, ModelService, ServiceState } from '../models/services.ts'
 import type { Usage } from '../engine/types.ts'
 import type { CheckUser } from '../runner/check-user.ts'
 import type { TraceEvent } from '../trace/types.ts'
@@ -83,6 +83,11 @@ export const unmet = (name: string, c: Capabilities, n: AgentNeeds): string[] =>
   return out
 }
 
+/**
+ * 平台现在的默认值：没写 executor 的调用交给哪个执行器，没写 model 的调用用哪个模型。每次调用时取，设置页上改了之后下一次调用就用新的。
+ */
+export type Routing = { defaultExecutor(): string; defaultModel(executor: string): string }
+
 /** 核对一个 agent 能不能交给某个执行器（不写名字时是默认执行器）：能时 undefined，不能时是原因（没登记，或者做不到的要求）。 */
 export type ExecutorCheck = (executor: string | undefined, needs: AgentNeeds) => string | undefined
 
@@ -153,6 +158,8 @@ export type ExecutorContext = {
   service: () => ServiceState
   /** 平台的凭据存储能不能存取凭据（设置了有效的主密钥）。不能时，自检里说清凭据存储里为什么没有执行器要的 key。 */
   credentialsUsable: boolean
+  /** 它是不是现在的默认执行器：默认执行器的模型服务没准备好时拦下平台启动，别的执行器只在 eos doctor 里提示。 */
+  isDefault: boolean
   /** agent 用的系统用户（部署镜像里设置）；没有设置时 undefined。 */
   agentUser?: CheckUser
 }
@@ -167,7 +174,8 @@ export type ExecutorKind = {
   api: ModelApi
   defaultService: string
   defaultModel: string
-  failureHints: FailureHint[]
+  /** 认得的错误和修法：按这个执行器现在用的模型服务给（key 在哪换、连的是哪个主机）。 */
+  failureHints: (service: ModelService) => FailureHint[]
   create(ctx: ExecutorContext): Executor
   health(ctx: ExecutorContext): Health
 }

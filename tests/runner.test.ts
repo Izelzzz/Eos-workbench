@@ -421,3 +421,77 @@ test('卡点：人验收时 runner 停下不挂工作；重开存储、重跑 ru
   assert.deepEqual(ex.sent, ['t/c1', 't/c2', 't/c3', 't/c4'])
   store.close()
 })
+
+/** 记下每次发出和找回时交给哪个执行器、用哪个模型。 */
+const routed = () => {
+  ;(reviewOnce as any).n = 0
+  const ex = new FakeExecutor(reviewOnce)
+  const sends: [string, string | undefined, string | undefined][] = []
+  const finds: [string, string | undefined][] = []
+  const send = ex.send.bind(ex)
+  ex.send = async p => {
+    const spec = (p as unknown as { spec: { executor?: string; model?: string } }).spec
+    sends.push([p.nonce, spec.executor, spec.model])
+    return send(p)
+  }
+  const find = ex.findReply.bind(ex)
+  ex.findReply = async (key, nonce, executor) => {
+    finds.push([nonce, executor])
+    return find(key, nonce, executor)
+  }
+  return { ex, sends, finds }
+}
+
+test('没写执行器的角色用调用时的默认执行器；会话已经开始的角色留在原来的执行器，模型按调用时的设置', async () => {
+  const { store } = setup()
+  const { ex, sends } = routed()
+  const current = { executor: 'a', model: { a: 'a-1', b: 'b-1' } as Record<string, string> }
+  const routing = { defaultExecutor: () => current.executor, defaultModel: (name: string) => current.model[name]! }
+  const script = ex.send.bind(ex)
+  ex.send = async p => {
+    const r = await script(p)
+    // 开发第一次交出代码之后，设置页上把默认执行器换成 b、a 的默认模型换成 a-2
+    if (p.nonce === 't/c2') Object.assign(current, { executor: 'b', model: { a: 'a-2', b: 'b-1' } })
+    return r
+  }
+  const task = await runTask('t', { store, executor: ex, routing, pollMs: 1 })
+  assert.equal(task.status, 'done')
+  assert.deepEqual(sends, [
+    ['t/c1', 'a', 'a-1'], // plan
+    ['t/c2', 'a', 'a-1'], // build
+    ['t/c3', 'b', 'b-1'], // review：新会话，用新的默认执行器
+    ['t/c4', 'a', 'a-2'], // build 回应评审：会话在 a 里，留在 a；模型按现在给 a 设的
+    ['t/c5', 'b', 'b-1'], // review 第二轮：会话在 b 里
+  ])
+  const starts = store.callStarts('t').map(s => [s.call, s.event.executor, s.event.model, s.event.call?.session])
+  assert.deepEqual(starts, [
+    ['c1', 'a', 'a-1', 'plan'],
+    ['c2', 'a', 'a-1', 'build'],
+    ['c3', 'b', 'b-1', 'review'],
+    ['c4', 'a', 'a-2', 'build'],
+    ['c5', 'b', 'b-1', 'review'],
+  ])
+})
+
+test('发出之后、回复之前平台崩溃：续跑时按记下的执行器和模型找回、重发，不按续跑时的默认执行器', async () => {
+  const { store } = setup()
+  const { ex, sends, finds } = routed()
+  const first = store.get('t')!.pending as Call
+  // 崩溃前：c1 已经按当时的默认执行器 a 发出（记了 call_start），还没有回复
+  store.appendTrace('t', first.id, [
+    { kind: 'call_start', t: 1, call: { node: first.node, role: first.role, purpose: first.purpose, prompt: first.prompt, session: first.session }, executor: 'a', model: 'a-1' },
+  ])
+  const routing = { defaultExecutor: () => 'b', defaultModel: (name: string) => `${name}-now` }
+  const task = await runTask('t', { store, executor: ex, routing, pollMs: 1 })
+  assert.equal(task.status, 'done')
+  assert.deepEqual(finds[0], ['t/c1', 'a'], '找回问的是发出时的执行器')
+  assert.deepEqual(sends[0], ['t/c1', 'a', 'a-1'], '会话里没有回复：按记下的执行器和模型重发')
+  assert.deepEqual(sends[1], ['t/c2', 'b', 'b-now'], '之后的新会话用现在的默认执行器')
+})
+
+test('没有 routing、角色也没写时不填执行器和模型，由注册表定', async () => {
+  const { store } = setup()
+  const { ex, sends } = routed()
+  await runTask('t', { store, executor: ex, pollMs: 1 })
+  assert.ok(sends.every(([, executor, model]) => executor === undefined && model === undefined))
+})

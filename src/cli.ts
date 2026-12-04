@@ -9,9 +9,11 @@ import type { NodeId } from './workflow/types.ts'
 import { formatMetrics, taskMetrics } from './engine/metrics.ts'
 import { formatReport, report } from './engine/report.ts'
 import type { Task } from './engine/types.ts'
-import { checkExecutor, Executors, healthOf } from './executor/registry.ts'
-import type { ExecutorContext, ExecutorKind } from './executor/types.ts'
-import { BUILTIN_SERVICES, findService, keyEnvs, resolveService, type ModelService, type ServiceState } from './models/services.ts'
+import { checkExecutor, EXECUTORS, Executors, healthOf } from './executor/registry.ts'
+import type { AgentNeeds, ExecutorContext, ExecutorKind, HealthItem, Routing } from './executor/types.ts'
+import { defaultExecutor, defaultModelFor, serviceFor, type ExecutorInfo } from './models/choice.ts'
+import { keyEnvs, resolveService, type ModelService, type ServiceState } from './models/services.ts'
+import { EMPTY, ModelSettingsStore, type ModelSettings } from './models/settings.ts'
 import { explainOtherKey, takeMasterKey, type MasterKeyState } from './credentials/key.ts'
 import { resolveMasterKey } from './credentials/key-file.ts'
 import { takeKeyEnv } from './credentials/model-key.ts'
@@ -135,25 +137,62 @@ const NEEDS_ENV = new Set(['run', 'resume', 'retry', 'correct', 'improve', 'web'
 const checkUser = resolveCheckUser(process.env)
 /** 执行器进程和 agent 的用户（部署镜像里设置 EOS_AGENT_USER，由执行器切换过去）。设置错了由启动检查拦下。 */
 const agentUser = resolveCheckUser(process.env, undefined, AGENT_USER_ENV)
-/** 执行器用哪家模型服务：现在是它声明的默认那家。 */
-const serviceOf = (kind: ExecutorKind): ModelService => {
-  const svc = findService(BUILTIN_SERVICES, kind.defaultService)
-  if (svc === undefined) throw new Error(`执行器「${kind.name}」要的模型服务「${kind.defaultService}」不存在`)
-  if (svc.api !== kind.api) throw new Error(`执行器「${kind.name}」接不了模型服务「${svc.name}」的接口`)
-  return svc
+/** 执行器作为数据交给模型设置（src/models/choice.ts）：名字、接口类型、默认的服务和模型。 */
+const INFO: ExecutorInfo[] = EXECUTORS.map(k => ({ name: k.name, api: k.api, defaultService: k.defaultService, defaultModel: k.defaultModel }))
+const infoOf = (name: string): ExecutorInfo => INFO.find(i => i.name === name) ?? INFO[0]!
+/**
+ * 设置页上的模型选择。运行时每次读数据库（Web 上改了之后下一次调用就用新的）；数据库还不存在时（第一次运行）是空的，不为此建数据目录。
+ * 存的格式不对时当作空的，启动检查和 eos doctor 里提示（settingsItems）。
+ */
+let settingsStore: ModelSettingsStore | undefined
+const readSettings = (): { settings: ModelSettings; error?: string } => {
+  if (settingsStore === undefined && !existsSync(dbPath)) return { settings: EMPTY }
+  settingsStore ??= new ModelSettingsStore(dbPath)
+  return settingsStore.read()
 }
-/** 交给执行器的环境。模型服务的状态由调用方解析：启动检查看启动时的状态，运行时每次重新读凭据存储。 */
+const settings = (): ModelSettings => readSettings().settings
+const settingsItems = (): HealthItem[] => {
+  let error: string | undefined
+  try {
+    error = readSettings().error
+  } catch (e) {
+    error = `读不出模型设置：${(e as Error).message}`
+  }
+  return error === undefined ? [] : [{ name: '模型设置', status: 'warn', detail: `${error}：按没有设置处理（默认执行器、模型服务、默认模型都用执行器自己的默认值）`, fix: '在设置页重新选择' }]
+}
+/** 现在的默认执行器和默认模型：每次调用时取。 */
+const routing: Routing = { defaultExecutor: () => defaultExecutor(settings(), INFO), defaultModel: name => defaultModelFor(infoOf(name), settings()) }
+const check = (name: string | undefined, needs: AgentNeeds) => checkExecutor(name, needs, EXECUTORS, routing.defaultExecutor())
+/**
+ * 执行器现在用哪家模型服务的状态。选的那家不在了、接口类型对不上时，地址记成不能用（自检报出来，调用时报错），key 不取。
+ */
+const serviceState = (kind: ExecutorKind, resolve: (svc: ModelService) => ServiceState): ServiceState => {
+  const s = settings()
+  const chosen = serviceFor(infoOf(kind.name), s)
+  if (chosen.ok) return resolve(chosen.service)
+  const id = s.executors[kind.name]?.service ?? kind.defaultService
+  return {
+    service: { id, name: `模型服务「${id}」`, api: kind.api, baseUrl: 'https://invalid.invalid', credential: '' },
+    address: { kind: 'invalid', error: chosen.error },
+    key: { source: 'missing' },
+  }
+}
+/** 交给执行器的环境。模型服务的状态由调用方解析：启动检查看启动时的状态，运行时每次重新读凭据存储和模型设置。 */
 const executorContext =
   (service: (svc: ModelService) => ServiceState) =>
   (kind: ExecutorKind): ExecutorContext => ({
     root: ROOT,
     dataDir,
     env: process.env,
-    service: () => service(serviceOf(kind)),
+    service: () => serviceState(kind, service),
+    isDefault: routing.defaultExecutor() === kind.name,
     credentialsUsable: masterKey.kind === 'ok',
     ...(agentUser.kind === 'ok' ? { agentUser: agentUser.user } : {}),
   })
-const startupChecks = () => evaluate(gather({ root: ROOT, dataDir, executors: healthOf(executorContext(startupService)), masterKey, staleCredentials: staleCredentials(), checkUser, agentUser }))
+const startupChecks = () => [
+  ...evaluate(gather({ root: ROOT, dataDir, executors: healthOf(executorContext(startupService)), masterKey, staleCredentials: staleCredentials(), checkUser, agentUser })),
+  ...settingsItems(),
+]
 if (positionals[0] === 'doctor' && !values.help) {
   const items = startupChecks()
   say(`Eos 环境检查（数据目录 ${dataDir}）\n${formatItems(items)}`)
@@ -230,7 +269,15 @@ const decide = (pass: boolean) => {
 const proposalId = (): number => (/^\d{1,15}$/.test(positionals[1] ?? '') ? Number(positionals[1]) : fail('需要提案号（数字），见 eos proposals'))
 
 /** 注册表里的执行器：角色按 executor 选，用到时才建。模型 key 每次取都重新读凭据存储（Web 上换了 key 之后起的进程就用新的）。 */
-const executor = () => redacting(new Executors(executorContext(svc => resolveService(svc, { credentials, envKeys: envModelKeys, env: process.env }))), redact)
+const executor = () =>
+  redacting(
+    new Executors(
+      executorContext(svc => resolveService(svc, { credentials, envKeys: envModelKeys, env: process.env })),
+      EXECUTORS,
+      routing,
+    ),
+    redact,
+  )
 
 /** 在本进程里运行一个任务直到结束（或在 --no-wait 时停在需要用户回答的地方）。 */
 const run = async (id: string | ((sup: Supervisor) => Promise<string>)) => {
@@ -244,7 +291,8 @@ const run = async (id: string | ((sup: Supervisor) => Promise<string>)) => {
     const sup = new Supervisor({
       store,
       executor: ex,
-      checkExecutor,
+      checkExecutor: check,
+      routing,
       dataDir,
       credentials,
       actor: 'cli',
@@ -403,7 +451,8 @@ const commands: Record<string, () => Promise<void> | void> = {
     const sup = new Supervisor({
       store,
       executor: ex,
-      checkExecutor,
+      checkExecutor: check,
+      routing,
       dataDir,
       credentials,
       actor: 'web',
@@ -423,7 +472,8 @@ const commands: Record<string, () => Promise<void> | void> = {
         store,
         conventions: sup.conventions,
         executor: ex,
-        checkExecutor,
+        checkExecutor: check,
+        routing,
         dataDir,
         redact,
         changes: id => committedChanges(store.meta(id)),
@@ -483,7 +533,8 @@ const commands: Record<string, () => Promise<void> | void> = {
       data: { store, conventions, changes: id => committedChanges(store.meta(id)), now: Date.now },
       conventions,
       executor,
-      checkExecutor,
+      checkExecutor: check,
+      routing,
       dataDir,
       redact,
       now: Date.now,
