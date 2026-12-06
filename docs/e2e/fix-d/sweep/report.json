@@ -1,0 +1,31 @@
+{
+ "ok": true,
+ "commit": "9f5311fdb597f1ada558dbc8735b3961c56b8ec3",
+ "uncommitted": [],
+ "pages": [
+  "workbench",
+  "tasks",
+  "new",
+  "chat-new",
+  "chat-long",
+  "chat-all",
+  "chat-archived",
+  "insights",
+  "improve",
+  "improve-detail",
+  "conventions",
+  "convention-workflow",
+  "credentials",
+  "forges"
+ ],
+ "widths": [
+  1920,
+  1440,
+  1024,
+  390
+ ],
+ "checked": 208,
+ "failed": [],
+ "errors": [],
+ "shots": []
+}
