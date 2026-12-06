@@ -109,7 +109,9 @@ try {
   await page.waitForSelector('.signals li')
   const detail = await get<ProposalDetail>(`/api/improve/proposals/${first.id}`)
   const links = await page.locator('.signals li .signal-head a').evaluateAll((as: any[]) => as.map(a => a.getAttribute('href')))
-  checks['每条证据都显示出来并链到它的任务'] = detail.signals.length === first.evidence.length && JSON.stringify(links) === JSON.stringify(detail.signals.map(s => `#/tasks/${s.task}`))
+  // 有节点的证据链到任务详情里的这个节点（和 web/src/Improve.tsx 的 evidenceHref 一样）
+  const hrefOf = (s: { task: string; node?: string }) => `#/tasks/${encodeURIComponent(s.task)}${s.node === undefined ? '' : `?node=${encodeURIComponent(s.node)}`}`
+  checks['每条证据都显示出来并链到它的任务（有节点的带上节点）'] = detail.signals.length === first.evidence.length && JSON.stringify(links) === JSON.stringify(detail.signals.map(hrefOf))
   checks['改动里有新增的行'] = (await page.locator('.diff .diff-add').count()) > 0
   await shot('improve-detail.png')
   await page.setViewportSize({ width: 390, height: 844 })

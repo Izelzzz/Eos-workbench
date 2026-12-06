@@ -97,7 +97,14 @@ for (const scheme of ['light', 'dark'] as const)
       check('证据的链接带上节点：#/tasks/t-0149?node=review', href === '#/tasks/t-0149?node=review', href)
       await link.click()
       await page.waitForURL(/#\/tasks\/t-0149/)
-      check('点证据打开任务详情页，地址带着节点', page.url().endsWith('#/tasks/t-0149?node=review') && (await page.locator('main').innerText()).includes('t-0149'), page.url())
+      // 等任务页自己的内容（任务的需求「任务日志下载改成流式」），不拿改进详情页上本来就有的任务号当证据
+      const landed = await page
+        .getByText('任务日志下载改成流式')
+        .first()
+        .waitFor({ timeout: 10_000 })
+        .then(() => true)
+        .catch(() => false)
+      check('点证据打开任务详情页，地址带着节点', page.url().endsWith('#/tasks/t-0149?node=review') && landed && (await page.locator('.improve.proposal').count()) === 0, page.url())
       await page.goto(`${base}/#/improve/1`)
       await page.getByRole('heading', { name: '提案 #1' }).waitFor()
     }

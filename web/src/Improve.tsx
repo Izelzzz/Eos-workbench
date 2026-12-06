@@ -256,7 +256,7 @@ function Page(props: { id: number }) {
 
       <section className="panel">
         <h2>证据（{p.evidence.length} 条）</h2>
-        <p className="muted">平台从任务日志里用程序归纳的事实，不是模型写的。点任务号查看那次任务，有节点的直接到那个节点。</p>
+        <p className="muted">平台从任务日志里用程序归纳的事实，不是模型写的。点任务号查看那次任务。</p>
         <ul className="signals">
           {p.signals.map(s => (
             <li key={s.id}>
