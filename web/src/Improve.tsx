@@ -256,13 +256,13 @@ function Page(props: { id: number }) {
 
       <section className="panel">
         <h2>证据（{p.evidence.length} 条）</h2>
-        <p className="muted">平台从任务日志里用程序归纳的事实，不是模型写的。点任务号查看那次任务。</p>
+        <p className="muted">平台从任务日志里用程序归纳的事实，不是模型写的。点任务号查看那次任务，有节点的直接到那个节点。</p>
         <ul className="signals">
           {p.signals.map(s => (
             <li key={s.id}>
               <div className="signal-head">
                 <span className="pill pending">{SIGNAL_NAMES[s.kind]}</span>
-                <a href={`#/tasks/${s.task}`}>{s.task}</a>
+                <a href={evidenceHref(s)}>{s.task}</a>
                 {s.node !== undefined && <span className="muted">节点 {s.node}</span>}
                 {s.role !== undefined && <span className="muted">被评判的角色 {s.role}</span>}
                 <code className="muted">{s.id}</code>
@@ -343,6 +343,12 @@ function Page(props: { id: number }) {
     </div>
   )
 }
+
+/**
+ * 证据跳到任务详情里对应的节点：#/tasks/<任务>?node=<节点>（任务详情页的地址格式，另有 call、step 两个参数，都可以省）。
+ * 证据里没有调用号，所以只带节点；没有节点的证据只链到任务
+ */
+const evidenceHref = (s: { task: string; node?: string }) => `#/tasks/${encodeURIComponent(s.task)}${s.node === undefined ? '' : `?node=${encodeURIComponent(s.node)}`}`
 
 export function Improve(props: { route: { id?: number } }) {
   return props.route.id === undefined ? <List /> : <Page key={props.route.id} id={props.route.id} />
