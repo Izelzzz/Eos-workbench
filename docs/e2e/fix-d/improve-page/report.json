@@ -1,6 +1,6 @@
 {
  "ok": true,
- "commit": "9f5311fdb597f1ada558dbc8735b3961c56b8ec3",
+ "commit": "712d275bbc8d7fb60251b5f3099a398750528c0a",
  "uncommitted": [],
  "checks": {
   "1920 宽：内容列最宽 880px，理由一行不超过它（窄屏照旧占满、不横向滚动）": true,

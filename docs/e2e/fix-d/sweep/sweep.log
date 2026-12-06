@@ -1,4 +1,4 @@
-(node:13246) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:29315) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 ok   stress workbench 1920 light
 ok   stress workbench 1920 dark
