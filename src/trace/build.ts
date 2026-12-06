@@ -126,6 +126,8 @@ export const buildTrace = (task: Task, trace: { call: string; event: TraceEvent 
     const round = entry?.round ?? (pending !== undefined ? task.dialog?.round : undefined)
     const usage = entry?.usage ?? sumUsage(children)
     const model = entry?.model ?? children.find(c => c.model !== undefined)?.model
+    // 还没结束的调用：角色写明了执行器时用它；没写（用默认执行器）时要等回复回来才知道名字
+    const executor = entry?.executor ?? task.workflow.roles[info.role]?.executor
     return {
       id,
       kind: 'call',
@@ -135,6 +137,7 @@ export const buildTrace = (task: Task, trace: { call: string; event: TraceEvent 
       status,
       usage,
       ...(model === undefined ? {} : { model }),
+      ...(executor === undefined ? {} : { executor }),
       input: info.prompt,
       ...(entry === undefined ? {} : { output: entry.reply }),
       meta: {

@@ -1,5 +1,5 @@
-// 执行器要的模型 API key 从哪来：先看凭据存储里执行器声明的那条凭据，没有再用平台启动时那个环境变量的值
-// （凭据名和变量名由各执行器声明，见 src/executor/types.ts 的 ModelKeySpec）。
+// 模型服务的 API key 从哪来：先看凭据存储里那家服务的凭据，没有再用平台启动时那个环境变量的值
+// （凭据名和变量名由各家模型服务声明，见 src/models/services.ts 的 BUILTIN_SERVICES 和 resolveService）。
 // 环境变量在启动时读出并从 process.env 删掉：之后平台起的子进程（git、检查命令）都继承不到它，只有执行器拿到 key。
 import type { Credentials } from './store.ts'
 import { LOCAL_OWNER } from './types.ts'

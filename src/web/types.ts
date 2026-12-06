@@ -80,6 +80,8 @@ export type TaskDetail = {
   /** 按阶段的 token 和时长构成，进行中的部分算到服务端处理请求的时刻。 */
   metrics: TaskMetrics
   trace: Span
+  /** 任务创建时的工作流快照画成的流程图（阶段画板用） */
+  graph: FlowGraph
   /** 有 runner 进程正在跑这个任务（看锁文件）。为 false 时回答对话尽头的问题后需要 resume。 */
   runnerAlive: boolean
   /** 创建任务时用的团队约定版本（第 1 块之前创建的任务没有）。 */
@@ -130,8 +132,11 @@ export type GenerateResponse =
 export type DecideRequest = { note?: string } | { reason: string }
 export type DecideResponse = { ok: true; proposal: ProposalRow } | { ok: false; error: string }
 
-/** 凭据页：usable 为 false 时没有主密钥，只能列出和删除；hint 写明怎么设置主密钥。列表里没有凭据的值。 */
-export type CredentialsResponse = { usable: boolean; keyId?: string; hint?: string; items: CredentialInfo[] }
+/**
+ * 凭据页：usable 为 false 时加密凭据用的密钥用不了，只能列出和删除；hint 写明原因和怎么办。
+ * stale：保存时用的是另一把密钥、现在读不出来的凭据，和怎么读回来。列表里没有凭据的值。
+ */
+export type CredentialsResponse = { usable: boolean; keyId?: string; hint?: string; stale: { name: string; explain: string }[]; items: CredentialInfo[] }
 export type SaveCredentialRequest = { name: string; kind: CredentialKind; value: string }
 export type SaveCredentialResponse = { ok: true } | { ok: false; error: string }
 export type DeleteCredentialResponse = { ok: true } | { ok: false; error: string }

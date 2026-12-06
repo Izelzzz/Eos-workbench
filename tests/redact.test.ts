@@ -10,6 +10,7 @@ import { Credentials } from '../src/credentials/store.ts'
 import { LOCAL_OWNER } from '../src/credentials/types.ts'
 import { EXECUTORS, Executors } from '../src/executor/registry.ts'
 import type { Executor, ExecutorContext } from '../src/executor/types.ts'
+import { BUILTIN_SERVICES } from '../src/models/services.ts'
 import type { TraceEvent } from '../src/trace/types.ts'
 
 const dirs: string[] = []
@@ -226,7 +227,13 @@ test('knownSecrets：JSON 凭据里的机密字段（例如 GitHub App 的私钥
 })
 
 test('包了遮蔽之后，失败的修法仍由那次调用的执行器给（和平台组装执行器的方式一样：注册表外面包一层 redacting）', () => {
-  const ctx: ExecutorContext = { root: '/nonexistent', dataDir: '/nonexistent', env: {}, modelKey: () => ({ source: 'missing' }), credentialsUsable: true }
+  const ctx: ExecutorContext = {
+    root: '/nonexistent',
+    dataDir: '/nonexistent',
+    env: {},
+    service: () => ({ service: BUILTIN_SERVICES[0]!, address: { kind: 'ok', url: 'https://example.invalid' }, key: { source: 'missing' } }),
+    credentialsUsable: true,
+  }
   const registry = new Executors(() => ctx)
   const ex = redacting(registry, s => s)
   assert.equal(typeof ex.failureHint, 'function', 'redacting 没有转发 failureHint')

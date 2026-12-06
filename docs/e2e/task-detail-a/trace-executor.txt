@@ -1,0 +1,12 @@
+任务 t261204080745zuz：trace 里每次调用的执行器和模型（从 E2E 的数据目录用 buildTrace 读出）
+plan	c1	planner · 完成工作	executor=dsh	model=deepseek-flash
+build	c2	developer · 完成工作	executor=dsh	model=deepseek-flash
+build	c8	developer · 修正 · 第 1 轮	executor=dsh	model=deepseek-flash
+review	c3	reviewer · 评审 · 第 1 轮	executor=dsh	model=deepseek-flash
+review	c4	developer · 回应评审 · 第 1 轮	executor=dsh	model=deepseek-flash
+review	c5	reviewer · 评审 · 第 2 轮	executor=dsh	model=deepseek-flash
+sign-off	c6	reviewer · 验收 · 第 1 轮	executor=dsh	model=deepseek-flash
+accept	c7	developer · 按验收意见修改 · 第 2 轮	executor=dsh	model=deepseek-flash
+
+流程图（详情接口的 graph）：
+{"nodes":[{"id":"plan","kind":"agent","role":"planner"},{"id":"build","kind":"agent","role":"developer"},{"id":"review","kind":"dialog","role":"reviewer"},{"id":"sign-off","kind":"gate","role":"reviewer"},{"id":"accept","kind":"gate"}],"edges":[{"from":"plan","to":"build","kind":"next"},{"from":"build","to":"review","kind":"next"},{"from":"review","to":"sign-off","kind":"next"},{"from":"review","to":"build","kind":"back","label":"不通过"},{"from":"review","to":"plan","kind":"back","label":"5 轮不通过"},{"from":"sign-off","to":"accept","kind":"next"},{"from":"sign-off","to":"build","kind":"back","label":"打回"},{"from":"accept","to":"build","kind":"back","label":"打回"}]}

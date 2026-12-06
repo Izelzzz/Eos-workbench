@@ -246,7 +246,7 @@ function Gallery() {
           <AlertTitle>已保存</AlertTitle>
         </Alert>
         <Alert variant="warning">
-          <AlertTitle>平台没有主密钥</AlertTitle>
+          <AlertTitle>加密凭据用的密钥用不了</AlertTitle>
           <AlertDescription>保存后存不了凭据。</AlertDescription>
         </Alert>
         <Alert variant="destructive">

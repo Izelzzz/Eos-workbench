@@ -15,32 +15,13 @@ const MAX_RESPONSE_BYTES = 64 * 1024 * 1024
 
 /**
  * 只转发 Claude Code 调模型要用的：POST /v1/messages（和数 token 的 count_tokens）。别的路径和方法一律拒绝：
- * 上游带着平台的真 key，不能被当成通用代理（只发往配置的模型接口地址，见 anthropicBaseUrl）。
+ * 上游带着平台的真 key，不能被当成通用代理（只发往平台交给它的模型服务地址，见 src/models/services.ts）。
  */
 const ALLOWED_PATHS = new Set(['/v1/messages', '/v1/messages/count_tokens'])
 
 /** 不转发的请求头：认证由上游换成真 key，连接相关的由 fetch 自己处理。 */
 const DROP_REQUEST = /^(host|connection|content-length|x-api-key|authorization|accept-encoding|proxy-authorization|keep-alive|transfer-encoding|upgrade)$/i
 const DROP_RESPONSE = /^(content-encoding|content-length|transfer-encoding|connection|keep-alive)$/i
-
-/**
- * 模型接口地址：默认官方接口；平台配置 EOS_ANTHROPIC_BASE_URL 时用它（CI 的假模型、本机网关）。
- * 和 dsh 的 EOS_MODEL_BASE_URL 一样：只接受 https，或者发往本机的 http；不带用户名和密码。报错里不带原始地址。
- */
-export const anthropicBaseUrl = (env: NodeJS.ProcessEnv): string => {
-  const raw = env.EOS_ANTHROPIC_BASE_URL
-  if (raw === undefined || raw === '') return 'https://api.anthropic.com'
-  let url: URL
-  try {
-    url = new URL(raw)
-  } catch {
-    throw new Error('EOS_ANTHROPIC_BASE_URL 不是合法的地址')
-  }
-  if (url.username !== '' || url.password !== '') throw new Error('EOS_ANTHROPIC_BASE_URL 里不能带用户名和密码')
-  const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
-  if (url.protocol === 'https:' || (url.protocol === 'http:' && loopback)) return url.href.replace(/\/$/, '')
-  throw new Error(`EOS_ANTHROPIC_BASE_URL 只能是 https 地址，或者本机的 http 地址（现在是 ${url.protocol}//${url.host}）`)
-}
 
 const same = (a: string, b: string): boolean => {
   const x = Buffer.from(a)
@@ -59,11 +40,12 @@ const tokenOf = (req: IncomingMessage): string | undefined => {
 export class Upstream {
   private server: Server | undefined
   private starting: Promise<string> | undefined
-  /** 登记的令牌 → 取真 key 的函数（每次转发时取，Web 上换了 key 之后的请求就用新的）。 */
-  private readonly grants = new Map<string, () => string>()
+  /** 登记的令牌 → 取真 key 的函数（每次转发时取，Web 上换了 key 之后的请求就用新的）和转发到的模型接口地址（登记时定下）。 */
+  private readonly grants = new Map<string, { key: () => string; target: string }>()
 
   constructor(
-    private readonly target: string,
+    /** 登记时没有给地址时转发到这里。 */
+    private readonly target?: string,
     /** 请求体和回复的上限（测试里调小）。 */
     private readonly limits: { body: number; response: number } = { body: MAX_BODY_BYTES, response: MAX_RESPONSE_BYTES },
   ) {}
@@ -82,12 +64,13 @@ export class Upstream {
     return this.starting
   }
 
-  /** 给一次调用登记一个令牌；调用结束时 revoke，之后这个令牌就没用了。 */
-  grant(key: () => string): { token: string; revoke: () => void } {
+  /** 给一次调用登记一个令牌；调用结束时 revoke，之后这个令牌就没用了。target：这次调用的请求转发到哪个模型接口地址。 */
+  grant(key: () => string, target: string | undefined = this.target): { token: string; revoke: () => void } {
+    if (target === undefined) throw new Error('没有模型接口地址')
     const token = `sk-ant-eos-${randomBytes(24).toString('hex')}`
     // agent 能读到这个令牌（它在 Claude Code 的环境里）：登记进遮蔽，agent 把环境打印出来时 trace、日志里是遮住的
     const forget = holdSecret(token)
-    this.grants.set(token, key)
+    this.grants.set(token, { key, target })
     return {
       token,
       revoke: () => {
@@ -101,10 +84,10 @@ export class Upstream {
     return this.grants.size
   }
 
-  private key(req: IncomingMessage): (() => string) | undefined {
+  private grantOf(req: IncomingMessage): { key: () => string; target: string } | undefined {
     const t = tokenOf(req)
     if (t === undefined) return undefined
-    for (const [token, key] of this.grants) if (same(token, t)) return key
+    for (const [token, g] of this.grants) if (same(token, t)) return g
     return undefined
   }
 
@@ -113,8 +96,8 @@ export class Upstream {
       if (!res.headersSent) res.writeHead(status, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ type: 'error', error: { type: 'eos_upstream', message } }))
     }
-    const key = this.key(req)
-    if (key === undefined) return fail(401, '这个令牌不是平台登记的，或者那次调用已经结束')
+    const grant = this.grantOf(req)
+    if (grant === undefined) return fail(401, '这个令牌不是平台登记的，或者那次调用已经结束')
     // 先规范化路径（去掉 ..、多余的斜杠）再核对：fetch 拼地址时会解析 ..，原样转发能跳出 /v1/
     const u = new URL(req.url ?? '/', 'http://upstream')
     if (!ALLOWED_PATHS.has(u.pathname) || /(^|\/)\.\.?(\/|$)|%2e/i.test(req.url ?? '')) return fail(404, '只转发模型接口（/v1/messages）')
@@ -139,8 +122,8 @@ export class Upstream {
       if (body === undefined) return fail(413, '请求太大')
       const headers: Record<string, string> = {}
       for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string' && !DROP_REQUEST.test(k)) headers[k] = v
-      headers['x-api-key'] = key()
-      const r = await fetch(`${this.target}${u.pathname}${u.search}`, { method: 'POST', headers, signal: ac.signal, redirect: 'error', body: new Uint8Array(body) })
+      headers['x-api-key'] = grant.key()
+      const r = await fetch(`${grant.target}${u.pathname}${u.search}`, { method: 'POST', headers, signal: ac.signal, redirect: 'error', body: new Uint8Array(body) })
       const out: Record<string, string> = {}
       r.headers.forEach((v, k) => {
         if (!DROP_RESPONSE.test(k)) out[k] = v

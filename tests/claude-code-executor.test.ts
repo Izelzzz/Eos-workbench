@@ -7,7 +7,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync }
 import { join } from 'node:path'
 import { after, describe, test } from 'node:test'
 import { answer, BUILTIN_TOOLS, ClaudeCodeExecutor, claudeCodeHealth, gate, installFact, processEnv, replyAfter, sessionIdFor, toolsFor, traceAfter, type Entry } from '../src/executor/claude-code.ts'
-import { anthropicBaseUrl, Upstream } from '../src/executor/claude-code-upstream.ts'
+import { Upstream } from '../src/executor/claude-code-upstream.ts'
+import type { ServiceFacts } from '../src/executor/service-health.ts'
 import type { AgentProfile, AgentSpec } from '../src/executor/types.ts'
 import { FakeAnthropic, stepOf, type Block, type Req } from './fake-anthropic.ts'
 
@@ -117,6 +118,30 @@ describe('上游', () => {
     assert.equal(up.active, 0)
     await up.close()
   })
+  test('每个令牌转发到登记时给的地址：换了模型服务的地址，之后的调用发到新地址，已经登记的调用不变', async () => {
+    const hits: string[] = []
+    const target = (name: string) =>
+      createServer((_req, res) => {
+        hits.push(name)
+        res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
+      })
+    const a = target('a')
+    const b = target('b')
+    await Promise.all([a, b].map(s => new Promise<void>(ok => s.listen(0, '127.0.0.1', ok))))
+    const at = (s: ReturnType<typeof createServer>) => `http://127.0.0.1:${(s.address() as { port: number }).port}`
+    const up = new Upstream()
+    const url = await up.url()
+    const post = (token: string) => fetch(`${url}/v1/messages`, { method: 'POST', headers: { 'x-api-key': token }, body: '{}' })
+    assert.throws(() => up.grant(() => 'k'), /没有模型接口地址/)
+    const first = up.grant(() => 'k', at(a))
+    const second = up.grant(() => 'k', at(b))
+    await post(first.token)
+    await post(second.token)
+    await post(first.token)
+    assert.deepEqual(hits, ['a', 'b', 'a'])
+    await up.close()
+    for (const s of [a, b]) s.close()
+  })
   test('路径先规范化再核对：.. 跳不出 /v1/；模型接口流到一半断开时平台不崩，回复被断开', async () => {
     const broken = createServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'text/event-stream' })
@@ -158,12 +183,6 @@ describe('上游', () => {
     await up.close()
     big.closeAllConnections()
     await new Promise(ok => big.close(ok))
-  })
-  test('模型接口地址：默认官方；只接受 https 或本机 http，不带用户名和密码', () => {
-    assert.equal(anthropicBaseUrl({}), 'https://api.anthropic.com')
-    assert.equal(anthropicBaseUrl({ EOS_ANTHROPIC_BASE_URL: 'http://127.0.0.1:9/' }), 'http://127.0.0.1:9')
-    assert.throws(() => anthropicBaseUrl({ EOS_ANTHROPIC_BASE_URL: 'http://example.com' }), /只能是 https/)
-    assert.throws(() => anthropicBaseUrl({ EOS_ANTHROPIC_BASE_URL: 'https://u:p@example.com' }), /用户名和密码/)
   })
 })
 
@@ -209,14 +228,37 @@ test('自检：认得出装好的 SDK 和原生的 Claude Code；没有这个平
 })
 
 test('自检：没准备好的只提示、只在 eos doctor 里列出，不拦下平台启动；接口地址写错时拦下', () => {
-  const h = claudeCodeHealth({ install: { missing: true }, landlock: 'unusable', modelKey: { source: 'missing' }, credentialsUsable: true })
+  const service: ServiceFacts = {
+    name: 'Anthropic',
+    credential: 'anthropic',
+    keyEnv: 'ANTHROPIC_API_KEY',
+    key: { source: 'missing' },
+    address: { kind: 'ok', host: 'api.anthropic.com', path: '/', loopback: false, official: true },
+    credentialsUsable: true,
+  }
+  const h = claudeCodeHealth({ install: { missing: true }, landlock: 'unusable', service })
   assert.ok(h.items.every(i => i.status === 'warn' && i.doctorOnly === true))
   assert.equal(h.sandboxed, true, 'Landlock 用不了时拒绝调用，agent 不会在沙箱外运行')
-  const ok = claudeCodeHealth({ install: { version: 'SDK 1' }, landlock: 'full', modelKey: { source: 'env' }, credentialsUsable: true, baseUrl: { kind: 'invalid', error: '错' } })
+  const ok = claudeCodeHealth({
+    install: { version: 'SDK 1' },
+    landlock: 'full',
+    service: { ...service, key: { source: 'env' }, address: { kind: 'invalid', env: 'EOS_ANTHROPIC_BASE_URL', error: '错' } },
+  })
   assert.deepEqual(
-    ok.items.map(i => i.status),
-    ['ok', 'ok', 'ok', 'fail'],
+    ok.items.map(i => [i.name, i.status]),
+    [
+      ['Claude Code', 'ok'],
+      ['Anthropic API key', 'ok'],
+      ['Anthropic 接口地址', 'fail'],
+      ['Claude Code 沙箱', 'ok'],
+    ],
   )
+  const other = claudeCodeHealth({
+    install: { version: 'SDK 1' },
+    landlock: 'full',
+    service: { ...service, address: { kind: 'ok', host: 'gw.example', path: '/', loopback: false, official: false, env: 'EOS_ANTHROPIC_BASE_URL' } },
+  })
+  assert.deepEqual(other.items.find(i => i.name === 'Anthropic 接口地址')?.doctorOnly, true, '不是默认执行器：别的主机也只在 doctor 里提示')
 })
 
 // ---- 真的启动 Claude Code ----

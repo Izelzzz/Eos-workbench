@@ -12,8 +12,9 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { MODEL_KEY as CLAUDE_CODE_KEY, parseLog, sessionIdFor as claudeCodeSession } from '../src/executor/claude-code.ts'
-import { MODEL_KEY as DSH_KEY, parseSessionLog, sessionIdFor } from '../src/executor/dsh.ts'
+import { claudeCode, parseLog, sessionIdFor as claudeCodeSession } from '../src/executor/claude-code.ts'
+import { dsh, parseSessionLog, sessionIdFor } from '../src/executor/dsh.ts'
+import { BUILTIN_SERVICES } from '../src/models/services.ts'
 import { filesByCall } from '../src/runner/git.ts'
 import { describePosition } from '../src/engine/machine.ts'
 import { keyOf } from '../src/runner/runner.ts'
@@ -39,7 +40,15 @@ const REQUEST = [
 
 const EXECUTOR = process.env.EOS_E2E_EXECUTOR ?? 'dsh'
 if (EXECUTOR !== 'dsh' && EXECUTOR !== 'claude-code') throw new Error(`EOS_E2E_EXECUTOR 只能是 dsh 或 claude-code（现在是 ${EXECUTOR}）`)
-const MODEL_KEY = EXECUTOR === 'dsh' ? DSH_KEY : CLAUDE_CODE_KEY
+/** 执行器默认用的那家模型服务的 key：凭据名和环境变量名。 */
+const serviceKey = (service: string): { credential: string; env: string } => {
+  const s = BUILTIN_SERVICES.find(x => x.id === service)
+  if (s === undefined) throw new Error(`没有模型服务 ${service}`)
+  if (s.keyEnv === undefined) throw new Error(`模型服务 ${service} 没有声明 key 的环境变量`)
+  return { credential: s.credential, env: s.keyEnv }
+}
+const DSH_KEY = serviceKey(dsh.defaultService)
+const MODEL_KEY = serviceKey((EXECUTOR === 'dsh' ? dsh : claudeCode).defaultService)
 // 设置了 EOS_E2E_STORE_KEY 时，模型 key 只放进凭据存储（用 EOS_MASTER_KEY 加密），平台进程的环境里没有那个执行器的 key 变量。
 // 没有设置 key 时用占位值：这个环境里模型接口的 key 由代理注入。
 const storeKey = process.env.EOS_E2E_STORE_KEY
@@ -382,6 +391,8 @@ const checks = {
     e => e.type !== 'question' || (e.question.items?.length ?? 0) < 2 || task.log.some(a => a.type === 'answer' && a.questionId === e.question.id && a.answers?.length === e.question.items!.length),
   ),
   '杀进程后续跑：没有重复记录同一个调用': new Set(ids).size === ids.length,
+  // 任务详情页显示「由 <执行器> · <模型> 运行」。执行器包括杀进程后从会话日志找回的那次；模型取决于会话日志里有没有记，只要求每个角色至少有一次
+  每次调用都记下执行器和模型: calls.every(c => c.executor === EXECUTOR) && [...new Set(calls.map(c => c.role))].every(r => calls.some(c => c.role === r && c.model !== undefined)),
   '耗时和 token 都有记录': calls.every(c => c.ms > 0 && c.usage.input + c.usage.cacheRead > 0),
   'worktree 里 npm test 通过': testRun.ok,
   'agent 验收（sign-off）：结论按评审格式解析，最后一次通过，会话是只读档位':

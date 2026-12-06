@@ -181,3 +181,20 @@ test('被撤销的越界改动显示在调用 span 的 meta 上，节点下也�
     '没有越界就不显示这一项',
   )
 })
+
+test('a call shows the executor and model that ran it; calls recorded before executors were logged show neither invented', () => {
+  const log = fixture.task.log.map(e => (e.type === 'call' && e.call === 'c2' ? { ...e, executor: 'claude-code', model: 'claude-sonnet' } : e))
+  const root = buildTrace({ ...fixture.task, log }, fixture.trace)
+  const c2 = all(root).find(s => s.id === 'c2')!
+  assert.deepEqual([c2.executor, c2.model], ['claude-code', 'claude-sonnet'])
+  const c1 = all(root).find(s => s.id === 'c1')!
+  assert.equal(c1.executor, undefined)
+})
+
+test('a call still in flight shows the executor its role names', () => {
+  const log = fixture.task.log.filter(e => !(e.type === 'call' && e.call === 'c3'))
+  const roles = Object.fromEntries(Object.entries(fixture.task.workflow.roles).map(([k, r]) => [k, k === 'reviewer' ? { ...r, executor: 'claude-code' } : r]))
+  const pending = { id: 'c3', node: 'review', role: 'reviewer', purpose: 'critique', prompt: 'p', session: 'review' }
+  const root = buildTrace({ ...fixture.task, log, status: 'running', pending, workflow: { ...fixture.task.workflow, roles } } as unknown as Task, fixture.trace)
+  assert.equal(all(root).find(s => s.id === 'c3')!.executor, 'claude-code')
+})

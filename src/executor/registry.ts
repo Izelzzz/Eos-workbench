@@ -4,17 +4,14 @@
 import type { TraceEvent } from '../trace/types.ts'
 import { claudeCode } from './claude-code.ts'
 import { dsh } from './dsh.ts'
-import type { AgentNeeds, AgentSpec, AskHandler, Executor, ExecutorContext, ExecutorKind, Health, ModelKeySpec, Reply } from './types.ts'
+import type { AgentNeeds, AgentSpec, AskHandler, Executor, ExecutorContext, ExecutorKind, Health, Reply } from './types.ts'
 import { needsOf, unmet } from './types.ts'
 
 /** 登记的执行器。第一个是默认执行器：角色没有写 executor 时用它。 */
 export const EXECUTORS: readonly ExecutorKind[] = [dsh, claudeCode]
 
-/** 平台给每种执行器的环境：每种执行器要的模型 key 不一样（ExecutorKind.modelKey）。 */
+/** 平台给每种执行器的环境：每种执行器用的模型服务不一样（ExecutorKind.defaultService）。 */
 export type ContextFor = (kind: ExecutorKind) => ExecutorContext
-
-/** 登记的执行器要的模型 key（去掉重复的）：平台启动时按这些从环境变量里取走 key。 */
-export const modelKeySpecs = (kinds: readonly ExecutorKind[] = EXECUTORS): ModelKeySpec[] => [...new Map(kinds.map(k => [k.modelKey.env, k.modelKey])).values()]
 
 const unknown = (name: string, kinds: readonly ExecutorKind[]): string => `没有名为「${name}」的执行器（可用的：${kinds.map(k => k.name).join('、')}）`
 
@@ -64,12 +61,14 @@ export class Executors implements Executor {
     const name = p.spec.executor ?? this.default
     const problem = checkExecutor(name, needsOf(p.spec.profile), this.kinds)
     if (problem !== undefined) throw new Error(problem)
-    return this.get(name).send(p)
+    return { ...(await this.get(name).send(p)), executor: name }
   }
 
   /** 找回一次调用：只问那次调用用的执行器（建不起来时报出原因，不当成没有回复）。 */
   async findReply(key: string, nonce: string, executor?: string): Promise<Reply | undefined> {
-    return this.get(executor ?? this.default).findReply(key, nonce)
+    const name = executor ?? this.default
+    const reply = await this.get(name).findReply(key, nonce)
+    return reply === undefined ? undefined : { ...reply, executor: name }
   }
 
   /** 那次调用用的执行器认得这个错误时给出修法；不用为此建执行器。 */

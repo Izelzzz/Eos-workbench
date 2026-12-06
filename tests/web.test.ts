@@ -25,7 +25,7 @@ import { CHANGES, PASS, workflow } from './helpers.ts'
 
 const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
 
-const serve = async (improve?: Executor, publicUrl?: URL, masterKey?: MasterKey) => {
+const serve = async (improve?: Executor, publicUrl?: URL, masterKey?: MasterKey, keyError?: string) => {
   const dir = mkdtempSync(join(import.meta.dirname, '..', 'node_modules', '.eos-web-'))
   mkdirSync(join(dir, 'static'))
   writeFileSync(join(dir, 'static', 'index.html'), '<html>eos</html>')
@@ -67,7 +67,7 @@ const serve = async (improve?: Executor, publicUrl?: URL, masterKey?: MasterKey)
   }
   const supervisor = new Supervisor({ store, executor: new FakeExecutor(async ({ key }) => (key.endsWith('/review') ? PASS : '回复')), dataDir: dir, pollMs: 5 })
   const locksDir = supervisor.locksDir
-  const credentials = new Credentials(join(dir, 'eos.db'), masterKey)
+  const credentials = new Credentials(join(dir, 'eos.db'), masterKey, Date.now, keyError === undefined ? {} : { keyError })
   const server = createWebServer({
     store,
     supervisor,
@@ -113,6 +113,11 @@ test('lists tasks and returns a detail with the trace tree, replaying calls reco
     assert.equal(plan!.children[0]!.children.length, 1, 'c1 step replayed from the session log')
     assert.equal(build!.children[0]!.status, 'running', 'c2 is in flight with its streamed step')
     assert.deepEqual(s.replayed, ['t1/plan t1/c1 other'], 'only the call without a stored trace is replayed, by the executor of its role')
+    assert.deepEqual(
+      d.graph.nodes.map(n => n.id),
+      d.trace.children.map(n => n.id),
+      'the detail carries the flow graph of the task’s workflow snapshot, one node per stage',
+    )
     await fetch(`${s.base}/api/tasks/t1`)
     assert.equal(s.replayed.length, 1, 'replay of a finished call is cached')
   } finally {
@@ -876,7 +881,7 @@ test('凭据：保存、替换、删除；列表和所有响应里都没有值',
     return { status: res.status, body: JSON.parse(text) }
   }
   try {
-    assert.deepEqual((await call(fetch(`${s.base}/api/credentials`))).body, { usable: true, keyId: KEY.id, items: [] })
+    assert.deepEqual((await call(fetch(`${s.base}/api/credentials`))).body, { usable: true, keyId: KEY.id, stale: [], items: [] })
     assert.deepEqual(await call(postTo(s.base, '/api/credentials', { name: 'github.com', kind: 'token', value: VALUE })), { status: 200, body: { ok: true } })
     assert.deepEqual(s.credentials.get(LOCAL_OWNER, 'github.com'), { kind: 'ok', value: VALUE }, '存进了凭据存储')
     const list = (await call(fetch(`${s.base}/api/credentials`))).body as CredentialsResponse
@@ -910,10 +915,24 @@ test('凭据：密钥用不了时保存返回 409 并写明怎么办；列表带
   try {
     const list = (await (await fetch(`${s.base}/api/credentials`)).json()) as CredentialsResponse
     assert.equal(list.usable, false)
-    assert.match(list.hint ?? '', /没有设置 EOS_MASTER_KEY 时自己生成/)
+    assert.match(list.hint ?? '', /^平台用一把密钥加密保存凭据，没有设置 EOS_MASTER_KEY 时自己生成/)
+    assert.deepEqual(list.stale, [])
     const r = await postTo(s.base, '/api/credentials', { name: 'deepseek', kind: 'api-key', value: VALUE })
     assert.equal(r.status, 409)
     assert.match(((await r.json()) as { error: string }).error, /^平台加密凭据用的密钥用不了，不能保存或读取凭据/)
+  } finally {
+    await s.close()
+  }
+})
+
+test('凭据：密钥用不了的原因带在说明的开头；代码托管页也一样', async () => {
+  const s = await serve(undefined, undefined, undefined, '/srv/eos/secrets/master-key 不属于平台的用户')
+  try {
+    const list = (await (await fetch(`${s.base}/api/credentials`)).json()) as CredentialsResponse
+    assert.match(list.hint ?? '', /^\/srv\/eos\/secrets\/master-key 不属于平台的用户。平台用一把密钥加密保存凭据/)
+    const apps = (await (await fetch(`${s.base}/api/forge-apps`)).json()) as { usable: boolean; hint?: string }
+    assert.equal(apps.usable, false)
+    assert.match(apps.hint ?? '', /^\/srv\/eos\/secrets\/master-key 不属于平台的用户。/)
   } finally {
     await s.close()
   }

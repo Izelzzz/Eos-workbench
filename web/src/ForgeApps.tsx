@@ -139,7 +139,7 @@ export function ForgeApps({ query }: { query: string }) {
         <>
           {!data.usable && (
             <p className="error" role="alert">
-              平台没有主密钥，注册后存不了 App 的凭据。{data.hint}
+              加密凭据用的密钥用不了，注册后存不了 App 的凭据。{data.hint}
             </p>
           )}
           {data.apps.map(a => (

@@ -147,11 +147,20 @@ description: 写或改网页界面时使用：web/src 下的页面和组件、�
 
 | 改了什么 | 怎么截 | 要有哪些 |
 |---|---|---|
-| 页面 | Playwright 打开页面截图，参考 `scripts/web-pixels.ts` 的做法；它的页面清单只有 10 个页面，改到清单外的视图（例如卡点、对比）要自己加 | 改到的每个页面：1440 宽和 390 宽，亮色和暗色 |
+| 页面 | Playwright 打开页面截图，参考 `scripts/web-pixels.ts` 的做法；它的页面清单只有 10 个页面，改到清单外的视图（例如卡点、对比）要自己加 | 改到的每个页面：四种宽度（1920、1440、1024、390，即 `scripts/lib/layout-check.ts` 的 `WIDTHS`），亮色和暗色 |
 | 组件 | `node --import tsx scripts/web-ui-gallery.ts <输出目录>`，样张在 `scripts/ui-gallery/` | 新组件或改了的组件加进样张；`gallery-report.json` 和截图（亮暗色 × 1440/390 宽，另有亮色下对话框打开时的两张） |
 | 只改底层、页面不应该变 | 先跑 `scripts/e2e-ci.ts` 得到数据目录 `.eos/e2e/data`；用它接连截改动前、改动后的构建（每次先 `npm run build:web`），再 `scripts/web-pixels.ts compare` | 比较结果（存进 `docs/e2e/`），清单里的全部截图逐像素相同 |
 
-- **390 宽必须截**，并确认不横向滚动（`document.documentElement.scrollWidth <= window.innerWidth`）。`web-ui-gallery.ts` 会查；`web-pixels.ts` 不查，要自己看。
+- **四种宽度都要截**：1920（宽屏）、1440、1024（工作台在 900 切换两栏、对话页在 768，1024 覆盖切换前后）、390（手机）。
+- **跑布局断言**：页面的浏览器核对在每个宽度、每种主题下调用 `layoutProblems(page, { fixedShell })`（`scripts/lib/layout-check.ts`），过不了就失败，不靠人看截图。它查：
+  - 横向滚动；
+  - 一屏高的固定外壳页面（工作台、对话页）比窗口高；
+  - 子元素超出容器、文字比容器宽；
+  - 挤成一字一行。
+  故意超出的设计用 `ignore` 跳过，并在调用处写明原因。
+- **跑压力数据**：`node --import tsx scripts/layout-sweep.ts <输出目录>` 用 `scripts/stress-fixture.ts` 的数据，把所有页面在四种宽度、亮暗色下扫一遍，要全部通过。
+  - 数据包括：超长的标题和理由（带不能断行的长英文路径）；几十条任务、提案、对话；带很多卡片的长对话；另一份空状态。
+  - 新页面要加进它的页面清单。理想数据（短标题、几条记录）查不出溢出。
 - 截图前等页面稳定：固定时钟，等数据加载完，连续两次截图相同再保存（`scripts/web-pixels.ts` 是这样做的）。
 - 自己先看一遍截图再交：文字截断、重叠、对比度不够、暗色下看不清，都在这一步发现。
 - 浏览器 E2E 按页面结构定位元素（类名、按钮文字）。改了这些，同一个 PR 里改对应的脚本并跑一遍。`web-e2e.ts`、`improve-web-e2e.ts`、不带 `--fake` 的 `chat-web-e2e.ts` 调用真实模型，算进每个 PR 最多 1 次的限制。

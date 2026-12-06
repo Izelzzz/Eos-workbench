@@ -28,6 +28,7 @@ import type { WebChats } from './chat.ts'
 import { readWorkbench } from './workbench.ts'
 import type { SaveOutcome } from '../chat/save.ts'
 import { buildTrace } from '../trace/build.ts'
+import { flowGraph } from '../workflow/changes.ts'
 import type { TraceEvent } from '../trace/types.ts'
 import type { ConventionKind } from '../store/types.ts'
 import type {
@@ -315,6 +316,7 @@ export const createWebServer = (o: {
       report: report(task),
       metrics: taskMetrics(task, Date.now(), o.store.createdAt(id)),
       trace: buildTrace(task, await traceRows(task)),
+      graph: flowGraph(task.workflow),
       runnerAlive: o.supervisor.running(id),
       ...(meta.conventions === undefined ? {} : { conventions: meta.conventions }),
     }
@@ -531,9 +533,13 @@ export const createWebServer = (o: {
     return [r.row === undefined ? 404 : 409, { ok: false, error: r.error }]
   }
 
+  /** 密钥用不了时给页面的说明：原因（有的话）加上怎么办。 */
+  const unusableHint = (): string => `${o.credentials.keyError === undefined ? '' : `${o.credentials.keyError}。`}${GENERATE_HINT}`
+
   const credentialList = (): CredentialsResponse => ({
     usable: o.credentials.usable,
-    ...(o.credentials.keyId === undefined ? { hint: GENERATE_HINT } : { keyId: o.credentials.keyId }),
+    ...(o.credentials.keyId === undefined ? { hint: unusableHint() } : { keyId: o.credentials.keyId }),
+    stale: o.credentials.stale(LOCAL_OWNER),
     items: o.credentials.list(LOCAL_OWNER),
   })
 
@@ -618,7 +624,7 @@ export const createWebServer = (o: {
     const items = o.credentials.list(LOCAL_OWNER)
     return {
       usable: o.credentials.usable,
-      ...(o.credentials.usable ? {} : { hint: GENERATE_HINT }),
+      ...(o.credentials.usable ? {} : { hint: unusableHint() }),
       callbackUrl: callbackUrl(req),
       apps: appRegistrations().map(a => {
         // 和发起注册时的判断一致：这个名字已经有凭据（不管能不能读出来），就算已注册，不再给注册表单。
