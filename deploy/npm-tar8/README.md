@@ -32,7 +32,7 @@
 
 1. 先看新版 npm 依赖的 tar：已经是 8.x 的话，删掉 `Dockerfile` 里替换 tar 的那一段和这个目录。
 2. 还是 7.x 的话，补丁多半打不上，镜像构建会在 `install.sh` 失败。按新版的代码重做补丁：在 npm 的原始目录和改好的目录之间用 `git diff --no-index` 生成，路径相对 npm 目录。
-3. 只升级 tar 8 的小版本时，改 `TAR_VERSION` 和 `TAR_SHA512`（`npm view tar@<版本> dist.integrity`），冒烟会核对它和补丁还能一起用。
+3. 只升级 tar 8 的小版本时，改 `TAR_VERSION` 和 `TAR_SHA512`。`TAR_SHA512` 是 `npm view tar@<版本> dist.integrity` 的值去掉开头的 `sha512-`。冒烟会核对新版本和补丁还能一起用。
 
 ## 已知的行为差异
 
@@ -40,6 +40,7 @@
 |---|---|---|
 | 本地 tarball 只缺 gzip 末尾的校验字段（CRC 和长度），tar 内容完整 | 报 `unexpected end of file` | 照常解开。从 registry 或 lockfile 装的包有 integrity 校验，不受影响；在中间截断的 tarball 两边都报错 |
 | 打包（`npm pack`、`npm publish`、git 依赖）时 tar 发出警告 | 打印警告，照常打包 | 打包失败。和上游补丁一致：打包用 `strict: true` |
+| `npm ls -g --all` | 正常 | 报 `ELSPROBLEMS`：npm、pacote、libnpmdiff、node-gyp 声明的是 tar 7，装的是 tar 8（`invalid`）。不影响安装和运行 |
 
 ## 证据
 
