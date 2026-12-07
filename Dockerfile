@@ -32,7 +32,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 # 升级 NPM_VERSION 时：新版 npm 已经用 tar 8 的话删掉这一段和 deploy/npm-tar8/；否则按新版重做补丁。
 ARG TAR_VERSION=8.1.4
 ARG TAR_SHA512=ECla8hXoVFtWxeDk4vZe7841EcAwLBP+W6YqKHZ95O+GEiyw5xI94UF6fKe4jTg+fa+njyf2iaBLtpn3zzPx/g==
-COPY deploy/npm-tar8/install.sh deploy/npm-tar8/check-deps.cjs deploy/npm-tar8/smoke.sh deploy/npm-tar8/*.patch /tmp/npm-tar8/
+COPY deploy/npm-tar8/install.sh deploy/npm-tar8/check-deps.mjs deploy/npm-tar8/smoke.sh deploy/npm-tar8/*.patch /tmp/npm-tar8/
 RUN --mount=type=secret,id=extra_ca,required=false \
     if [ -f /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
     cd /tmp && npm pack --silent "tar@${TAR_VERSION}" > /dev/null \

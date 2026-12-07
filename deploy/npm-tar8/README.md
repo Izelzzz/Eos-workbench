@@ -14,7 +14,7 @@
 | 文件 | 内容 |
 |---|---|
 | `install.sh` | 换掉 tar，删掉只被 tar 7 用的 `chownr`、`yallist`、`@isaacs/fs-minipass`，再用 `git apply` 打补丁。npm 版本不对或补丁打不上时失败 |
-| `check-deps.cjs` | 核对 npm 里剩下的包不再依赖删掉的那几个 |
+| `check-deps.mjs` | 核对 npm 里剩下的包不再依赖删掉的那几个 |
 | `smoke.sh` | 不联网的冒烟：`npm pack`、`npm install <tgz>`、`npm ci`、`npm diff`。`Dockerfile` 在打补丁之后运行，失败时镜像建不出来 |
 | `pacote.patch` | 解包（`npm install`、`npm ci`）和打包（`npm pack`、git 依赖）：`lib/fetcher.js`、`lib/dir.js`、`lib/util/tar-create-options.js` |
 | `npm-lib.patch` | npm 自己读 tarball 内容的两处：`lib/utils/tar.js`（`npm pack`、`npm publish` 打印的文件清单）、`lib/commands/stage/download.js` |

@@ -1,8 +1,7 @@
 // install.sh 删掉了只被 tar 7 用的 chownr、yallist、@isaacs/fs-minipass。这里核对 npm 和它带的所有包（包括嵌套的）
-// 依赖这几个名字时，按 Node 的查找顺序（自己的 node_modules，再往上一层层找）都还能找到一份。用法：node check-deps.cjs <npm 目录>
-'use strict'
-const { readdirSync, existsSync, readFileSync } = require('node:fs')
-const { join, dirname, basename } = require('node:path')
+// 依赖这几个名字时，按 Node 的查找顺序（自己的 node_modules，再往上一层层找）都还能找到一份。用法：node check-deps.mjs <npm 目录>
+import { readdirSync, existsSync, readFileSync } from 'node:fs'
+import { join, dirname, basename } from 'node:path'
 const npmDir = process.argv[2]
 const removed = ['chownr', 'yallist', '@isaacs/fs-minipass']
 

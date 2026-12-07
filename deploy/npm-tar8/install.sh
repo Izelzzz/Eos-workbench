@@ -14,7 +14,7 @@ rm -rf "$npm_dir/node_modules/tar" "$npm_dir/node_modules/chownr" "$npm_dir/node
 mkdir "$npm_dir/node_modules/tar"
 tar -xzf "$tgz" -C "$npm_dir/node_modules/tar" --strip-components=1 --no-same-owner
 # 剩下的包都不能再依赖删掉的那几个（各自 node_modules 下自带一份的除外）
-node "$here/check-deps.cjs" "$npm_dir"
+node "$here/check-deps.mjs" "$npm_dir"
 
 # git apply 在 npm 目录（不是 git 仓库）里按普通补丁应用；任何一处对不上就整份不改并报错
 for p in "$here"/*.patch; do

@@ -16,7 +16,7 @@
 ## 部署 E2E
 
 - 运行：`DEEPSEEK_API_KEY=<key> EOS_E2E_COMPOSE_FILES=<覆盖文件> node --import tsx scripts/deploy-e2e.ts`。覆盖文件没有提交，内容是：用 host 网络，经出网代理访问模型，信任代理的根证书，用上面那份 Dockerfile 构建。
-- 报告里的提交是 `5eb7a2d`，`uncommitted` 为空。
+- 报告里的提交是 `5eb7a2d`，`uncommitted` 为空。之后 `deploy/npm-tar8/check-deps.cjs` 改成了 ES 模块 `check-deps.mjs`（CI 的 lint 不允许 `require()`），逻辑没变。改后重新构建了镜像：`build-tar8-step.txt` 和 `image-probe.txt` 是改后的结果；真实模型的 E2E 没有重跑。
 - 示例仓库依赖 `is-number@7.0.0`。`pretest` 先 `npm install`（要从 registry 下载 tarball 再解开），装好后按运行的用户记一个标记文件。
 - `testUsers` 是 `eos-agent` 和 `eos-check`，`agentRanNpmTest` 为 true：agent 在沙箱里自己跑过 `npm test`，其中的 `npm install` 用的是镜像里打过补丁的 npm，装上了依赖。平台的检查命令（eos-check）也跑了一次。
 - 任务 `t261207150514ic9` 的状态是 done（mini 工作流）。worktree 里 `npm test` 5 个测试全过；down 再 up 之后，任务和 worktree 都还在。
