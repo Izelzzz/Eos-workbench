@@ -48,3 +48,4 @@
 | 打补丁的 npm 和原版 npm 结果一致：`npm pack` 的 tgz 逐字节相同，`npm install`、`npm ci` 装出的文件（权限、大小）相同，`npm diff` 输出相同，`node-gyp install` 下载的头文件相同；在中间截断的 tarball、integrity 不符时两边都报错 | `docs/e2e/npm-tar8/compare-npm.txt`（由同目录的 `compare-npm.sh` 生成） |
 | 镜像里以 eos-agent 运行 `npm install`、`npm ci`、`npm test`、`npm pack`、`npm diff` 和编译原生模块都成功 | `docs/e2e/npm-tar8/eos-agent-npm.txt` |
 | 镜像扫描没有 tar 的豁免，0 个 HIGH、CRITICAL | `docs/e2e/npm-tar8/trivy-scan.txt` |
+| 部署 E2E（真实模型）：agent 在沙箱里跑的 `npm test` 先 `npm install` 了一个 registry 的包，任务完成 | `docs/e2e/npm-tar8/README.md`、`docs/e2e/npm-tar8/e2e-report.json` |
