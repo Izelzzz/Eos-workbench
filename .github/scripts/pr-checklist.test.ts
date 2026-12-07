@@ -120,6 +120,7 @@ test('改了检查规则或允许清单：给出提示，提示里列出是哪�
     '.github/e2e-paths.txt',
     '.github/scripts/pr-checklist.ts',
     '.github/lint/eslint.config.mjs',
+    '.github/layout-sweep/package-lock.json',
     '.github/codeql/codeql-config.yml',
   ]) {
     assert.equal(check({ body: proof, changed: ch(p), rules }).warnings.length, 1, p)
