@@ -11,7 +11,9 @@
       "item": "Node、npm",
       "checks": [
         "node --version | grep -q '^v24\\.'",
-        "npm --version"
+        "npm --version",
+        "node -p \"require('/usr/local/lib/node_modules/npm/node_modules/tar/package.json').version\" | grep -q '^8\\.'",
+        "bash /app/deploy/npm-tar8/smoke.sh"
       ]
     },
     {

@@ -1,0 +1,29 @@
+# 原版 npm（11.21.2，tar 7.5.22）和打补丁的 npm（tar 8.1.4），本机 Node v22.23.5
+## 各步退出码
+原版 pack: exit=0 ｜ 打补丁 pack: exit=0
+原版 pack-json: exit=0 ｜ 打补丁 pack-json: exit=0
+原版 install: exit=0 ｜ 打补丁 install: exit=0
+原版 install-git: exit=0 ｜ 打补丁 install-git: exit=0
+原版 ci: exit=0 ｜ 打补丁 ci: exit=0
+原版 bin: exit=0 ｜ 打补丁 bin: exit=0
+原版 require: exit=0 ｜ 打补丁 require: exit=0
+原版 ci-offline: exit=0 ｜ 打补丁 ci-offline: exit=0
+原版 diff: exit=0 ｜ 打补丁 diff: exit=0
+原版 diff-local: exit=0 ｜ 打补丁 diff-local: exit=0
+原版 node-gyp-install: exit=0 ｜ 打补丁 node-gyp-install: exit=0
+原版 install-truncated-middle（unexpected end of file）: exit=251 ｜ 打补丁 install-truncated-middle（unexpected end of file）: exit=251
+原版 install-missing-gzip-trailer（unexpected end of file）: exit=251 ｜ 打补丁 install-missing-gzip-trailer（）: exit=0
+原版 ci-bad-integrity（EINTEGRITY）: exit=124 ｜ 打补丁 ci-bad-integrity（EINTEGRITY）: exit=124
+原版 smoke: exit=0 ｜ 打补丁 smoke: exit=0
+只换 tar、不打补丁的 npm：smoke: exit=1
+## 输出逐字节比较
+相同 pack.sha（1 行）
+相同 pack.list（4 行）
+相同 pack.json（41 行）
+相同 tree.txt（873 行）
+相同 bin.out（1 行）
+相同 require.out（1 行）
+相同 diff.out（259 行）
+相同 diff-local.out（259 行）
+相同 gyp.sums（2000 行）
+gyp.sums 是下载的头文件按路径排序后前 2000 个文件的 sha256

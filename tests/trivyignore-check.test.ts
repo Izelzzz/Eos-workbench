@@ -12,14 +12,14 @@ const entry = (o: { id?: string; purls?: string; statement?: string; expired?: s
   )
 const doc = (...entries: string[]) => `# 注释\nvulnerabilities:\n${entries.join('\n')}\n`
 
-test('仓库里的 .trivyignore.yaml 通过校验：4 条锁到 undici@8.11.2，19 条锁到 npm 自带的 tar@7.5.22', () => {
+test('仓库里的 .trivyignore.yaml 通过校验：只有 4 条，都锁到 undici@8.11.2；没有 tar 的豁免（npm 自带的 tar 换成了 tar 8，见 deploy/npm-tar8/）', () => {
   const r = check(readFileSync(join(ROOT, '.trivyignore.yaml'), 'utf8'), TODAY)
   assert.deepEqual(r.errors, [])
   const count = (purl: string) => r.entries.filter(e => e.purls.join() === purl).length
   assert.equal(count('pkg:npm/undici@8.11.2'), 4)
-  assert.equal(count('pkg:npm/tar@7.5.22'), 19)
-  assert.equal(r.entries.length, 23)
-  assert.equal(new Set(r.entries.map(e => e.id)).size, 23)
+  assert.ok(r.entries.every(e => e.purls.every(p => !p.startsWith('pkg:npm/tar@'))))
+  assert.equal(r.entries.length, 4)
+  assert.equal(new Set(r.entries.map(e => e.id)).size, 4)
   assert.ok(r.entries.every(e => e.statement !== '' && isDate(e.expiredAt)))
 })
 
@@ -106,8 +106,8 @@ test('vulnerabilities 之前或之外的内容报错；没有这一节报错', (
 test('交给 Trivy 的是按解析结果重写的 JSON：只有四个字段，日期是 RFC 3339', () => {
   const r = check(readFileSync(join(ROOT, '.trivyignore.yaml'), 'utf8'), TODAY)
   const n = normalized(r.entries)
-  assert.equal(n.vulnerabilities.length, 23)
-  const expiry: Record<string, string> = { 'pkg:npm/undici@8.11.2': '2026-12-25T00:00:00Z', 'pkg:npm/tar@7.5.22': '2026-12-31T00:00:00Z' }
+  assert.equal(n.vulnerabilities.length, 4)
+  const expiry: Record<string, string> = { 'pkg:npm/undici@8.11.2': '2026-12-25T00:00:00Z' }
   for (const v of n.vulnerabilities) {
     assert.deepEqual(Object.keys(v), ['id', 'purls', 'statement', 'expired_at'])
     assert.equal(v.purls.length, 1)

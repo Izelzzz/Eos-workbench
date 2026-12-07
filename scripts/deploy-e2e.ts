@@ -106,8 +106,11 @@ try {
     [
       `rm -rf ${REPO} && mkdir -p ${REPO} && cd ${REPO}`,
       'git init -q -b main',
-      // pretest 记下跑过 npm test 的用户（每个用户一个文件，不用写别人的文件）：agent 在沙箱里跑的是 eos-agent，平台的检查命令应该是 eos-check。
-      `printf '%s\\n' '{ "name": "demo", "type": "module", "scripts": { "pretest": "touch /tmp/eos-e2e-npm-test-by-$(id -un)", "test": "node --test" } }' > package.json`,
+      // pretest 先用 npm install 从 registry 装一个依赖（要解 tarball：镜像里的 npm 换成了 tar 8 并打了补丁，见 deploy/npm-tar8/），
+      // 装好之后再记下跑的用户（每个用户一个文件，不用写别人的文件）：agent 在沙箱里跑的是 eos-agent，平台的检查命令应该是 eos-check。
+      // npm 缓存按用户分开：几个用户共用镜像默认的 /tmp/cache/npm 时，先建缓存目录的用户的权限会挡住后面的用户（和 tar 无关，另行处理）。
+      `printf '%s\\n' '{ "name": "demo", "type": "module", "dependencies": { "is-number": "7.0.0" }, "scripts": { "pretest": "npm install --no-audit --no-fund --cache /tmp/cache/npm-$(id -un) && test -f node_modules/is-number/index.js && touch /tmp/eos-e2e-npm-test-by-$(id -un)", "test": "node --test" } }' > package.json`,
+      "printf 'node_modules/\\n' > .gitignore",
       'git add . && git -c user.name=e2e -c user.email=e2e@localhost commit -q -m init',
     ].join(' && '),
   )
@@ -225,6 +228,8 @@ try {
     doctor: doctor.out,
     checkUserScan: { dshPids, scan: scanned ?? scan },
     testUsers: testUsers.out,
+    // agent 自己有没有跑 npm test 由模型决定，不算核对项：跑了的话这里是 true（pretest 里的 npm install 装上了依赖才会记下）
+    agentRanNpmTest: testUsers.out.split('\n').includes('eos-agent'),
     npmTest: tests.out,
     commits: commits.out,
     afterRecreate: afterWorktree.out,
