@@ -1,8 +1,8 @@
 diff --git a/node_modules/node-gyp/lib/install.js b/node_modules/node-gyp/lib/install.js
-index 3580cdd..580c2c2 100644
+index 3580cdd..6b3ed16 100644
 --- a/node_modules/node-gyp/lib/install.js
 +++ b/node_modules/node-gyp/lib/install.js
-@@ -223,21 +223,29 @@ async function install (gyp, argv) {
+@@ -223,21 +223,35 @@ async function install (gyp, argv) {
                throw new Error(`${res.status} response downloading ${release.tarballUrl}`)
              }
  
@@ -15,12 +15,6 @@ index 3580cdd..580c2c2 100644
 -                log.verbose('content checksum', filename, checksum)
 -              }),
 -              tar.extract({
--                strip: 1,
--                cwd: tarExtractDir,
--                filter: isValid,
--                onwarn
--              })
--            )
 +            // content checksum
 +            const hashed = new ShaSum((_, checksum) => {
 +              const filename = path.basename(release.tarballUrl).trim()
@@ -33,15 +27,22 @@ index 3580cdd..580c2c2 100644
 +            // tar 8 reads `input` as an async iterable and returns a promise. It is given an
 +            // iterator without return(), so that it cannot destroy the stream when it stops
 +            // at the end of the archive; the rest is read below, so that the checksum is complete.
-+            await tar.extract({
-+              input: { [Symbol.asyncIterator]: () => ({ next: () => chunks.next() }) },
-+              strip: 1,
-+              cwd: tarExtractDir,
-+              filter: isValid,
-+              onwarn
-+            })
-+            while (!(await chunks.next()).done) {
-+              // nothing to do with the bytes: reading them is enough
++            try {
++              await tar.extract({
++                input: { [Symbol.asyncIterator]: () => ({ next: () => chunks.next() }) },
+                 strip: 1,
+                 cwd: tarExtractDir,
+                 filter: isValid,
+                 onwarn
+               })
+-            )
++              while (!(await chunks.next()).done) {
++                // nothing to do with the bytes: reading them is enough
++              }
++            } catch (err) {
++              // stop the download, as pipeline() did when tar failed
++              hashed.destroy()
++              throw err
 +            }
 +            await piped
            } catch (err) {

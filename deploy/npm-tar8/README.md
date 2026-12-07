@@ -36,10 +36,15 @@
 
 ## 已知的行为差异
 
-和 tar 7 相比只发现一处：gzip 只缺了末尾校验字段（CRC 和长度）、tar 内容完整的本地 tarball，tar 8 照常解开，tar 7 报 `unexpected end of file`。从 registry 或 lockfile 装的包有 integrity 校验，不受影响。在中间截断的 tarball 两边都报错。
+| 情形 | tar 7（原版 npm） | tar 8（打补丁） |
+|---|---|---|
+| 本地 tarball 只缺 gzip 末尾的校验字段（CRC 和长度），tar 内容完整 | 报 `unexpected end of file` | 照常解开。从 registry 或 lockfile 装的包有 integrity 校验，不受影响；在中间截断的 tarball 两边都报错 |
+| 打包（`npm pack`、`npm publish`、git 依赖）时 tar 发出警告 | 打印警告，照常打包 | 打包失败。和上游补丁一致：打包用 `strict: true` |
 
 ## 证据
 
 | 结论 | 证据 |
 |---|---|
-| 打补丁的 npm 和原版 npm 结果一致：`npm pack` 的 tgz 逐字节相同，`npm install`、`npm ci` 装出的文件（权限、大小）相同，`npm diff` 输出相同，`node-gyp install` 下载的头文件相同；截断的 tarball、integrity 不符时两边都报错 | `docs/e2e/npm-tar8/README.md` |
+| 打补丁的 npm 和原版 npm 结果一致：`npm pack` 的 tgz 逐字节相同，`npm install`、`npm ci` 装出的文件（权限、大小）相同，`npm diff` 输出相同，`node-gyp install` 下载的头文件相同；在中间截断的 tarball、integrity 不符时两边都报错 | `docs/e2e/npm-tar8/compare-npm.txt`（由同目录的 `compare-npm.sh` 生成） |
+| 镜像里以 eos-agent 运行 `npm install`、`npm ci`、`npm test`、`npm pack`、`npm diff` 和编译原生模块都成功 | `docs/e2e/npm-tar8/eos-agent-npm.txt` |
+| 镜像扫描没有 tar 的豁免，0 个 HIGH、CRITICAL | `docs/e2e/npm-tar8/trivy-scan.txt` |

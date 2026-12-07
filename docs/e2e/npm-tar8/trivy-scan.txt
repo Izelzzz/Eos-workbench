@@ -1,32 +1,8 @@
-Unable to find image 'aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb' locally
-docker.io/aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb: Pulling from aquasec/trivy
-ac09fd37397a: Pulling fs layer
-7b229517ed22: Pulling fs layer
-9f087194f4fe: Pulling fs layer
-d7953b8bb0ca: Pulling fs layer
-44136fa355b3: Already exists
-6c05e03aa58d: Download complete
-dea6bfcf7d25: Download complete
-ac09fd37397a: Download complete
-7b229517ed22: Download complete
-7b229517ed22: Pull complete
-9f087194f4fe: Download complete
-9f087194f4fe: Pull complete
-d7953b8bb0ca: Download complete
-ac09fd37397a: Pull complete
-d7953b8bb0ca: Pull complete
-Digest: sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
-Status: Downloaded newer image for aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
-2026-12-07T14:43:13Z	INFO	[vulndb] Need to update DB
-2026-12-07T14:43:13Z	INFO	[vulndb] Downloading vulnerability DB...
-2026-12-07T14:43:13Z	INFO	[vulndb] Downloading artifact...	repo="mirror.gcr.io/aquasec/trivy-db:2"
-2026-12-07T14:43:23Z	INFO	[vulndb] Artifact successfully downloaded	repo="mirror.gcr.io/aquasec/trivy-db:2"
-2026-12-07T14:43:23Z	INFO	[vuln] Vulnerability scanning is enabled
-2026-12-07T14:43:29Z	INFO	[python] Licenses acquired from one or more METADATA files may be subject to additional terms. Use `--debug` flag to see all affected packages.
-2026-12-07T14:43:37Z	INFO	Detected OS	family="ubuntu" version="24.04"
-2026-12-07T14:43:37Z	INFO	[ubuntu] Detecting vulnerabilities...	os_version="24.04" pkg_num=193
-2026-12-07T14:43:37Z	INFO	Number of language-specific files	num=1
-2026-12-07T14:43:37Z	INFO	[node-pkg] Detecting vulnerabilities...
+2026-12-07T15:03:21Z	INFO	[vuln] Vulnerability scanning is enabled
+2026-12-07T15:03:33Z	INFO	Detected OS	family="ubuntu" version="24.04"
+2026-12-07T15:03:33Z	INFO	[ubuntu] Detecting vulnerabilities...	os_version="24.04" pkg_num=193
+2026-12-07T15:03:33Z	INFO	Number of language-specific files	num=1
+2026-12-07T15:03:33Z	INFO	[node-pkg] Detecting vulnerabilities...
 
 Report Summary
 
@@ -2037,11 +2013,11 @@ Suppressed Vulnerabilities (Total: 4)
 ┌─────────┬─────────────────┬──────────┬─────────┬────────────────────────────────────────────────────┬─────────────────────────┐
 │ Library │  Vulnerability  │ Severity │ Status  │                     Statement                      │         Source          │
 ├─────────┼─────────────────┼──────────┼─────────┼────────────────────────────────────────────────────┼─────────────────────────┤
-│ undici  │ CVE-2026-109869 │ HIGH     │ ignored │ 间接依赖（dsh），等 dsh 新正式版升级到 8.12.2 以上 │ /scan/.trivyignore.yaml │
+│ undici  │ CVE-2026-109383 │ HIGH     │ ignored │ 间接依赖（dsh），等 dsh 新正式版升级到 8.12.2 以上 │ /scan/.trivyignore.yaml │
 │         ├─────────────────┤          │         │                                                    │                         │
 │         │ CVE-2026-87018  │          │         │                                                    │                         │
 │         ├─────────────────┤          │         │                                                    │                         │
-│         │ CVE-2026-109383 │          │         │                                                    │                         │
-│         ├─────────────────┤          │         │                                                    │                         │
 │         │ CVE-2026-109829 │          │         │                                                    │                         │
+│         ├─────────────────┤          │         │                                                    │                         │
+│         │ CVE-2026-109869 │          │         │                                                    │                         │
 └─────────┴─────────────────┴──────────┴─────────┴────────────────────────────────────────────────────┴─────────────────────────┘
