@@ -27,6 +27,20 @@ RUN --mount=type=secret,id=extra_ca,required=false \
  && echo "$(cat npm.sha512)  npm-${NPM_VERSION}.tgz" | sha512sum -c - \
  && npm install -g --no-audit --no-fund "./npm-${NPM_VERSION}.tgz" \
  && rm -f "npm-${NPM_VERSION}.tgz" npm.sha512 && npm cache clean --force
+# npm 自带的 tar 7 有高危漏洞，修复只在 tar 8；npm 还没有用 tar 8 的发布版。换成 tar 8，并给 npm 里调用 tar 的代码打补丁
+# （deploy/npm-tar8/，来源和验证见那里的 README.md）。下载、校验 sha512 的做法同上；补丁打不上或冒烟不过时构建失败。
+# 升级 NPM_VERSION 时：新版 npm 已经用 tar 8 的话删掉这一段和 deploy/npm-tar8/；否则按新版重做补丁。
+ARG TAR_VERSION=8.1.4
+ARG TAR_SHA512=ECla8hXoVFtWxeDk4vZe7841EcAwLBP+W6YqKHZ95O+GEiyw5xI94UF6fKe4jTg+fa+njyf2iaBLtpn3zzPx/g==
+COPY deploy/npm-tar8 /tmp/npm-tar8
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -f /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    cd /tmp && npm pack --silent "tar@${TAR_VERSION}" > /dev/null \
+ && echo "${TAR_SHA512}" | base64 -d | od -An -tx1 -v | tr -d ' \n' > tar.sha512 \
+ && echo "$(cat tar.sha512)  tar-${TAR_VERSION}.tgz" | sha512sum -c - \
+ && NPM_VERSION="${NPM_VERSION}" bash /tmp/npm-tar8/install.sh "/tmp/tar-${TAR_VERSION}.tgz" \
+ && bash /tmp/npm-tar8/smoke.sh \
+ && rm -rf /tmp/npm-tar8 "tar-${TAR_VERSION}.tgz" tar.sha512 && npm cache clean --force
 
 FROM base AS build
 WORKDIR /app

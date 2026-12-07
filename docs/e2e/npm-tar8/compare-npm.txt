@@ -1,0 +1,42 @@
+# 原版 npm 11.21.2（tar 7.5.22）和打补丁的 npm（tar 8.1.4）跑同一组命令（compare-npm.sh），本机 Node v22.23.5
+## 各步退出码：原版
+== pack: exit=0
+== pack-json: exit=0
+== install: exit=0
+== install-git: exit=0
+== git-dep-present: exit=0
+== ci: exit=0
+== bin: exit=0
+== require: exit=0
+== ci-offline: exit=0
+== diff: exit=0
+== node-gyp-install: exit=0
+## 各步退出码：打补丁
+== pack: exit=0
+== pack-json: exit=0
+== install: exit=0
+== install-git: exit=0
+== git-dep-present: exit=0
+== ci: exit=0
+== bin: exit=0
+== require: exit=0
+== ci-offline: exit=0
+== diff: exit=0
+== node-gyp-install: exit=0
+## 输出逐字节比较（cmp）
+相同 pack.sha（1 行）
+相同 pack.list（4 行）
+相同 pack.json（41 行）
+相同 tree.txt（873 行）
+相同 bin.out（1 行）
+相同 require.out（1 行）
+相同 diff.out（259 行）
+相同 gyp.sums（2000 行：下载的头文件按路径排序后前 2000 个文件的 sha256）
+相同 diff-local.out（259 行）
+pack.sha: 2fe5e20acc5ed8ff1bbff20af608a9b6b284cf9e4da34bc84589a38432d492b454667f210ded74e09cbbc3bd9acfbaf8880694ac4ff22e5ae2506fc97484d0fa
+## 出错的输入
+中间截断的 tgz（150/303 字节）npm install：原版 exit=251 unexpected end of file；打补丁 exit=251 unexpected end of file
+lockfile 里 integrity 被改错的 npm ci：两边都报 EINTEGRITY（随后都在重试中被 timeout 120s 结束，exit=124）
+只缺 gzip 末尾 3 字节（tar 内容完整）的本地 tgz：原版 exit=251 unexpected end of file；打补丁 exit=0（tar 8 读到归档结尾就停）
+## 冒烟脚本 smoke.sh
+原版 npm：通过；打补丁的 npm：通过；只换 tar 8、不打补丁的 npm：失败（exit=1）

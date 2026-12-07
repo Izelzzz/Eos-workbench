@@ -106,8 +106,10 @@ try {
     [
       `rm -rf ${REPO} && mkdir -p ${REPO} && cd ${REPO}`,
       'git init -q -b main',
-      // pretest 记下跑过 npm test 的用户（每个用户一个文件，不用写别人的文件）：agent 在沙箱里跑的是 eos-agent，平台的检查命令应该是 eos-check。
-      `printf '%s\\n' '{ "name": "demo", "type": "module", "scripts": { "pretest": "touch /tmp/eos-e2e-npm-test-by-$(id -un)", "test": "node --test" } }' > package.json`,
+      // pretest 先用 npm install 从 registry 装一个依赖（要解 tarball：镜像里的 npm 换成了 tar 8 并打了补丁，见 deploy/npm-tar8/），
+      // 装好之后再记下跑的用户（每个用户一个文件，不用写别人的文件）：agent 在沙箱里跑的是 eos-agent，平台的检查命令应该是 eos-check。
+      `printf '%s\\n' '{ "name": "demo", "type": "module", "dependencies": { "is-number": "7.0.0" }, "scripts": { "pretest": "npm install --no-audit --no-fund && test -f node_modules/is-number/index.js && touch /tmp/eos-e2e-npm-test-by-$(id -un)", "test": "node --test" } }' > package.json`,
+      "printf 'node_modules/\\n' > .gitignore",
       'git add . && git -c user.name=e2e -c user.email=e2e@localhost commit -q -m init',
     ].join(' && '),
   )
@@ -202,6 +204,7 @@ try {
       scanned !== undefined && dshPids.length > 0 && dshPids.every(pid => scanned.processes.some((p: any) => p.pid === pid && /^0+$/.test(p.capEff ?? '') && /^0+$/.test(p.capAmb ?? ''))),
     任务完成: task.status === 'done',
     '平台的检查命令（npm test）以 eos-check 运行': testUsers.out.split('\n').includes('eos-check'),
+    'agent（eos-agent）跑过 npm test，pretest 里的 npm install 装上了依赖': testUsers.out.split('\n').includes('eos-agent'),
     'worktree 里 npm test 通过': tests.code === 0 && /ℹ fail 0/.test(tests.out),
     'agent 的改动提交到了任务分支': commits.code === 0 && commits.out.trim() !== '',
     'down 再 up 之后任务还在、状态不变': after.status === task.status && after.id === id,

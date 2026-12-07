@@ -1,0 +1,100 @@
+diff --git a/node_modules/libnpmdiff/lib/tarball.js b/node_modules/libnpmdiff/lib/tarball.js
+index e2738b5..fea7830 100644
+--- a/node_modules/libnpmdiff/lib/tarball.js
++++ b/node_modules/libnpmdiff/lib/tarball.js
+@@ -14,8 +14,9 @@ const nodeModulesTarball = (manifest) =>
+     .then(files =>
+       files.map(file => relative(manifest._resolved, file))
+     )
+-    .then(files =>
+-      tar.c(tarCreateOptions(manifest), files).concat()
++    // tar 8 gives a web ReadableStream: collect its chunks into one Buffer, as concat() did in tar 7
++    .then(async files =>
++      Buffer.concat(await Array.fromAsync(tar.create(tarCreateOptions(manifest), files)))
+     )
+ 
+ const tarball = (manifest, opts) => {
+diff --git a/node_modules/libnpmdiff/lib/untar.js b/node_modules/libnpmdiff/lib/untar.js
+index 6bbecd8..fbd2419 100644
+--- a/node_modules/libnpmdiff/lib/untar.js
++++ b/node_modules/libnpmdiff/lib/untar.js
+@@ -7,8 +7,11 @@ const normalizeMatch = str => str
+ 
+ // files and refs are mutating params
+ // filterFiles, item, prefix and opts are read-only options
+-const untar = ({ files, refs }, { filterFiles, item, prefix }) => {
++// tar 8 reads the tarball from `input` and gives each entry that `filter`
++// accepts to `onEntry`, in order; the body is read there, not in `filter`
++const untar = ({ files, refs }, { filterFiles, item, prefix }) =>
+   tar.list({
++    input: item,
+     filter: (path, entry) => {
+       const fileMatch = () =>
+         (!filterFiles.length ||
+@@ -27,38 +30,29 @@ const untar = ({ files, refs }, { filterFiles, item, prefix }) => {
+           normalizeMatch(path).startsWith(normalizeMatch(f)) ||
+           normalizeMatch(path).startsWith(`package/${normalizeMatch(f)}`))
+ 
+-      if (
+-        entry.type === 'File' &&
+-        (fileMatch() || folderMatch())
+-      ) {
+-        const key = path.replace(/^[^/]+\/?/, '')
+-        files.add(key)
+-
+-        // should skip reading file when using --name-only option
+-        let content
+-        try {
+-          content = entry.concat()
+-        } catch (e) {
+-          /* istanbul ignore next */
+-          throw Object.assign(
+-            new Error('failed to read files'),
+-            { code: 'EDIFFUNTAR' }
+-          )
+-        }
++      return entry.type === 'File' && (fileMatch() || folderMatch())
++    },
++    onEntry: async (entry) => {
++      const key = entry.path.replace(/^[^/]+\/?/, '')
++      files.add(key)
+ 
+-        refs.set(`${prefix}${key}`, {
+-          content,
+-          mode: `100${entry.mode.toString(8)}`,
+-        })
+-        return true
++      let content
++      try {
++        content = Buffer.from(await entry.bytes())
++      } catch (e) {
++        /* istanbul ignore next */
++        throw Object.assign(
++          new Error('failed to read files'),
++          { code: 'EDIFFUNTAR' }
++        )
+       }
++
++      refs.set(`${prefix}${key}`, {
++        content,
++        mode: `100${entry.mode.toString(8)}`,
++      })
+     },
+   })
+-    .on('error', /* istanbul ignore next */ e => {
+-      throw e
+-    })
+-    .end(item)
+-}
+ 
+ const readTarballs = async (tarballs, opts = {}) => {
+   const files = new Set()
+@@ -68,7 +62,7 @@ const readTarballs = async (tarballs, opts = {}) => {
+   const filterFiles = opts.diffFiles || []
+ 
+   for (const i of arr) {
+-    untar({
++    await untar({
+       files,
+       refs,
+     }, {
