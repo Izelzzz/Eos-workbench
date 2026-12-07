@@ -172,7 +172,7 @@ agent 运行任务时使用的就是这个镜像。
 | 内容 | 版本 | 检查 |
 |---|---|---|
 | 系统 | Ubuntu 24.04 | `grep -qx 'VERSION_ID="24.04"' /etc/os-release` |
-| Node、npm | Node 24（见 `Dockerfile` 第一行）；npm 换成了修过漏洞的版本（`Dockerfile` 里的 `NPM_VERSION`） | `node --version \| grep -q '^v24\.'`、`npm --version` |
+| Node、npm | Node 24（见 `Dockerfile` 第一行）；npm 换成了修过漏洞的版本（`Dockerfile` 里的 `NPM_VERSION`），npm 自带的 tar 换成了 tar 8，npm 调用 tar 的代码打了补丁（`deploy/npm-tar8/`） | `node --version \| grep -q '^v24\.'`、`npm --version`、`node -p "require('/usr/local/lib/node_modules/npm/node_modules/tar/package.json').version" \| grep -q '^8\.'`、`bash /app/deploy/npm-tar8/smoke.sh` |
 | pnpm、yarn | 通过 corepack，按仓库 `package.json` 的 `packageManager` 字段取版本。镜像里没有预装，第一次用时联网下载 | `corepack --version`、`command -v pnpm`、`command -v yarn` |
 | Python | 3.12，带 venv 和 pip | `python3 --version \| grep -q '^Python 3\.12\.'`、`python3 -m pip --version`、`python3 -m venv /tmp/probe-venv && /tmp/probe-venv/bin/python -m pip --version` |
 | 编译 | build-essential（gcc、make）、pkg-config | `printf '#include <stdio.h>\nint main(void){return puts("ok") < 0;}\n' \| gcc -x c - -o /tmp/probe-c && /tmp/probe-c`、`printf '#include <vector>\nint main(){return std::vector<int>{0}[0];}\n' \| g++ -x c++ - -o /tmp/probe-cxx && /tmp/probe-cxx`、`make --version`、`pkg-config --version` |

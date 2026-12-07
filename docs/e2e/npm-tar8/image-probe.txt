@@ -1,0 +1,20 @@
+✓ 系统：grep -qx 'VERSION_ID="24.04"' /etc/os-release
+✓ Node、npm：node --version | grep -q '^v24\.'
+✓ Node、npm：npm --version
+✓ Node、npm：node -p "require('/usr/local/lib/node_modules/npm/node_modules/tar/package.json').version" | grep -q '^8\.'
+✓ Node、npm：bash /app/deploy/npm-tar8/smoke.sh
+✓ pnpm、yarn：corepack --version
+✓ pnpm、yarn：command -v pnpm
+✓ pnpm、yarn：command -v yarn
+✓ Python：python3 --version | grep -q '^Python 3\.12\.'
+✓ Python：python3 -m pip --version
+✓ Python：python3 -m venv /tmp/probe-venv && /tmp/probe-venv/bin/python -m pip --version
+✓ 编译：printf '#include <stdio.h>\nint main(void){return puts("ok") < 0;}\n' | gcc -x c - -o /tmp/probe-c && /tmp/probe-c
+✓ 编译：printf '#include <vector>\nint main(){return std::vector<int>{0}[0];}\n' | g++ -x c++ - -o /tmp/probe-cxx && /tmp/probe-cxx
+✓ 编译：make --version
+✓ 编译：pkg-config --version
+✓ 其他：git --version
+✓ 其他：test -s /etc/ssl/certs/ca-certificates.crt
+✓ 其他：bwrap --version
+✓ 用户和 /data 属主：eos(10001; eos,eos-dsh,eos-work)、eos-check(10002; eos-check,eos-work)、eos-agent(10003; eos-agent,eos-dsh,eos-work)
+依赖探针通过：18 条检查，3 个用户

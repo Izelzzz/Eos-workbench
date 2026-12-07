@@ -1,0 +1,27 @@
+user: eos-agent  npm 11.21.2  tar 8.1.4
+minizlib tar 
+$ npm install（registry，需要解 tarball）
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+installed top-level dirs: 35
+lrwxrwxrwx 1 eos-agent eos-agent 26 Dec 7 15:02 node_modules/.bin/rimraf -> ../rimraf/dist/esm/bin.mjs
+-rwxr-xr-x 1 eos-agent eos-agent 8729 Dec 7 15:02 node_modules/rimraf/dist/esm/bin.mjs
+$ npm ci
+added 44 packages in 543ms
+$ npm test
+test ok
+$ npm pack（打包一个依赖 registry 包的项目）
+npm notice filename: agent-lib-0.1.0.tgz
+npm notice integrity: sha512-ADzfYMVpZWD+v[...]kMgyXUH07+/9Q==
+npm notice total files: 2
+$ npm install 刚打的 tgz，运行它的 bin
+added 1 package in 283ms
+true
+$ npm diff（registry 两个版本）
+diff --git a/package.json b/package.json
+index v6.0.0..v7.0.0 100644
+--- a/package.json
+$ node-gyp：下载 Node 头文件并编译一个原生模块
+up to date in 5s
+native ok
+all ok
