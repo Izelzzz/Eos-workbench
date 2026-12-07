@@ -1,0 +1,36 @@
+{
+ "ok": true,
+ "commit": "712d275bbc8d7fb60251b5f3099a398750528c0a",
+ "uncommitted": [],
+ "checks": {
+  "1920 宽：内容列最宽 880px，理由一行不超过它（窄屏照旧占满、不横向滚动）": true,
+  "1920 宽：差异那一块的标题是「建议改动」": true,
+  "布局 1920 light：没有溢出、一字一行、横向滚动": true,
+  "1440 宽：内容列最宽 880px，理由一行不超过它（窄屏照旧占满、不横向滚动）": true,
+  "1440 宽：差异那一块的标题是「建议改动」": true,
+  "布局 1440 light：没有溢出、一字一行、横向滚动": true,
+  "证据的链接带上节点：#/tasks/t-0149?node=review": true,
+  "点证据打开任务详情页，地址带着节点": true,
+  "1024 宽：内容列最宽 880px，理由一行不超过它（窄屏照旧占满、不横向滚动）": true,
+  "1024 宽：差异那一块的标题是「建议改动」": true,
+  "布局 1024 light：没有溢出、一字一行、横向滚动": true,
+  "390 宽：内容列最宽 880px，理由一行不超过它（窄屏照旧占满、不横向滚动）": true,
+  "390 宽：差异那一块的标题是「建议改动」": true,
+  "布局 390 light：没有溢出、一字一行、横向滚动": true,
+  "布局 1920 dark：没有溢出、一字一行、横向滚动": true,
+  "布局 1440 dark：没有溢出、一字一行、横向滚动": true,
+  "布局 1024 dark：没有溢出、一字一行、横向滚动": true,
+  "布局 390 dark：没有溢出、一字一行、横向滚动": true
+ },
+ "errors": [],
+ "shots": [
+  "improve-light-1920.png",
+  "improve-light-1440.png",
+  "improve-light-1024.png",
+  "improve-light-390.png",
+  "improve-dark-1920.png",
+  "improve-dark-1440.png",
+  "improve-dark-1024.png",
+  "improve-dark-390.png"
+ ]
+}

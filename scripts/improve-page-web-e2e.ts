@@ -90,6 +90,24 @@ for (const scheme of ['light', 'dark'] as const)
     }
     const problems = await layoutProblems(page)
     check(`布局 ${width} ${scheme}：没有溢出、一字一行、横向滚动`, problems.length === 0, problems.slice(0, 6))
+    if (scheme === 'light' && width === 1440) {
+      // 证据跳到任务详情里对应的节点：地址带上 ?node=<节点>（格式见任务详情页：#/tasks/<任务>?node=&call=&step=）
+      const link = page.locator('ul.signals a', { hasText: 't-0149' })
+      const href = await link.getAttribute('href')
+      check('证据的链接带上节点：#/tasks/t-0149?node=review', href === '#/tasks/t-0149?node=review', href)
+      await link.click()
+      await page.waitForURL(/#\/tasks\/t-0149/)
+      // 等任务页自己的内容（任务的需求「任务日志下载改成流式」），不拿改进详情页上本来就有的任务号当证据
+      const landed = await page
+        .getByText('任务日志下载改成流式')
+        .first()
+        .waitFor({ timeout: 10_000 })
+        .then(() => true)
+        .catch(() => false)
+      check('点证据打开任务详情页，地址带着节点', page.url().endsWith('#/tasks/t-0149?node=review') && landed && (await page.locator('.improve.proposal').count()) === 0, page.url())
+      await page.goto(`${base}/#/improve/1`)
+      await page.getByRole('heading', { name: '提案 #1' }).waitFor()
+    }
     const file = `improve-${scheme}-${width}.png`
     await page.screenshot({ path: join(out, file), fullPage: true })
     shots.push(file)
