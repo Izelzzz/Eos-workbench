@@ -19,12 +19,6 @@ export const changesLine = (c: TaskChanges) => {
   return c.omitted === 0 ? `${files} 个文件，+${add} −${del}` : `${files} 个文件（列出的 ${c.files.length} 个 +${add} −${del}）`
 }
 
-/** 这个卡点之前的结论 */
-export const historyLine = (decisions: { pass: boolean }[]) => {
-  const back = decisions.filter(d => !d.pass).length
-  return back > 0 ? `打回过 ${back} 次` : decisions.length > 0 ? `验收过 ${decisions.length} 次` : '第一次验收'
-}
-
 /**
  * 验收卡片：看被验收节点的产出和改动，通过，或写意见打回（交回修改，改完回到卡点）。
  * place：卡片放在哪。放在任务详情页上（task）时不链到任务页（改动就在下面），处理完的提示也按那一页写
@@ -86,7 +80,6 @@ export function GateCard({
       </CardHeader>
       <InfoList>
         <InfoRow label="改动">{changes === undefined ? '读取中…' : changes === 'error' ? '读不到改动，到任务页看' : changesLine(changes)}</InfoRow>
-        {gate !== undefined && <InfoRow label="之前">{historyLine(gate.decisions)}</InfoRow>}
         {detailError && <InfoRow label="说明">读不到验收说明，到任务页看</InfoRow>}
       </InfoList>
       {gate?.output !== undefined && excerpt(gate.output) !== '' && (

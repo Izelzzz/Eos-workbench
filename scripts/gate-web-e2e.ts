@@ -3,7 +3,7 @@
 // 2. 任务停在卡点上后，浏览器打开任务列表（能看出、能筛出等验收的任务）和任务详情页（等你验收的卡片、画板上的卡点、改动）；
 // 3. 在卡片上点「打回」，不写意见时「打回修改」不能点，写意见后打回；改完回到卡点（第 2 次）后在页面上点「通过」，任务完成；
 // 4. 390 宽度下打开列表和任务页，核对没有横向滚动；
-// 4b. 修正（路线图 5c）：任务完成后从「更多」菜单提交一条补充，交给开发；改完任务回到完成，右栏的决定里有这次修正，改动里有改到的文件；
+// 4b. 修正（路线图 5c）：任务完成后从「更多」菜单提交一条补充，交给开发；改完任务回到完成，右栏的决策记录里有这次修正，改动里有改到的文件；
 // 5. 从存储里核对结果，写 gate-web-report.json，截图在同一目录。
 // 用法：node --import tsx scripts/gate-web-e2e.ts [输出目录]
 import { execFileSync } from 'node:child_process'
@@ -226,7 +226,8 @@ const checks = {
     /第 1 次验收/.test(gateText) && /「build」的说明/.test(gateText) && gateText.includes('实现了 sum。') && acceptStage.includes('等你验收'),
   任务页的改动里有被验收的文件: changed,
   '不写意见打回：「打回修改」不能点': emptyDisabled,
-  '页面上打回后交回开发修改，改完回到卡点（第 2 次），卡片显示打回过，右栏的决定里有打回的意见': /第 2 次验收/.test(round2Text) && round2Text.includes('打回过 1 次') && railText.includes(SEND_BACK),
+  '页面上打回后交回开发修改，改完回到卡点（第 2 次），右栏的决策记录里有这次打回和意见':
+    /第 2 次验收/.test(round2Text) && railText.includes('决策记录') && railText.includes('第 1 次验收打回') && railText.includes(SEND_BACK),
   页面上通过后任务完成: task.status === 'done',
   '结论来自网页（actor 是 web），先打回后通过':
     JSON.stringify(actors) ===
@@ -243,7 +244,7 @@ const checks = {
   '390 宽度：任务列表没有横向滚动': narrowList.scrollWidth <= narrowList.innerWidth,
   '390 宽度：任务页没有横向滚动': narrowTask.scrollWidth <= narrowTask.innerWidth,
   '筛选打开时任务被通过（没有等验收的了）：还能切回显示全部': toggleLeft && allBack === 2,
-  '从「更多」提交修正：默认交给 build，交给它原来的会话，改完回到完成；右栏的决定里有这次修正，改动里有改到的文件':
+  '从「更多」提交修正：默认交给 build，交给它原来的会话，改完回到完成；右栏的决策记录里有这次修正，改动里有改到的文件':
     correctTo === 'build' &&
     correctionText.includes('第 1 次修正') &&
     correctionText.includes(CORRECTION) &&

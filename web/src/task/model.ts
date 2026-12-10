@@ -54,7 +54,7 @@ export type Decision = { node: string; at: number; ask: string; answer: string; 
 const CORRECTION: Record<TaskDetail['corrections'][number]['state'], string> = { running: '进行中', done: '完成', failed: '失败，重试后接着做', aborted: '已中止，没做完' }
 
 /**
- * 你做过的决定：回答过的提问、人在卡点上的结论、提交过的修正，按时间先后。
+ * 决策记录：回答过的提问、人在卡点上的结论、提交过的修正，按时间先后。
  * 提问和回答在 trace 里是成对的 question / answer（回答的 id 是「a.」加提问的 id）
  */
 export const decisionsOf = (t: TaskDetail): Decision[] => {

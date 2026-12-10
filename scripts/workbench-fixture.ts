@@ -6,7 +6,7 @@
 // 时间是固定的（2026-11-28 中午前后），和 scripts/web-pixels.ts 固定的时钟对得上。
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { Credentials } from '../src/credentials/store.ts'
 import { Supervisor } from '../src/runner/supervisor.ts'
 import { Store } from '../src/store/store.ts'
@@ -15,8 +15,10 @@ import { FakeExecutor } from '../tests/fake-executor.ts'
 import { CHANGES, PASS, workflow } from '../tests/helpers.ts'
 
 const MARKER = '.workbench-fixture'
-const [dir, flag, portArg] = process.argv.slice(2)
-if (dir === undefined) throw new Error('用法：workbench-fixture.ts <数据目录> [--serve <端口>]')
+const [arg, flag, portArg] = process.argv.slice(2)
+if (arg === undefined) throw new Error('用法：workbench-fixture.ts <数据目录> [--serve <端口>]')
+// 转成绝对路径：git worktree 在仓库目录里运行，相对路径会被当成相对于仓库，建错位置
+const dir = resolve(arg)
 // 只清空自己建的目录（有标记文件），或者空目录、不存在的目录：防止传错路径删掉真的数据目录
 if (existsSync(dir) && readdirSync(dir).length > 0 && !existsSync(join(dir, MARKER))) throw new Error(`${dir} 不是空目录，也不是这个脚本建的，不动它`)
 rmSync(dir, { recursive: true, force: true })

@@ -20,7 +20,7 @@ const versions = (kind: ConventionKind, items: { name: string; version: number }
 
 const clock = (t: number) => new Date(t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 
-/** 右栏平时的样子：需求、基本信息、你做过的决定 */
+/** 右栏平时的样子：需求、基本信息、决策记录 */
 export function Facts({ task }: { task: TaskDetail }) {
   const c = task.conventions
   const rows: [string, ReactNode][] = [
@@ -81,7 +81,7 @@ export function Facts({ task }: { task: TaskDetail }) {
       </InfoList>
       {decisions.length > 0 && (
         <section className="flex flex-col gap-3">
-          <h2 className="m-0 text-sm font-medium text-ink-2">你做过的决定</h2>
+          <h2 className="m-0 text-sm font-medium text-ink-2">决策记录</h2>
           {decisions.map((d, i) => (
             <div key={i} className="flex min-w-0 flex-col">
               <span className="text-xs text-ink-3">

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { WorkbenchItem } from '../src/web/workbench.ts'
 import { currentIndex, keyOf, titleOf } from '../web/src/workbench/deck.ts'
-import { changesLine, historyLine } from '../web/src/workbench/GateCard.tsx'
+import { changesLine } from '../web/src/workbench/GateCard.tsx'
 
 const question = (taskId: string, qid: string): WorkbenchItem => ({ kind: 'question', taskId, title: '导出 CSV', repo: 'r', at: 1, question: { id: qid, source: 'agent', text: '?' } })
 
@@ -36,10 +36,4 @@ test('验收卡片的改动：几个文件（含没列出的），加了几行�
   assert.equal(changesLine({ base: 'a', head: 'b', files: [f(3, 1), f(2, 0)], omitted: 0 }), '2 个文件，+5 −1')
   assert.equal(changesLine({ base: 'a', head: 'b', files: [f(1, 1)], omitted: 4 }), '5 个文件（列出的 1 个 +1 −1）', '没全列出来时，行数只算列出的')
   assert.equal(changesLine({ base: 'a', head: 'b', files: [], omitted: 0 }), '没有改动')
-})
-
-test('验收卡片的之前：打回过几次；只通过过时写验收过几次；没有时是第一次验收', () => {
-  assert.equal(historyLine([]), '第一次验收')
-  assert.equal(historyLine([{ pass: false }, { pass: true }, { pass: false }]), '打回过 2 次')
-  assert.equal(historyLine([{ pass: true }]), '验收过 1 次')
 })
