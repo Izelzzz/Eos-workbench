@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { TaskDetail } from '../api.ts'
 import { taskAction } from '../api.ts'
 import { Alert, AlertDescription, AlertTitle, Button } from '../ui/index.ts'
-import { isLive } from './model.ts'
+import { hasCard, isLive } from './model.ts'
 
 /**
  * 页头下面的提示：连接不上服务、刚做完的操作的结果；任务卡住时说明原因，并给出接着做的按钮
@@ -21,7 +21,8 @@ export function Notices({ task, notice, error, onChanged }: { task: TaskDetail; 
       setBusy(false)
     }
   }
-  const stalled = isLive(task) && !task.runnerAlive
+  // 有验收或提问卡片时不提示：处理完平台自己让任务接着跑；接不上时卡片会说，之后这里再给「继续」
+  const stalled = isLive(task) && !task.runnerAlive && !hasCard(task)
   if (error === undefined && notice === undefined && !stalled && task.failure === undefined) return null
   return (
     <div className="flex flex-col gap-3">
@@ -29,10 +30,7 @@ export function Notices({ task, notice, error, onChanged }: { task: TaskDetail; 
       {notice !== undefined && <Alert>{notice}</Alert>}
       {stalled && (
         <Alert variant="warning" className="flex flex-wrap items-center justify-between gap-3">
-          <span>
-            没有程序在运行这个任务
-            {task.question?.source === 'agent' ? '。这个提问来自上一次运行，回答后点「继续」' : ''}。
-          </span>
+          <span>没有程序在运行这个任务。</span>
           <Button size="sm" disabled={busy} onClick={() => void act('resume')}>
             {busy ? '正在继续…' : '继续'}
           </Button>

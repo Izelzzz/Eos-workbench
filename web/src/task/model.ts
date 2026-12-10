@@ -92,5 +92,7 @@ export const usageOf = (t: TaskDetail): { rows: UsageRow[]; ms: number; tokens: 
 
 /** 任务在等你：等验收、等回答 */
 export const isWaiting = (t: TaskDetail) => t.status === 'waiting_accept' || t.status === 'waiting_user'
+/** 页面上有等你处理的卡片（验收或提问）：处理完由平台让任务接着跑 */
+export const hasCard = (t: TaskDetail) => (t.status === 'waiting_accept' && t.gate?.waiting === true) || (t.status === 'waiting_user' && t.question !== undefined)
 /** 还会变的状态：页面每 2 秒刷新 */
 export const isLive = (t: TaskDetail) => t.status === 'running' || isWaiting(t)

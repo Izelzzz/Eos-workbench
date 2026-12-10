@@ -1,7 +1,7 @@
 import type { TaskDetail } from '../api.ts'
 import { GateCard } from '../workbench/GateCard.tsx'
 import { QuestionCard } from '../workbench/QuestionCard.tsx'
-import { titleOf } from './model.ts'
+import { hasCard, titleOf } from './model.ts'
 
 const repoOf = (t: TaskDetail) => (t.remote === undefined ? (t.repo.split('/').filter(Boolean).at(-1) ?? t.repo) : t.remote.name)
 
@@ -17,7 +17,8 @@ const lastAt = (t: TaskDetail, node: string | undefined) => {
  */
 export function Waiting({ task, onDone, notify }: { task: TaskDetail; onDone: (notice?: string) => void; notify: (notice: string) => void }) {
   const base = { taskId: task.id, title: titleOf(task.request), repo: repoOf(task) }
-  if (task.status === 'waiting_accept' && task.gate?.waiting === true)
+  if (!hasCard(task)) return null
+  if (task.status === 'waiting_accept' && task.gate !== undefined)
     return (
       <GateCard
         key={`${task.gate.node}-${task.gate.round}`}
@@ -28,7 +29,7 @@ export function Waiting({ task, onDone, notify }: { task: TaskDetail; onDone: (n
         place="task"
       />
     )
-  if (task.status === 'waiting_user' && task.question !== undefined)
+  if (task.question !== undefined)
     return (
       <QuestionCard
         key={task.question.id}
