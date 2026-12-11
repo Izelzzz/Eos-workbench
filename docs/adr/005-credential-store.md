@@ -131,9 +131,9 @@ flowchart LR
 
 ### 模型 key 的来源
 
-- key 属于模型服务，不属于执行器（`src/models/services.ts`）。每家模型服务有凭据名和环境变量名：DeepSeek 是凭据 `deepseek` 和环境变量 `DEEPSEEK_API_KEY`；Anthropic 是凭据 `anthropic` 和环境变量 `ANTHROPIC_API_KEY`。执行器用哪家服务，就拿哪家的 key（ADR-009「模型服务」）。
+- key 属于模型服务，不属于执行器（`src/models/services.ts`）。每家模型服务有凭据名和环境变量名：DeepSeek 是凭据 `deepseek` 和环境变量 `DEEPSEEK_API_KEY`；Anthropic 是凭据 `anthropic` 和环境变量 `ANTHROPIC_API_KEY`。在设置里添加的模型服务，key 的凭据名是 `model-service.<id>`，没有环境变量。执行器用哪家服务，就拿哪家的 key（ADR-009「模型服务」「模型设置和每次调用的去向」）。
 - 平台先读凭据存储里那条凭据，没有时才用启动时那个环境变量的值。
-- 凭据存储里有那条凭据但读不出来时（没有主密钥、换了主密钥、记录损坏），平台不退回环境变量，直接报错。默认执行器（dsh）用的服务的 key 是这样时平台不启动。原因：避免用错 key。
+- 凭据存储里有那条凭据但读不出来时（没有主密钥、换了主密钥、记录损坏），平台不退回环境变量，直接报错。默认执行器用的服务的 key 是这样时平台不启动。原因：避免用错 key。
 - 环境变量在启动时读出并从 `process.env` 删除。之后平台启动的 git、检查命令继承不到它。
 - DeepSeek 的 key 必须交给 dsh 进程：这一版 dsh 的模型服务只接受环境变量名（`apiKeyEnv`）。写进配置文件会落在磁盘上，agent 的沙箱能读到。
 - Anthropic 的 key 不交给 Claude Code 进程：交给 Claude Code 的 key，agent 的命令能从自己的环境和 Claude Code 进程的环境里读到。平台在本机起一个只听 127.0.0.1 的上游（`src/executor/claude-code-upstream.ts`），Claude Code 拿到的是这次调用的一次性令牌，上游只认登记过、没撤销的令牌，转发到模型接口时才换上真 key。
