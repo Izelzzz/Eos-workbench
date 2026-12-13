@@ -75,7 +75,8 @@ export const checkBaseUrl = (raw: string, label: string): string => {
 }
 
 /** 一家服务现在的接口地址：默认的、环境变量给的，或者环境变量的值不合法（这时不能用，不悄悄退回默认地址）。 */
-export type ServiceAddress = { kind: 'ok'; url: string; env?: string } | { kind: 'invalid'; env: string; error: string }
+/** 环境变量不合法时 invalid 带 env；选的服务不在了这类不是环境变量造成的，没有 env。 */
+export type ServiceAddress = { kind: 'ok'; url: string; env?: string } | { kind: 'invalid'; env?: string; error: string }
 
 export const serviceAddress = (s: ModelService, env: NodeJS.ProcessEnv): ServiceAddress => {
   const raw = s.baseUrlEnv === undefined ? '' : (env[s.baseUrlEnv] ?? '')
@@ -91,7 +92,7 @@ export const serviceAddress = (s: ModelService, env: NodeJS.ProcessEnv): Service
 export type ServiceState = { service: ModelService; address: ServiceAddress; key: ModelKey }
 
 /** 地址的事实（不含 key，给自检看）：主机、路径、是否本机、是不是这家的默认主机。 */
-export type AddressFacts = { kind: 'ok'; host: string; path: string; loopback: boolean; official: boolean; env?: string } | { kind: 'invalid'; env: string; error: string }
+export type AddressFacts = { kind: 'ok'; host: string; path: string; loopback: boolean; official: boolean; env?: string } | { kind: 'invalid'; env?: string; error: string }
 
 export const addressFacts = (s: ModelService, a: ServiceAddress): AddressFacts => {
   if (a.kind === 'invalid') return a

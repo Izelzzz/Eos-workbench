@@ -9,7 +9,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Conventions } from '../conventions/conventions.ts'
 import { redactDeep } from '../credentials/redact.ts'
-import type { AgentNeeds, AgentProfile, Executor, ExecutorCheck, Reply } from '../executor/types.ts'
+import type { AgentNeeds, AgentProfile, Executor, ExecutorCheck, Reply, Routing } from '../executor/types.ts'
 import { needsOf } from '../executor/types.ts'
 import { acquire } from '../runner/lock.ts'
 import type { TraceEvent } from '../trace/types.ts'
@@ -44,6 +44,8 @@ export type ChatOptions = {
   /** 模板写的执行器没有登记时返回原因：建对话时核对，没登记的名字不记进对话。不给时不核对。 */
   /** 建对话时核对模板写的执行器：没登记、或者做不到对话 agent 要的能力面（没有自带工具、接平台的 HTTP MCP）时返回原因。不给时不核对。 */
   checkExecutor?: ExecutorCheck
+  /** 平台现在的默认执行器：模板没写 executor 时，建对话时用它并记下来。不给时不记，由注册表按它的默认值定。 */
+  routing?: Routing
 }
 
 const keyOf = (id: string) => `chat/${id}`
@@ -119,8 +121,10 @@ export class Chats {
   async start(text: string, actor: ChatActor): Promise<SendResult> {
     const bad = this.invalid(text)
     if (bad !== undefined) return { ok: false, cause: 'input', error: bad }
-    // 执行器在建对话时定下：会话在那个执行器里，之后改了模板的 executor 也不换（换了就续接不上，也找不回回复）。
-    const executor = this.o.conventions.lookup()(ASSISTANT)?.template.executor
+    // 执行器在建对话时定下：会话在那个执行器里，之后改了模板的 executor 或默认执行器也不换（换了就续接不上，也找不回回复）。
+    // 模板只写了 model 时，模型名是按能改默认执行器之前的默认执行器写的，用它
+    const template = this.o.conventions.lookup()(ASSISTANT)?.template
+    const executor = template?.executor ?? (template?.model !== undefined ? this.o.routing?.previousDefault() : this.o.routing?.defaultExecutor())
     const problem = this.o.checkExecutor?.(executor, CHAT_NEEDS)
     if (problem !== undefined) return { ok: false, cause: 'config', error: `Agent 模板「${ASSISTANT}」：${problem}` }
     const id = `c${this.o.now().toString(36)}${randomBytes(4).toString('hex')}`
@@ -182,7 +186,7 @@ export class Chats {
       // 重提的对话一定已经有过回复（提议所在的那一轮有回复），不会是第一句。
       const said = target === undefined ? text : revisePrompt(target, text, this.o.redact)
       const prompt = first ? `${t.template.prompt.trimEnd()}\n\n# 用户说\n\n${said}` : said
-      const executor = this.o.chats.executorOf(id)
+      const executor = this.executorOf(id)
       return await this.call(
         id,
         seq,
@@ -307,6 +311,11 @@ export class Chats {
     return { ok: false, cause: 'upstream', error, chat: this.o.chats.summary(id)! }
   }
 
+  /** 对话的执行器：建对话时记下的；没有记下的旧对话在能改默认执行器之前的默认执行器里。 */
+  private executorOf(id: string): string | undefined {
+    return this.o.chats.executorOf(id) ?? this.o.routing?.previousDefault()
+  }
+
   /**
    * 最后一条是用户的话、后面没有结果：那次调用没做完（平台重启或进程被杀）。向执行器认领回复，认领不到就记下来。
    * 执行器出错（例如建不起来）时什么都不记、返回原因：不是"没有回复"，修好之后下一句还能认领。
@@ -315,7 +324,7 @@ export class Chats {
     const last = this.o.chats.log(id).at(-1)
     if (last?.role !== 'user') return
     const nonce = nonceOf(id, last.seq)
-    const executor = this.o.chats.executorOf(id)
+    const executor = this.executorOf(id)
     let found: Reply | undefined
     try {
       found = await this.o.executor.findReply(keyOf(id), nonce, executor)

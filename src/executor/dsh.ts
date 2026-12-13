@@ -19,8 +19,8 @@ import { zeroUsage } from '../engine/types.ts'
 import type { DeepSeekHarness as Harness, HarnessSession } from '../../vendor/dsh-sdk-client/index.ts'
 import { DeepSeekHarness } from '../../vendor/dsh-sdk-client/index.ts'
 import type { DeepSeekHarnessOptions } from '../../vendor/dsh-sdk-client/types.ts'
-import { addressValue, keyValue } from '../models/services.ts'
-import { serviceFacts, serviceItems, type ServiceFacts } from './service-health.ts'
+import { addressValue, keyValue, type ModelService } from '../models/services.ts'
+import { serviceFacts, serviceHints, serviceItems, type ServiceFacts } from './service-health.ts'
 import { AGENT_USER_ENV, asUser, type CheckUser } from '../runner/check-user.ts'
 import type { TraceEvent } from '../trace/types.ts'
 import type { ToolGroup } from '../workflow/types.ts'
@@ -447,6 +447,9 @@ export const agentEnv = (env: NodeJS.ProcessEnv, modelKey: string, baseUrl?: str
   [KEY_ENV]: modelKey,
 })
 
+/** 一个 dsh 进程服务的范围：工作目录、模型、思考强度、能力面。其中任何一项变了都要换进程。 */
+const routeOf = (spec: AgentSpec): string => `${spec.cwd}|${spec.model ?? DEFAULT_MODEL}|${spec.effort ?? ''}|${profileHash(spec.profile)}`
+
 export const sessionIdFor = (key: string): string => `session-${createHash('sha256').update(key).digest('hex').slice(0, 32)}`
 
 const usageOf = (events: LogEvent[]): Usage =>
@@ -615,7 +618,7 @@ export class DshExecutor implements Executor {
   /** 按「工作目录 + 模型路由」区分的 dsh 进程。 */
   private readonly harnesses = new Map<string, { cwd: string; h: Harness; keyId: string; ephemeral?: string }>()
   /** 本进程里已经打开（新建或续接）的会话，以及它在哪个工作目录的进程里。 */
-  private readonly open = new Map<string, { cwd: string; s: HarnessSession }>()
+  private readonly open = new Map<string, { cwd: string; s: HarnessSession; route: string }>()
   private readonly asks = new Map<string, AskHandler>()
   /** 正在关闭的进程，按工作目录：同一个 worktree 的新进程要等旧进程退出（否则会话锁还被它占着）。 */
   private readonly closing = new Map<string, Promise<unknown>>()
@@ -632,6 +635,8 @@ export class DshExecutor implements Executor {
       modelKey: () => string
       /** 模型接口地址：和 key 一样每次调用前取一次，变了就重起进程。平台总是给（模型服务的默认地址和 dsh 自己的默认地址相同，有测试核对）；不给时 dsh 用它自己的默认地址。 */
       baseUrl?: () => string
+      /** key 和地址一起取（同一次读到的模型服务，不会拿 A 家的 key 配 B 家的地址）。给了时代替 modelKey、baseUrl。 */
+      connection?: () => { key: string; baseUrl: string }
       /** 从中按白名单挑出交给 dsh 的变量；默认是平台进程的环境。 */
       env?: NodeJS.ProcessEnv
       /** 测试用：替换真正启动 dsh 进程的构造。 */
@@ -645,7 +650,7 @@ export class DshExecutor implements Executor {
   ) {}
 
   private harness(spec: AgentSpec, modelKey: string, baseUrl: string | undefined, keyId: string): Harness {
-    const route = `${spec.cwd}|${spec.model ?? DEFAULT_MODEL}|${spec.effort ?? ''}|${profileHash(spec.profile)}`
+    const route = routeOf(spec)
     let h = this.harnesses.get(route)?.h
     if (h === undefined) {
       const patch = this.materialize(spec.profile)
@@ -832,8 +837,9 @@ export class DshExecutor implements Executor {
     let modelKey: string
     let baseUrl: string | undefined
     try {
-      modelKey = this.opts.modelKey()
-      baseUrl = this.opts.baseUrl?.()
+      const c = this.opts.connection?.()
+      modelKey = c?.key ?? this.opts.modelKey()
+      baseUrl = c?.baseUrl ?? this.opts.baseUrl?.()
     } catch (e) {
       // key 被删了（或读不出来）：没有调用在跑的进程都关掉，不让它们继续拿着旧 key，再报错。
       await this.releaseIdle(() => true, spec.cwd)
@@ -847,7 +853,13 @@ export class DshExecutor implements Executor {
     // 有调用在跑的进程（例如 agent 在等用户回答）等它的调用结束后，下一次调用时再换；在那之前，同一个工作目录里并发进来的调用也还用这个旧 key 进程（不打断在跑的调用）。
     if ([...this.harnesses.values()].some(v => v.keyId !== keyId)) await this.releaseIdle(v => v.keyId !== keyId, spec.cwd)
     const known = this.open.get(id)
-    if (known !== undefined) return known.s
+    if (known !== undefined && known.route === routeOf(spec)) return known.s
+    // 同一个会话换了模型或思考强度（例如设置页上改了默认模型）：模型跟着进程，要在新的进程里续接这个会话。
+    // 先关掉这个工作目录空闲的进程，免得同一个会话同时开在两个进程里；有别的调用在跑时等下一次调用再换。
+    if (known !== undefined) {
+      if ((this.running.get(spec.cwd) ?? 0) > 1) return known.s
+      await this.releaseIdle(v => v.cwd === spec.cwd, spec.cwd)
+    }
     await this.closing.get(spec.cwd)
     const h = this.harness(spec, modelKey, baseUrl, keyId)
     let s: HarnessSession
@@ -869,7 +881,7 @@ export class DshExecutor implements Executor {
     if (set.finishReason === 'error') throw new Error(`设置权限档位失败：${set.finalResponse}`)
     // 打开会话的过程中这个 worktree 的进程被 release 了：不要把已关闭进程的会话存下来。
     if (![...this.harnesses.values()].some(v => v.h === h)) throw new Error('agent 进程在打开会话时被关闭，请重试')
-    this.open.set(id, { cwd: spec.cwd, s })
+    this.open.set(id, { cwd: spec.cwd, s, route: routeOf(spec) })
     return s
   }
 
@@ -955,6 +967,8 @@ export type DshFacts = {
   sandbox: DshSandbox
   /** 用的模型服务：key 的来源（没有 key 本身）和接口地址。 */
   service: ServiceFacts
+  /** 是不是现在的默认执行器：是时模型服务没准备好拦下平台启动。 */
+  isDefault: boolean
   /** 设置了 agent 的用户时：dsh 的入口（EOS_DSH_LAUNCHER）设没设。切换用户由入口做，没有入口时 dsh 还是平台的用户。 */
   agentUser?: { name: string; launcher: boolean }
 }
@@ -1002,7 +1016,7 @@ const installItem = (f: DshFacts): HealthItem =>
       : { name: 'dsh', status: 'fail', detail: f.install.error, fix: '改正 EOS_DSH_LAUNCHER，或去掉它直接用装好的 dsh' }
 
 export const dshHealth = (f: DshFacts): Health => ({
-  items: [...serviceItems(f.service, { strict: true, who: ' dsh 执行器' }), sandboxItem(f), installItem(f)],
+  items: [...serviceItems(f.service, { strict: f.isDefault, who: ' dsh 执行器' }), sandboxItem(f), installItem(f)],
   sandboxed: f.sandbox.backend !== 'none',
   ...(f.agentUser === undefined || f.agentUser.launcher ? {} : { agentUser: `设置了 ${AGENT_USER_ENV}，但没有设置 EOS_DSH_LAUNCHER：dsh 不会切换到 ${f.agentUser.name}，还是平台的用户` }),
 })
@@ -1023,21 +1037,18 @@ export const dshFacts = (ctx: ExecutorContext): DshFacts => {
     install: installFact(ctx),
     sandbox: dshSandbox(),
     service: serviceFacts(ctx.service(), ctx.credentialsUsable),
+    isDefault: ctx.isDefault,
     ...(ctx.agentUser === undefined ? {} : { agentUser: { name: ctx.agentUser.name, launcher: (ctx.env.EOS_DSH_LAUNCHER ?? '') !== '' } }),
   }
 }
 
 /** dsh 的错误怎么修：key 在哪设置、模型接口是哪个主机。 */
-export const FAILURE_HINTS: FailureHint[] = [
-  {
-    test: /\b401\b|unauthori[sz]ed|invalid[ _-]?api[ _-]?key|authentication/i,
-    fix: 'DeepSeek API key 无效或过期：在 Web 的「凭据」页更新 deepseek，或改启动平台的环境变量 DEEPSEEK_API_KEY 后重启平台',
-  },
-  { test: /\b402\b|insufficient[ _]balance|余额/i, fix: 'DeepSeek 账户余额不足：充值后重试' },
-  {
-    test: /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up|network|(connection|socket|other side) closed/i,
-    fix: '连不上模型服务：检查平台所在机器的网络和代理设置（能否访问 api.deepseek.com，或 EOS_MODEL_BASE_URL 指向的地址）',
-  },
+export const failureHints = (svc: ModelService): FailureHint[] => [
+  ...serviceHints(svc, {
+    auth: /\b401\b|unauthori[sz]ed|invalid[ _-]?api[ _-]?key|authentication/i,
+    balance: /\b402\b|insufficient[ _]balance|余额/i,
+    network: /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up|network|(connection|socket|other side) closed/i,
+  }),
   { test: /runtime exited|process (exited|terminated)|exited with code|SIGKILL|SIGTERM|进程(退出|崩溃)|进程.*被关闭/i, fix: 'agent 进程意外退出：直接重试；反复出现时看日志里 dsh 的报错' },
 ]
 
@@ -1047,16 +1058,21 @@ export const dsh: ExecutorKind = {
   api: 'deepseek',
   defaultService: 'deepseek',
   defaultModel: DEFAULT_MODEL,
-  failureHints: FAILURE_HINTS,
+  failureHints,
   create: ctx => {
     const bin = dshEntry(ctx.env, ctx.root)
     if (bin === undefined) throw new Error('找不到 dsh，先在仓库目录运行 npm install')
     return new DshExecutor({
       dshHome: join(ctx.dataDir, 'dsh'),
       dshBin: bin,
-      // 每起一个 dsh 进程时重新取：在 Web 上添加、替换或删除 key 后，之后起的进程就用新的
+      // 每次调用前重新取：在 Web 上添加、替换或删除 key、换了模型服务后，之后起的进程就用新的。
+      // 地址先于 key：选的服务不在了时报的是这个原因，而不是没有 key
       modelKey: () => keyValue(ctx.service()),
-      baseUrl: () => addressValue(ctx.service()),
+      connection: () => {
+        const st = ctx.service()
+        const baseUrl = addressValue(st)
+        return { key: keyValue(st), baseUrl }
+      },
       env: ctx.env,
       // dsh 以 agent 的用户运行时，会话目录只有它能读。
       ...(ctx.agentUser === undefined ? {} : { readSessionLog: readSessionLogAs(ctx.agentUser, SESSION_LOG_FILE) }),

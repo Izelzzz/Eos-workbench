@@ -233,6 +233,7 @@ test('包了遮蔽之后，失败的修法仍由那次调用的执行器给（�
     env: {},
     service: () => ({ service: BUILTIN_SERVICES[0]!, address: { kind: 'ok', url: 'https://example.invalid' }, key: { source: 'missing' } }),
     credentialsUsable: true,
+    isDefault: true,
   }
   const registry = new Executors(() => ctx)
   const ex = redacting(registry, s => s)
