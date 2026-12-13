@@ -41,6 +41,16 @@ export const parseModels = (body: unknown): string[] | undefined => {
 }
 
 const MAX_KEY_BYTES = 4096
+const MAX_LIST_BYTES = 2 * 1024 * 1024
+const MAX_MODELS = 500
+
+/** 连不上时说原因的类别（例如 ENOTFOUND、超时），不带原始文字。 */
+const connectError = (e: unknown): string => {
+  const err = e as { name?: string; cause?: { code?: unknown } }
+  if (err.name === 'TimeoutError' || err.name === 'AbortError') return '超时'
+  const code = err.cause?.code
+  return typeof code === 'string' && /^[A-Z_]{2,40}$/.test(code) ? code : '网络错误'
+}
 
 export const settingsApi = (d: SettingsDeps) => {
   const read = (): ModelSettings => d.settings.read().settings
@@ -144,12 +154,24 @@ export const settingsApi = (d: SettingsDeps) => {
     try {
       res = await (d.fetch ?? fetch)(ep.url, { headers: ep.headers(key), redirect: 'error', signal: AbortSignal.timeout(d.timeoutMs ?? 15_000) })
     } catch (e) {
-      return { ok: false, error: `连不上 ${new URL(ep.url).host}：${(e as Error).message}` }
+      // 不带原始的错误文字：请求头里有 key，fetch 的有些报错会原样带上请求头的值
+      return { ok: false, error: `连不上 ${new URL(ep.url).host}：${connectError(e)}` }
     }
-    if (res.status === 401 || res.status === 403) return { ok: false, error: `${svc.name} 拒绝了这个 key（HTTP ${res.status}）：换一个有效的 key` }
-    if (!res.ok) return { ok: false, error: `${svc.name} 的模型列表接口返回 HTTP ${res.status}：连接正常，但列不出模型，可以手填模型名`, connected: true }
-    const models = parseModels(await res.json().catch(() => undefined))
-    return models === undefined ? { ok: false, error: `${svc.name} 的模型列表认不出来：连接正常，可以手填模型名`, connected: true } : { ok: true, models }
+    const drop = () => void res.body?.cancel().catch(() => undefined)
+    if (res.status === 401 || res.status === 403) return (drop(), { ok: false, error: `${svc.name} 拒绝了这个 key（HTTP ${res.status}）：换一个有效的 key` })
+    // 只有「没有这个接口」算连上了：地址写错、服务出错、限流都算失败
+    if (res.status === 404 || res.status === 405)
+      return (drop(), { ok: false, error: `${svc.name} 没有模型列表接口（HTTP ${res.status}）：key 能不能用要在调用时才知道，模型名要手填`, connected: true })
+    if (!res.ok) return (drop(), { ok: false, error: `${svc.name} 的模型列表接口返回 HTTP ${res.status}` })
+    if (Number(res.headers.get('content-length') ?? 0) > MAX_LIST_BYTES) return (drop(), { ok: false, error: `${svc.name} 的模型列表太大`, connected: true })
+    const text = await res.text().catch(() => '')
+    let models: string[] | undefined
+    try {
+      models = text.length > MAX_LIST_BYTES ? undefined : parseModels(JSON.parse(text))
+    } catch {
+      models = undefined
+    }
+    return models === undefined ? { ok: false, error: `${svc.name} 的模型列表认不出来：连接正常，可以手填模型名`, connected: true } : { ok: true, models: models.slice(0, MAX_MODELS) }
   }
 
   const str = (body: Record<string, unknown>, k: string): string | undefined => (typeof body[k] === 'string' ? (body[k] as string) : undefined)
@@ -197,7 +219,7 @@ export const settingsApi = (d: SettingsDeps) => {
         if (svc === undefined) return [404, { ok: false, error: '没有这家模型服务' }]
         if (value === undefined || value === '') return [400, { ok: false, error: '需要 key' }]
         if (Buffer.byteLength(value) > MAX_KEY_BYTES) return [400, { ok: false, error: 'key 太长' }]
-        if (/\s/.test(value)) return [400, { ok: false, error: 'key 里不能有空白' }]
+        if (/[\s\p{Cc}]/u.test(value)) return [400, { ok: false, error: 'key 里不能有空白和控制字符' }]
         const r = d.credentials.put(LOCAL_OWNER, svc.credential, 'api-key', value)
         return r.ok ? [200, { ok: true }] : [d.credentials.usable ? 400 : 409, r]
       }
@@ -206,6 +228,8 @@ export const settingsApi = (d: SettingsDeps) => {
         if (svc === undefined) return [404, { ok: false, error: '没有这家模型服务' }]
         return d.credentials.delete(LOCAL_OWNER, svc.credential) ? [200, { ok: true }] : [404, { ok: false, error: '凭据存储里没有这家的 key' }]
       }
+      case '/api/settings/models':
+        return modelsFor(str(body, 'executor') ?? '')
       case '/api/settings/test': {
         const svc = serviceById(str(body, 'service'))
         if (svc === undefined) return [404, { ok: false, error: '没有这家模型服务' }]

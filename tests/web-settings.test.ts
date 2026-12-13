@@ -132,8 +132,9 @@ test('测试连接：按接口类型列模型，用平台持有的 key；key 被
     assert.ok(!denied.text.includes(ENV_KEY))
     assert.deepEqual(s.seen[1], { url: 'https://api.anthropic.com/v1/models?limit=1000', headers: { 'x-api-key': ENV_KEY, 'anthropic-version': '2023-06-01' } })
     // 执行器的模型下拉：按它现在用的服务列
-    assert.deepEqual((await s.get<ModelListResponse>('/api/settings/models?executor=x')).body, { ok: true, models: ['m-a', 'm-b'] })
-    assert.equal((await s.get<ModelListResponse>('/api/settings/models?executor=nope')).status, 404)
+    assert.deepEqual((await s.post<ModelListResponse>('/api/settings/models', { executor: 'x' })).body, { ok: true, models: ['m-a', 'm-b'] })
+    assert.equal((await s.post<ModelListResponse>('/api/settings/models', { executor: 'nope' })).status, 404)
+    assert.equal((await s.post('/api/settings/models', { executor: 'x' }, 'https://evil.example')).status, 403, '用平台的 key 发请求的接口都要同源')
   } finally {
     await s.close()
   }
@@ -208,4 +209,26 @@ test('列模型的地址：DeepSeek 去掉 /anthropic 后接 /models，Anthropic
   assert.equal(modelsEndpoint({ ...ds, api: 'anthropic' }, 'https://gw.example').url, 'https://gw.example/v1/models?limit=1000')
   assert.deepEqual(parseModels({ data: [{ id: 'b' }, { id: 'a' }, { x: 1 }, { id: 'a' }] }), ['a', 'b'])
   assert.equal(parseModels({ models: [] }), undefined)
+})
+
+test('测试连接的报错不带 key：fetch 把请求头的值写进报错时也不回显；key 里不能有控制字符；只有 404、405 算连上了', async () => {
+  let mode = 'throw'
+  const s = await serve(() => {
+    if (mode === 'throw') throw new TypeError(`Headers.append: "Bearer ${STORED}" is an invalid header value.`)
+    return new Response('{}', { status: mode === '404' ? 404 : 502 })
+  })
+  try {
+    assert.equal((await s.post('/api/settings/key', { service: 'deepseek', value: 'sk-abc\u0000def' })).status, 400)
+    assert.ok(s.credentials.put(LOCAL_OWNER, 'deepseek', 'api-key', STORED).ok)
+    const thrown = await s.post<ModelListResponse>('/api/settings/test', { service: 'deepseek' })
+    assert.ok(!thrown.text.includes(STORED), thrown.text)
+    assert.deepEqual(thrown.body, { ok: false, error: '连不上 api.deepseek.com：网络错误' })
+    mode = '502'
+    assert.deepEqual((await s.post<ModelListResponse>('/api/settings/test', { service: 'deepseek' })).body, { ok: false, error: 'DeepSeek 的模型列表接口返回 HTTP 502' })
+    mode = '404'
+    const missing = (await s.post<ModelListResponse>('/api/settings/test', { service: 'deepseek' })).body
+    assert.equal(missing.ok === false && missing.connected, true)
+  } finally {
+    await s.close()
+  }
 })

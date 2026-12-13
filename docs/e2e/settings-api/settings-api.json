@@ -1,0 +1,160 @@
+{
+  "at": "2026-12-13T02:33:20.794Z",
+  "keyInResponses": false,
+  "listedModels": true,
+  "steps": [
+    {
+      "step": "没有 key 时测试连接",
+      "status": 200,
+      "body": {
+        "ok": false,
+        "error": "没有可用的 DeepSeek API key：凭据存储里没有 deepseek，也没有设置 DEEPSEEK_API_KEY"
+      }
+    },
+    {
+      "step": "保存 key",
+      "status": 200,
+      "body": {
+        "ok": true
+      }
+    },
+    {
+      "step": "测试连接（真实 DeepSeek 列模型接口）",
+      "status": 200,
+      "body": {
+        "ok": true,
+        "models": [
+          "deepseek-flash",
+          "deepseek-v4-pro"
+        ]
+      }
+    },
+    {
+      "step": "给执行器列模型",
+      "status": 200,
+      "body": {
+        "ok": true,
+        "models": [
+          "deepseek-flash",
+          "deepseek-v4-pro"
+        ]
+      }
+    },
+    {
+      "step": "改默认模型",
+      "status": 200,
+      "body": {
+        "ok": true
+      }
+    },
+    {
+      "step": "总览",
+      "status": 200,
+      "body": {
+        "apis": [
+          {
+            "api": "deepseek",
+            "label": "DeepSeek"
+          },
+          {
+            "api": "anthropic",
+            "label": "Anthropic"
+          }
+        ],
+        "services": [
+          {
+            "id": "deepseek",
+            "name": "DeepSeek",
+            "api": "deepseek",
+            "apiLabel": "DeepSeek",
+            "baseUrl": "https://api.deepseek.com/anthropic",
+            "builtin": true,
+            "key": {
+              "kind": "saved",
+              "updatedAt": 1797129199429
+            },
+            "usedBy": [
+              "dsh"
+            ]
+          },
+          {
+            "id": "anthropic",
+            "name": "Anthropic",
+            "api": "anthropic",
+            "apiLabel": "Anthropic",
+            "baseUrl": "https://api.anthropic.com",
+            "builtin": true,
+            "key": {
+              "kind": "none"
+            },
+            "usedBy": [
+              "claude-code"
+            ]
+          }
+        ],
+        "defaultExecutor": "dsh",
+        "executors": [
+          {
+            "name": "dsh",
+            "api": "deepseek",
+            "service": "deepseek",
+            "model": "deepseek-v4-pro",
+            "ownModel": "deepseek-flash",
+            "isDefault": true,
+            "usable": true,
+            "health": [],
+            "roles": [
+              {
+                "template": "assistant",
+                "executor": "dsh",
+                "inherited": true,
+                "workflows": []
+              },
+              {
+                "template": "developer",
+                "executor": "dsh",
+                "inherited": true,
+                "workflows": [
+                  "standard"
+                ]
+              },
+              {
+                "template": "improver",
+                "executor": "dsh",
+                "inherited": true,
+                "workflows": []
+              },
+              {
+                "template": "reviewer",
+                "executor": "dsh",
+                "inherited": true,
+                "workflows": [
+                  "standard"
+                ]
+              },
+              {
+                "template": "spec-writer",
+                "executor": "dsh",
+                "inherited": true,
+                "workflows": [
+                  "standard"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "claude-code",
+            "api": "anthropic",
+            "service": "anthropic",
+            "model": "claude-sonnet-5-5",
+            "ownModel": "claude-sonnet-5-5",
+            "isDefault": false,
+            "usable": false,
+            "health": [],
+            "roles": []
+          }
+        ]
+      }
+    }
+  ]
+}

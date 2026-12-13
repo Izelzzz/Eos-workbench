@@ -121,7 +121,7 @@ flowchart TB
 |---|---|
 | `GET /api/settings` | 每家服务的地址、接口类型、key 的状态（已保存、来自环境变量、没有、读不出来，不含值）、哪些执行器在用；每个执行器用哪家、默认模型、能不能用、自检、哪些 Agent 模板在用它、在哪些工作流里 |
 | `POST /api/settings/key`、`/key/delete` | 填写、更换、删除一家服务的 key（存进凭据存储，接口不回显） |
-| `POST /api/settings/test`、`GET /api/settings/models` | 测试连接：用平台持有的 key 向那家服务列模型（DeepSeek 是去掉 `/anthropic` 后的 `/models`，Anthropic 是 `/v1/models`），不跟随重定向。也是模型下拉的来源；列不出时页面让人手填 |
+| `POST /api/settings/test`、`/models` | 测试连接、列出一个执行器能用的模型：用平台持有的 key 向那家服务列模型（DeepSeek 是去掉 `/anthropic` 后的 `/models`，Anthropic 是 `/v1/models`），不跟随重定向。报错不带 fetch 的原始文字（里面可能有请求头的值）。服务没有列表接口（404、405）时返回 `connected`，模型名要手填 |
 | `POST /api/settings/default`、`/executor`、`/service`、`/service/delete` | 改默认执行器；改一个执行器用哪家和默认模型；添加、删除模型服务（删服务同时删它的 key） |
 
 平台把现在的默认值交给注册表、runner 和对话 agent（`Routing`：`defaultExecutor`、`defaultModel`、`previousDefault`），每次调用时取：

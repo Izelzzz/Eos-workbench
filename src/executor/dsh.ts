@@ -1032,10 +1032,14 @@ const installFact = (ctx: ExecutorContext): DshFacts['install'] => {
   }
 }
 
+/** 沙箱探测要起子进程（同步，最多十几秒）：一个平台进程里只探测一次，设置页每次打开不再重探。 */
+let sandboxProbe: DshSandbox | undefined
+const probedSandbox = (): DshSandbox => (sandboxProbe ??= dshSandbox())
+
 export const dshFacts = (ctx: ExecutorContext): DshFacts => {
   return {
     install: installFact(ctx),
-    sandbox: dshSandbox(),
+    sandbox: probedSandbox(),
     service: serviceFacts(ctx.service(), ctx.credentialsUsable),
     isDefault: ctx.isDefault,
     ...(ctx.agentUser === undefined ? {} : { agentUser: { name: ctx.agentUser.name, launcher: (ctx.env.EOS_DSH_LAUNCHER ?? '') !== '' } }),

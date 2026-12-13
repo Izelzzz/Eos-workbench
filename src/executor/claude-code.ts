@@ -698,7 +698,11 @@ export const installFact = (root: string, platform: string = process.platform, a
   }
 }
 
-export const claudeCodeFacts = (ctx: ExecutorContext, landlock: () => LandlockEnforcement = landlockProbe): ClaudeCodeFacts => {
+/** Landlock 探测要起子进程：一个平台进程里只探测一次（设置页每次打开都要自检）。 */
+let landlockOnce: LandlockEnforcement | undefined
+const probedLandlock = (): LandlockEnforcement => (landlockOnce ??= landlockProbe())
+
+export const claudeCodeFacts = (ctx: ExecutorContext, landlock: () => LandlockEnforcement = probedLandlock): ClaudeCodeFacts => {
   return {
     install: installFact(ctx.root),
     landlock: landlock(),

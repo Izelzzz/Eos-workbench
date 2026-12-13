@@ -877,11 +877,7 @@ export const createWebServer = (o: {
       if (url.pathname === '/api/workflows') return json(res, 200, workflows())
       if (url.pathname === '/api/conventions') return json(res, 200, conventions())
       if (url.pathname === '/api/credentials') return json(res, 200, credentialList())
-      if (url.pathname === '/api/settings' || url.pathname === '/api/settings/models') {
-        if (o.settings === undefined) return json(res, 503, { error: '这个服务没有配置模型设置' })
-        if (url.pathname === '/api/settings') return json(res, 200, o.settings.get())
-        return json(res, ...(await o.settings.modelsFor(url.searchParams.get('executor') ?? '')))
-      }
+      if (url.pathname === '/api/settings') return o.settings === undefined ? json(res, 503, { error: '这个服务没有配置模型设置' }) : json(res, 200, o.settings.get())
       if (url.pathname === '/api/forge-apps') return json(res, 200, forgeApps(req))
       if (url.pathname === APP_CALLBACK || url.pathname === USER_CALLBACK) {
         const location = url.pathname === APP_CALLBACK ? await appCallback(url) : await userCallback(url)
