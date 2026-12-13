@@ -180,7 +180,11 @@ test('添加模型服务、给执行器选它和默认模型、设默认执行�
     assert.equal((await s.post('/api/settings/service/delete', { id: 'deepseek' })).status, 400)
     assert.deepEqual((await s.post('/api/settings/executor', { executor: 'x', service: null, model: null })).body, { ok: true })
     assert.deepEqual((await s.post('/api/settings/service/delete', { id })).body, { ok: true })
-    assert.equal(s.credentials.list(LOCAL_OWNER).some(c => c.name.startsWith('model-service.')), false, '服务删了，key 也删了')
+    assert.equal(
+      s.credentials.list(LOCAL_OWNER).some(c => c.name.startsWith('model-service.')),
+      false,
+      '服务删了，key 也删了',
+    )
   } finally {
     await s.close()
   }

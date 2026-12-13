@@ -72,7 +72,9 @@ export const settingsApi = (d: SettingsDeps) => {
       const t = lookup(row.name)?.template
       if (t === undefined) return []
       const executor = t.executor ?? (t.model !== undefined ? first : def)
-      return [{ template: row.name, executor, ...(t.executor === undefined ? { inherited: true } : {}), ...(t.model === undefined ? {} : { model: t.model }), workflows: workflows.get(row.name) ?? [] }]
+      return [
+        { template: row.name, executor, ...(t.executor === undefined ? { inherited: true } : {}), ...(t.model === undefined ? {} : { model: t.model }), workflows: workflows.get(row.name) ?? [] },
+      ]
     })
   }
 
@@ -95,10 +97,12 @@ export const settingsApi = (d: SettingsDeps) => {
         ...(st.address.kind === 'invalid' ? { addressError: st.address.error } : {}),
         builtin: BUILTIN_SERVICES.some(b => b.id === svc.id),
         key: keyStatus(svc),
-        usedBy: d.executors.filter(e => {
-          const c = serviceFor(e, s)
-          return c.ok && c.service.id === svc.id
-        }).map(e => e.name),
+        usedBy: d.executors
+          .filter(e => {
+            const c = serviceFor(e, s)
+            return c.ok && c.service.id === svc.id
+          })
+          .map(e => e.name),
       }
     }
     return {
@@ -172,7 +176,8 @@ export const settingsApi = (d: SettingsDeps) => {
         const name = str(body, 'name')
         const api = str(body, 'api')
         const baseUrl = str(body, 'baseUrl')
-        if (name === undefined || baseUrl === undefined || !(MODEL_APIS as readonly string[]).includes(api ?? '')) return [400, { ok: false, error: `需要 name、baseUrl 和 api（${MODEL_APIS.join('、')}）` }]
+        if (name === undefined || baseUrl === undefined || !(MODEL_APIS as readonly string[]).includes(api ?? ''))
+          return [400, { ok: false, error: `需要 name、baseUrl 和 api（${MODEL_APIS.join('、')}）` }]
         const id = newServiceId()
         const r = d.settings.update(s => addService(s, { id, name, api: api as ModelApi, baseUrl }))
         return r.ok ? [200, { ok: true, id }] : [400, { ok: false, error: r.error }]
