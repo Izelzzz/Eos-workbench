@@ -82,6 +82,8 @@ export type TaskDetail = {
   trace: Span
   /** 任务创建时的工作流快照画成的流程图（阶段画板用） */
   graph: FlowGraph
+  /** 产出：工作流要求各阶段交出的文件（file 检查），按阶段的顺序 */
+  outputs: { node: string; path: string; sections: string[] }[]
   /** 有 runner 进程正在跑这个任务（看锁文件）。为 false 时回答对话尽头的问题后需要 resume。 */
   runnerAlive: boolean
   /** 创建任务时用的团队约定版本（第 1 块之前创建的任务没有）。 */

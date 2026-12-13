@@ -1,0 +1,114 @@
+{
+  "ok": true,
+  "base": "http://127.0.0.1:4610",
+  "hashes": [
+    "#/tasks/t-0142",
+    "#/tasks/t-0147",
+    "#/tasks/t-0149"
+  ],
+  "widths": [
+    1920,
+    1440,
+    1024,
+    390
+  ],
+  "errors": [],
+  "shots": [
+    {
+      "file": "__tasks_t-0142-light-1920.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0147-light-1920.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0149-light-1920.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0142-light-1440.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0147-light-1440.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0149-light-1440.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0142-light-1024.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0147-light-1024.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0149-light-1024.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0142-light-390.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0147-light-390.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0149-light-390.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0142-dark-1920.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0147-dark-1920.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0149-dark-1920.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0142-dark-1440.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0147-dark-1440.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0149-dark-1440.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0142-dark-1024.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0147-dark-1024.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0149-dark-1024.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0142-dark-390.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0147-dark-390.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t-0149-dark-390.png",
+      "problems": []
+    }
+  ]
+}
