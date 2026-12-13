@@ -73,7 +73,7 @@ const snap = async (name: string) => page.screenshot({ path: join(OUT, `${String
 await page.goto(`${base}/#/tasks`)
 await page.getByRole('link', { name: '新建任务' }).click()
 await page.getByRole('form', { name: '新建任务' }).waitFor()
-await page.getByPlaceholder(/path\/to\/your\/repo/).fill(REPO)
+await page.getByRole('form', { name: '新建任务' }).locator('input[required]').first().fill(REPO)
 await page.locator('.new-task select').selectOption('feature')
 await page.locator('.new-task textarea').fill(REQUEST)
 await snap('new-task')

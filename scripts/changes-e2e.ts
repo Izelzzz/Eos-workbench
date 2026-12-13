@@ -73,7 +73,7 @@ page.on('console', (m: any) => {
 try {
   await page.goto(`${base}/#/new`)
   await page.getByRole('form', { name: '新建任务' }).waitFor()
-  await page.getByPlaceholder(/path\/to\/your\/repo/).fill(REPO)
+  await page.getByRole('form', { name: '新建任务' }).locator('input[required]').first().fill(REPO)
   await page.locator('.new-task select').selectOption('standard')
   await page.locator('.new-task textarea').fill(REQUEST)
   await page.getByRole('button', { name: '创建并开始' }).click()
