@@ -125,8 +125,9 @@ export const buildTrace = (task: Task, trace: { call: string; event: TraceEvent 
     children.sort(byStart)
     const round = entry?.round ?? (pending !== undefined ? task.dialog?.round : undefined)
     const usage = entry?.usage ?? sumUsage(children)
-    // 调用开始时记下的执行器和模型（记录之前的 trace 没有）：还没结束的调用也能说出由谁在跑
-    const begun = events.find(e => e.kind === 'call_start')
+    // 调用开始时记下的执行器和模型（记录之前的 trace 没有）：还没结束的调用也能说出由谁在跑。
+    // 用最后一条带执行器的：失败后重试会再记一条（可能换了执行器或模型），执行器自己记的 call_start 不带执行器
+    const begun = events.filter((e): e is Extract<TraceEvent, { kind: 'call_start' }> => e.kind === 'call_start' && e.executor !== undefined).at(-1)
     const model = entry?.model ?? begun?.model ?? children.find(c => c.model !== undefined)?.model
     // 再早的 trace：角色写明了执行器时用它；没写（用默认执行器）时要等回复回来才知道名字
     const executor = entry?.executor ?? begun?.executor ?? task.workflow.roles[info.role]?.executor

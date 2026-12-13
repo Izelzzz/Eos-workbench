@@ -77,7 +77,15 @@ export function TaskPage({ route }: { route: TaskRoute }) {
     if (at === undefined) return
     setOpen(prev => new Set([...prev, at.call]))
     setStep(at.step)
-    requestAnimationFrame(() => document.querySelector(`[data-${at.step === undefined ? 'call' : 'step'}="${CSS.escape(target!)}"]`)?.scrollIntoView())
+    // 展开调用、换阶段要等 React 提交：元素出来之前每帧再找一次，最多约 1 秒
+    const selector = `[data-${at.step === undefined || at.step === at.call ? 'call' : 'step'}="${CSS.escape(target!)}"]`
+    let tries = 60
+    const scroll = () => {
+      const el = document.querySelector(selector)
+      if (el !== null) el.scrollIntoView()
+      else if (--tries > 0) requestAnimationFrame(scroll)
+    }
+    requestAnimationFrame(scroll)
   }, [task, route.node, route.call, route.step, target])
 
   if (task === undefined) return <p className="m-0 px-4 py-5 text-ink-2 md:px-10 md:py-8">{error === undefined ? '加载中…' : `${error}（自动重试中）`}</p>
@@ -96,7 +104,11 @@ export function TaskPage({ route }: { route: TaskRoute }) {
     if (next.has(call)) next.delete(call)
     else next.add(call)
     setOpen(next)
-    write({ ...(node === undefined ? {} : { node }), ...(next.has(call) ? { call } : {}) })
+    // 右栏还开着一步时地址保留它（和它所在的调用）；收起的正是那一步所在的调用时，右栏回到基本信息
+    const stepCall = step === undefined ? undefined : locate(task.trace, step)?.call
+    if (stepCall === call && !next.has(call)) setStep(undefined)
+    const keep = stepCall !== undefined && (stepCall !== call || next.has(call)) ? { call: stepCall, step: step! } : next.has(call) ? { call } : {}
+    write({ ...(node === undefined ? {} : { node }), ...keep })
   }
   const pickStep = (id: string, call: string) => {
     setStep(id)

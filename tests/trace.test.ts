@@ -207,3 +207,20 @@ test('a call still in flight shows the executor and model recorded when it start
   const c3 = all(root).find(s => s.id === 'c3')!
   assert.deepEqual([c3.executor, c3.model], ['dsh', 'deepseek-pro'])
 })
+
+test('a call retried after a failure shows the executor and model of the latest start that names them, not the first', () => {
+  const log = fixture.task.log.filter(e => !(e.type === 'call' && e.call === 'c3'))
+  const pending = { id: 'c3', node: 'review', role: 'reviewer', purpose: 'critique', prompt: 'p', session: 'review' }
+  const first = fixture.trace.findIndex(r => r.call === 'c3' && r.event.kind === 'call_start')
+  const start = fixture.trace[first]! as { call: string; event: Extract<TraceEvent, { kind: 'call_start' }> }
+  const trace = [
+    ...fixture.trace.slice(0, first),
+    { call: 'c3', event: { ...start.event, executor: 'dsh', model: 'deepseek-pro' } },
+    { call: 'c3', event: { kind: 'call_start' as const, t: start.event.t + 1 } }, // 执行器自己记的，不带执行器
+    { call: 'c3', event: { kind: 'call_start' as const, t: start.event.t + 2, executor: 'claude-code', model: 'claude-sonnet' } }, // 重试
+    ...fixture.trace.slice(first + 1),
+  ]
+  const root = buildTrace({ ...fixture.task, log, status: 'running', pending } as unknown as Task, trace)
+  const c3 = all(root).find(s => s.id === 'c3')!
+  assert.deepEqual([c3.executor, c3.model], ['claude-code', 'claude-sonnet'])
+})

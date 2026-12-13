@@ -19,6 +19,10 @@ export type Row = {
   /** 输入加输出的 token；检查没有 */
   tokens?: number
   steps: Step[]
+  /** 不是调用或检查，是阶段上记下的一件事（验收结论、修正、说明、流程里的提问和回答）：一个时刻，没有步骤，点它看详情 */
+  instant?: boolean
+  /** 流程里的提问：从提问到回答（还没回答时到现在）等你的那段时间；unanswered 是还没回答 */
+  wait?: { start: number; end: number; unanswered: boolean }
 }
 
 export type RoundResult = '进行中' | '等你回答' | '没通过' | '完成'
@@ -63,7 +67,8 @@ const rowOf = (s: Span, now: number): Row => {
   return {
     span: s,
     who: s.kind === 'check' ? '检查' : (s.meta['角色'] ?? s.name.split(' · ')[0]!),
-    what: s.kind === 'check' ? s.name.replace(/^平台检查( · 第 \d+ 轮)? · /, '') : firstLine(s.output) || (s.meta['用途'] ?? s.name),
+    // 检查的名字是「平台检查（· 第 N 轮）· 通过 / 没有通过」，还在跑的检查没有结果那一段
+    what: s.kind === 'check' ? s.name.replace(/^平台检查( · 第 \d+ 轮)?( · )?/, '') || '进行中' : firstLine(s.output) || (s.meta['用途'] ?? s.name),
     start: s.start,
     end: endOf(s, now),
     failed: s.status === 'error',
@@ -72,19 +77,49 @@ const rowOf = (s: Span, now: number): Row => {
   }
 }
 
-/** 这一轮的结果：还在等你、还在跑；否则看最后一行（通常是检查）有没有通过 */
-const resultOf = (rows: Row[]): RoundResult =>
-  rows.some(r => r.span.status === 'waiting') ? '等你回答' : rows.some(r => r.span.status === 'running') ? '进行中' : rows.at(-1)?.failed === true ? '没通过' : '完成'
+const INSTANT: Partial<Record<Span['kind'], string>> = { note: '说明', question: '提问', answer: '回答' }
+
+/** 阶段上记下的一件事：验收结论、修正、说明的名字本身就是内容；流程里的提问和回答看它的文字 */
+const instantOf = (s: Span, answers: Span[], now: number): Row => {
+  const qid = s.id.slice(s.id.lastIndexOf('.') + 1)
+  const answered = answers.find(a => a.id.endsWith(`.a.${qid}`))?.start
+  const until = s.kind === 'question' ? (answered ?? now) : s.start
+  return {
+    span: s,
+    who: INSTANT[s.kind] ?? s.kind,
+    what: s.kind === 'note' ? s.name : firstLine(s.output) || s.name,
+    start: s.start,
+    end: until,
+    failed: false,
+    steps: [],
+    instant: true,
+    ...(s.kind === 'question' ? { wait: { start: s.start, end: until, unanswered: answered === undefined } } : {}),
+  }
+}
+
+/** 这一轮的结果：还在等你、还在跑；否则看最后一次调用或检查有没有通过 */
+const resultOf = (rows: Row[]): RoundResult => {
+  const work = rows.filter(r => r.instant !== true)
+  if (rows.some(r => r.span.status === 'waiting' || r.wait?.unanswered === true)) return '等你回答'
+  return work.some(r => r.span.status === 'running') ? '进行中' : work.at(-1)?.failed === true ? '没通过' : '完成'
+}
 
 /**
  * 一个阶段分成几轮：
  * - 对话节点的调用和检查记着第几轮（meta 的「轮次」），按它分；别的节点上的「轮次」是修正、验收的第几次，不用；
  * - 别的节点按「进来了几次」分：把整个任务的调用和检查按时间排好，这个阶段连续的一段算一轮，中间夹着别的阶段（例如被打回来）就是新的一轮。
- * 提问、回答这类不属于某次调用的，归到它开始时所在的那一轮
+ * 阶段上记下的事（验收结论、修正、说明、流程里的提问和回答）归到它发生时所在的那一轮；阶段上只有这些（例如人验收的卡点）时算一轮
  */
 export const roundsOf = (node: Span, root: Span, now: number): Round[] => {
   const rows = node.children.filter(isRow).sort((a, b) => a.start - b.start)
-  if (rows.length === 0) return []
+  const others = node.children.filter(c => !isRow(c)).sort((a, b) => a.start - b.start)
+  const answers = others.filter(c => c.kind === 'answer')
+  if (rows.length === 0) {
+    if (others.length === 0) return []
+    const mine = others.map(o => instantOf(o, answers, now))
+    const start = Math.min(...mine.map(r => r.start))
+    return [{ n: 1, result: resultOf(mine), start, end: Math.max(start + 1, ...mine.map(r => r.end)), rows: mine }]
+  }
   // 只有对话节点的轮次是这个阶段自己的：修正、卡点打回后的修改也记着轮次，但那是修正、验收的第几次
   const byRound = node.meta['类型'] === '对话节点' && rows.some(r => r.meta['轮次'] !== undefined)
   const keyOf = new Map<string, number>()
@@ -109,9 +144,13 @@ export const roundsOf = (node: Span, root: Span, now: number): Round[] => {
       keyOf.set(s.id, visit)
     }
   }
+  // 阶段上记下的事：归到在它之前最近开始的那一行所在的一轮；比所有行都早的归到第一轮
+  for (const o of others) keyOf.set(o.id, keyOf.get(rows.filter(r => r.start <= o.start).at(-1)?.id ?? rows[0]!.id)!)
   const keys = [...new Set(rows.map(r => keyOf.get(r.id)!))].sort((a, b) => a - b)
   return keys.map((k, i) => {
-    const mine = rows.filter(r => keyOf.get(r.id) === k).map(r => rowOf(r, now))
+    const mine = [...rows.filter(r => keyOf.get(r.id) === k).map(r => rowOf(r, now)), ...others.filter(o => keyOf.get(o.id) === k).map(o => instantOf(o, answers, now))].sort(
+      (a, b) => a.start - b.start,
+    )
     const start = Math.min(...mine.map(r => r.start))
     const end = Math.max(...mine.map(r => r.end), ...mine.flatMap(r => r.steps.map(s => s.end)))
     return { n: byRound ? k : i + 1, result: resultOf(mine), start, end: Math.max(end, start + 1), rows: mine }
@@ -121,7 +160,12 @@ export const roundsOf = (node: Span, root: Span, now: number): Round[] => {
 /** 地址里的调用、步骤在哪个阶段、哪次调用里：给直达用 */
 export const locate = (root: Span, id: string): { node: string; call: string; step?: string } | undefined => {
   for (const n of root.children)
-    for (const r of n.children.filter(isRow)) {
+    for (const r of n.children) {
+      // 阶段上记下的事没有步骤：它自己既是那一行，也是选中的那一步
+      if (!isRow(r)) {
+        if (r.id === id) return { node: n.id, call: r.id, step: r.id }
+        continue
+      }
       if (r.id === id) return { node: n.id, call: r.id }
       const hit = (s: Span): boolean => s.id === id || s.children.some(hit)
       if (r.children.some(hit)) return { node: n.id, call: r.id, step: id }

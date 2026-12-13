@@ -90,6 +90,7 @@ function CallRow({
   picked: string | undefined
   onPick: (step: string, call: string) => void
 }) {
+  if (row.instant === true) return <InstantRow row={row} from={from} total={total} picked={picked === row.span.id} onPick={() => onPick(row.span.id, row.span.id)} />
   const by = runner(row.span)
   return (
     <li data-call={row.span.id} data-row-kind={row.span.kind} className="border-t border-line last:border-b">
@@ -135,6 +136,28 @@ function StepRow({ step, from, total, picked, onPick }: { step: Step; from: numb
         </span>
         <Bar start={step.start} end={step.end} from={from} total={total} className={step.span.status === 'error' ? 'bg-destructive' : BAR[step.kind]} />
         <span className="w-28 flex-none pr-2 text-right text-ink-3 tabular-nums">{ms <= 0 ? '' : step.wait !== undefined ? `等了 ${spanText(ms)}` : spanText(ms)}</span>
+      </Button>
+    </li>
+  )
+}
+
+/** 阶段上记下的一件事（验收结论、修正、说明、流程里的提问和回答）：一行，没有步骤，点它右栏看详情。流程里的提问画出等你回答的那段时间 */
+function InstantRow({ row, from, total, picked, onPick }: { row: Row; from: number; total: number; picked: boolean; onPick: () => void }) {
+  const ms = row.end - row.start
+  return (
+    <li data-call={row.span.id} data-row-kind={row.span.kind} className="border-t border-line last:border-b">
+      <Button
+        variant="ghost"
+        aria-pressed={picked}
+        onClick={onPick}
+        className={cn('h-auto w-full justify-start gap-3 rounded-control px-0 py-2.5 text-left font-normal', picked && 'bg-fill text-ink')}
+      >
+        <span className="flex min-w-0 flex-none items-center gap-2 pl-5.5 max-sm:flex-1 sm:w-64">
+          <span className={cn('w-18 flex-none truncate text-ink-3', row.span.kind === 'question' && 'text-accent')}>{row.who}</span>
+          <span className="min-w-0 truncate text-ink">{row.what}</span>
+        </span>
+        <Bar start={row.start} end={row.end} from={from} total={total} className={row.wait !== undefined ? 'bg-accent' : 'bg-ink-3'} />
+        <span className="w-28 flex-none text-right text-sm text-ink-3 tabular-nums">{row.wait !== undefined && ms > 0 ? `等了 ${spanText(ms)}` : ''}</span>
       </Button>
     </li>
   )

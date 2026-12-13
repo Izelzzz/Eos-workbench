@@ -102,3 +102,29 @@ test('直达：调用找到它的阶段；步骤找到它的阶段和调用；�
   assert.equal(locate(root, 'nope'), undefined)
   assert.equal(findSpan(root, step.id), step)
 })
+
+test('阶段上记下的事（验收结论、修正、流程里的提问和回答）按时间归到所在的那一轮，是一行；只有这些的阶段（人验收的卡点）也算一轮', () => {
+  const note = (id: string, t: number, name: string) => s(id, 'note', t, t, { name })
+  const gate = s('accept', 'node', 10, 30, { meta: { 类型: '卡点' } }, [note('accept.decision1', 10, '第 1 次验收打回（人）'), note('accept.decision2', 30, '第 2 次验收通过（人）')])
+  const [only] = roundsOf(gate, s('t', 'task', 10, 30, {}, [gate]), 100)
+  assert.deepEqual(
+    only!.rows.map(r => [r.instant, r.who, r.what]),
+    [
+      [true, '说明', '第 1 次验收打回（人）'],
+      [true, '说明', '第 2 次验收通过（人）'],
+    ],
+  )
+  const q = s('dlg.q1', 'question', 25, 25, { output: '5 轮都没通过，怎么办？' })
+  const call = s('c1', 'call', 10, 20, { meta: { 角色: 'dev' }, output: '改好了' })
+  const dlg = s('dlg', 'node', 10, undefined, { meta: { 类型: '对话节点' } }, [call, q])
+  const [r1] = roundsOf(dlg, s('t', 'task', 10, undefined, {}, [dlg]), 100)
+  const ask = r1!.rows.find(r => r.span.kind === 'question')!
+  assert.deepEqual([ask.what, ask.wait, r1!.result], ['5 轮都没通过，怎么办？', { start: 25, end: 100, unanswered: true }, '等你回答'])
+  assert.deepEqual(locate(s('t', 'task', 10, 30, {}, [gate]), 'accept.decision2'), { node: 'accept', call: 'accept.decision2', step: 'accept.decision2' })
+})
+
+test('还在跑的检查：「做了什么」写进行中，不是原样的名字', () => {
+  const k = s('k1', 'check', 10, undefined, { name: '平台检查 · 第 2 轮' })
+  const n = s('dlg', 'node', 10, undefined, {}, [k])
+  assert.equal(roundsOf(n, s('t', 'task', 10, undefined, {}, [n]), 50)[0]!.rows[0]!.what, '进行中')
+})
