@@ -306,7 +306,8 @@ for (const scheme of ['light', 'dark'] as const)
   {
     const tp = await page.context().newPage()
     await tp.goto(`${base}/#/tasks/t-0146`)
-    const form = tp.getByRole('region', { name: '回答提问' })
+    // 任务详情页上的提问卡片（和工作台是同一张卡片）
+    const form = tp.locator('[aria-labelledby="q-t-0146"]')
     await form.waitFor()
     const steps = form.getByRole('list', { name: '回答的步骤' })
     check(

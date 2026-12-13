@@ -134,14 +134,15 @@ const shots: Shot[] = [
   { name: 'workbench', hash: '#/', ready: 'main section' },
   { name: 'tasks', hash: '#/tasks', ready: 'table.tasks tbody tr' },
   { name: 'new', hash: '#/new', ready: 'main form' },
-  { name: 'detail', hash: `#/tasks/${taskId}`, ready: '.trace-row' },
+  { name: 'detail', hash: `#/tasks/${taskId}`, ready: '[data-stage]' },
   {
-    name: 'detail-tool',
+    // 任务详情：选中第一个阶段，在过程里选中它的第一次调用
+    name: 'detail-call',
     hash: `#/tasks/${taskId}`,
-    ready: '.trace-row',
+    ready: '[data-stage]',
     act: async page => {
-      await page.getByRole('button', { name: '全部展开' }).click()
-      await page.locator('.trace-row.kind-tool').first().click()
+      await page.locator('[data-stage]').first().click()
+      await page.locator('.trace-row.kind-call').first().click()
       await page.waitForSelector('.detail .block pre')
     },
   },
