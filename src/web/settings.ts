@@ -44,6 +44,29 @@ const MAX_KEY_BYTES = 4096
 const MAX_LIST_BYTES = 2 * 1024 * 1024
 const MAX_MODELS = 500
 
+/** 边读边数字节：超过上限就停下（分块传输的回复没有 content-length），返回 undefined。 */
+export const readCapped = async (res: Response, max: number): Promise<string | undefined> => {
+  if (res.body === null) return ''
+  const reader = res.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > max) {
+        await reader.cancel().catch(() => undefined)
+        return undefined
+      }
+      chunks.push(value)
+    }
+  } catch {
+    return ''
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
+
 /** 连不上时说原因的类别（例如 ENOTFOUND、超时），不带原始文字。 */
 const connectError = (e: unknown): string => {
   const err = e as { name?: string; cause?: { code?: unknown } }
@@ -164,10 +187,11 @@ export const settingsApi = (d: SettingsDeps) => {
       return (drop(), { ok: false, error: `${svc.name} 没有模型列表接口（HTTP ${res.status}）：key 能不能用要在调用时才知道，模型名要手填`, connected: true })
     if (!res.ok) return (drop(), { ok: false, error: `${svc.name} 的模型列表接口返回 HTTP ${res.status}` })
     if (Number(res.headers.get('content-length') ?? 0) > MAX_LIST_BYTES) return (drop(), { ok: false, error: `${svc.name} 的模型列表太大`, connected: true })
-    const text = await res.text().catch(() => '')
+    const text = await readCapped(res, MAX_LIST_BYTES)
+    if (text === undefined) return { ok: false, error: `${svc.name} 的模型列表太大`, connected: true }
     let models: string[] | undefined
     try {
-      models = text.length > MAX_LIST_BYTES ? undefined : parseModels(JSON.parse(text))
+      models = parseModels(JSON.parse(text))
     } catch {
       models = undefined
     }

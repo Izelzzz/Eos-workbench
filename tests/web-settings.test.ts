@@ -12,7 +12,7 @@ import { ModelSettingsStore } from '../src/models/settings.ts'
 import { Supervisor } from '../src/runner/supervisor.ts'
 import { Store } from '../src/store/store.ts'
 import { createWebServer } from '../src/web/server.ts'
-import { modelsEndpoint, parseModels, settingsApi } from '../src/web/settings.ts'
+import { modelsEndpoint, parseModels, readCapped, settingsApi } from '../src/web/settings.ts'
 import type { ModelListResponse, SettingsResponse } from '../src/web/types.ts'
 import { FakeExecutor } from './fake-executor.ts'
 
@@ -231,4 +231,18 @@ test('测试连接的报错不带 key：fetch 把请求头的值写进报错时�
   } finally {
     await s.close()
   }
+})
+
+test('列模型的回复边读边数：分块传输、没有 content-length 的超大回复读到上限就停下', async () => {
+  const chunk = new Uint8Array(1024 * 1024).fill(32)
+  let sent = 0
+  const body = new ReadableStream<Uint8Array>({
+    pull(c) {
+      if (sent++ >= 10) return c.close()
+      c.enqueue(chunk)
+    },
+  })
+  assert.equal(await readCapped(new Response(body), 2 * 1024 * 1024), undefined)
+  assert.ok(sent <= 4, `读到上限就停下（读了 ${sent} 块）`)
+  assert.equal(await readCapped(new Response('{"data":[]}'), 100), '{"data":[]}')
 })

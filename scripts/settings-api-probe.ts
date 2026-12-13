@@ -2,7 +2,7 @@
 // 用真的 DeepSeek 列模型接口测试连接（列模型不调用模型，不花钱）；key 来自环境变量 DEEPSEEK_API_KEY，
 // 没有时用占位值（这个开发环境里代理会替请求注入真实 key）。结果写到 <输出目录>/settings-api.json，不含 key。
 // 用法：node --import tsx scripts/settings-api-probe.ts <输出目录>（经代理访问外网时加 NODE_USE_ENV_PROXY=1）
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -30,7 +30,14 @@ const credentials = new Credentials(db, (parseMasterKey(Buffer.alloc(32, 9).toSt
 const settings = new ModelSettingsStore(db)
 const executors = EXECUTORS.map(k => ({ name: k.name, api: k.api, defaultService: k.defaultService, defaultModel: k.defaultModel }))
 const api = settingsApi({ credentials, settings, executors, health: () => [], envKeys: new Map(), env: {}, conventions })
-const server = createWebServer({ store, supervisor: new Supervisor({ store, executor: {} as never, dataDir: dir }), replay: { traceOf: async () => [] }, staticDir: join(dir, 'static'), credentials, settings: api })
+const server = createWebServer({
+  store,
+  supervisor: new Supervisor({ store, executor: {} as never, dataDir: dir }),
+  replay: { traceOf: async () => [] },
+  staticDir: join(dir, 'static'),
+  credentials,
+  settings: api,
+})
 await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 const post = async (path: string, body: unknown) => {
@@ -53,6 +60,8 @@ steps.push({ step: '总览', status: view.status, body: JSON.parse(text) })
 server.close()
 credentials.close()
 settings.close()
+// 临时数据目录里存着 key（用固定的主密钥加密）：用完删掉
+rmSync(dir, { recursive: true, force: true })
 const report = {
   at: new Date().toISOString(),
   keyInResponses: JSON.stringify(steps).includes(key) && key !== 'proxy-injected',
