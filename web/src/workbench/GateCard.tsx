@@ -66,8 +66,8 @@ export function GateCard({
     }
     // 结论记下后由平台让任务接着跑；起不来时卡片照样淡出，提示留在区块顶上
     const what = `已${pass ? '通过' : '打回'}`
-    if (place === 'task') return onDone(r.resumeNeeded ? `${what}。没有程序在运行这个任务，点上面的「继续」让它接着跑。` : `${what}。`)
-    onDone(r.resumeNeeded ? `${what}「${item.title || item.taskId}」，但没有程序接着跑这个任务：到任务页点「继续」。` : undefined)
+    if (place === 'task') return onDone(r.resumeNeeded ? `${what}，但平台没能让任务接着跑：重启 Web 服务后会自动接着跑。` : `${what}。`)
+    onDone(r.resumeNeeded ? `${what}「${item.title || item.taskId}」，但平台没能让任务接着跑：重启 Web 服务后会自动接着跑。` : undefined)
   }
   return (
     <Card aria-labelledby={`g-${item.taskId}`}>

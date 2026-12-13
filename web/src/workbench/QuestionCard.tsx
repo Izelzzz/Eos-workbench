@@ -40,8 +40,8 @@ export function QuestionCard({ item, onDone, place = 'workbench' }: { item: Ques
     }
     // 回答后平台自己让任务接着跑（和卡点的结论一样）。它起不来时（resumeNeeded）回答已经记下了：
     // 卡片照样淡出，提示留在区块顶上（卡片下一次刷新就没了，提示不能放在卡片里）
-    if (place === 'task') return onDone(r.resumeNeeded ? '已回答。没有程序在运行这个任务，点上面的「继续」让它接着跑。' : '已回答，任务继续。')
-    if (r.resumeNeeded) return onDone(`已回答「${item.title || item.taskId}」，但没有程序接着跑这个任务：到任务页点「继续」。`)
+    if (place === 'task') return onDone(r.resumeNeeded ? '已回答，但平台没能让任务接着跑：重启 Web 服务后会自动接着跑。' : '已回答，任务继续。')
+    if (r.resumeNeeded) return onDone(`已回答「${item.title || item.taskId}」，但平台没能让任务接着跑：重启 Web 服务后会自动接着跑。`)
     onDone()
   }
   // 错误提示放在按钮上面；底部左边是「看任务」，右边是这一步的按钮

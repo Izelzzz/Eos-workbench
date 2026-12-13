@@ -5,7 +5,7 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogH
 
 type Props = { task: TaskDetail; open: boolean; onClose: () => void; onDone: (notice: string) => void }
 
-const RUN_HINT = '没有程序在运行这个任务，点「继续」让它接着跑。'
+const RUN_HINT = '平台没能让任务接着跑：重启 Web 服务后会自动接着跑。'
 
 /** 提交一条修正：已完成的任务交给某个 agent 节点，在原来的会话和 worktree 里改，改完只重跑程序检查 */
 export function CorrectionDialog({ task, open, onClose, onDone }: Props) {
