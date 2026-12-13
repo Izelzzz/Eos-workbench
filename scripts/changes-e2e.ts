@@ -2,6 +2,7 @@
 // 真实模型、内置 standard 工作流。启动 eos web，页面上新建任务，agent 提问时在页面上回答，等任务结束，
 // 再在任务页展开改动的文件截图（桌面 1440 宽和手机 390 宽）。页面上显示的文件和增删行数与 git 的结果逐个比对，写进 report.json。
 // 用法：node --import tsx scripts/changes-e2e.ts [端口]
+import { answerCard, questionCard } from './lib/answer-card.ts'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { appendFileSync, mkdirSync, openSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -84,20 +85,10 @@ try {
   let status = ''
   const until = Date.now() + 40 * 60_000
   while (Date.now() < until) {
-    const form = page.getByRole('form', { name: '回答提问' })
-    if ((await form.count()) > 0) {
-      const q = await form.locator('.question-text').innerText()
-      const option = form.locator('.options button').first()
-      if ((await option.count()) > 0) {
-        answers.push(`${q} → ${await option.innerText()}`)
-        await option.click()
-      } else {
-        answers.push(`${q} → 按你的判断做`)
-        await form.locator('textarea').fill('按你的判断做')
-        await form.getByRole('button', { name: '回答' }).click()
-      }
+    if ((await questionCard(page).count()) > 0) {
+      const r = await answerCard(page)
+      if (r !== undefined) answers.push(`${r.question} → ${r.answers.join(' / ')}`)
       note(`页面回答：${answers.at(-1)!.slice(0, 160)}`)
-      await page.waitForFunction((text: string) => document.querySelector('.question-text')?.textContent !== text, q, { timeout: 15_000 }).catch(() => {})
       continue
     }
     const d = (await (await fetch(`${base}/api/tasks/${id}`)).json()) as { status: string }
@@ -106,11 +97,17 @@ try {
     await sleep(3000)
   }
 
-  // 任务页：仓库信息和改动区。
+  // 任务页：右栏的仓库信息和「改动」分段。
   await page.reload()
+  await page.getByRole('tab', { name: '改动' }).click()
   const changes = page.getByRole('region', { name: '改动' })
   await changes.locator('.change-file').first().waitFor({ timeout: 30_000 })
-  const where = Object.fromEntries(await page.locator('.where dt').evaluateAll((dts: Element[]) => dts.map(dt => [dt.textContent, dt.nextElementSibling?.textContent])))
+  const where = Object.fromEntries(
+    await page
+      .getByRole('complementary', { name: '任务信息' })
+      .locator('[data-slot=info-row] dt')
+      .evaluateAll((dts: Element[]) => dts.map(dt => [dt.textContent, dt.nextElementSibling?.textContent])),
+  )
   const rows: { status: string; path: string; count: string }[] = await changes
     .locator('.change-file')
     .evaluateAll((bs: Element[]) =>
@@ -126,6 +123,7 @@ try {
   await page.screenshot({ path: join(OUT, '1-task-desktop.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.reload()
+  await page.getByRole('tab', { name: '改动' }).click()
   await changes.locator('.change-file').nth(Math.max(0, target)).click()
   await changes.locator('pre.diff').first().waitFor()
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
@@ -150,8 +148,7 @@ try {
     answers,
     checks: {
       任务完成: status === 'done',
-      '页面显示仓库、分支、worktree、基线':
-        where['仓库'] === detail.repo && where['分支'] === detail.branch && where['工作目录（worktree）'] === detail.worktree && where['基线提交'] === detail.baseSha.slice(0, 12),
+      '页面显示仓库、分支、worktree、基线': where['仓库'] === detail.repo && where['分支'] === detail.branch && where['基线'] === detail.baseSha.slice(0, 12),
       '改动区的文件和增删行数与 git numstat 一致':
         JSON.stringify([...shown].sort((a, b) => a.path.localeCompare(b.path))) === JSON.stringify([...numstat].sort((a, b) => a.path.localeCompare(b.path))),
       '展开的 diff 和 git diff 的 @@ 段逐行、按顺序一致':

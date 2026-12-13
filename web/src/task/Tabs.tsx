@@ -1,55 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { bounds as boundsOf } from '../../../src/trace/build.ts'
-import type { Span, TaskDetail } from '../api.ts'
+import type { ComponentProps } from 'react'
+import type { TaskDetail } from '../api.ts'
 import { Changes } from '../Changes.tsx'
-import { Detail } from '../Detail.tsx'
-import { defaultOpen, TraceTree, visibleRows } from '../Trace.tsx'
 import { Segmented, SegmentedItem, SegmentedList, SegmentedPanel } from '../ui/index.ts'
 import { span, usageOf } from './model.ts'
+import { Process } from './Process.tsx'
 
 const fmtTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : `${n}`)
-
-/**
- * 过程：选中阶段的 trace。这一版沿用旧的 trace 树和右侧详情，瀑布图在下一个 PR 换上。
- * 默认展开到调用；手动收起的行在刷新时不会被重新展开
- */
-const EMPTY: Partial<Record<Span['status'], string>> = { waiting: '在等你处理，还没有过程。', running: '刚开始，还没有过程。' }
-
-function Process({ node, now }: { node: Span | undefined; now: number }) {
-  const [open, setOpen] = useState<Set<string>>(() => (node === undefined ? new Set() : defaultOpen(node)))
-  const [selected, setSelected] = useState<string>()
-  // 刷新后新出现的行按默认展开；已经见过的行保持用户的展开、收起
-  const seen = useRef(new Set<string>())
-  useEffect(() => {
-    if (node === undefined) return
-    const fresh = [...defaultOpen(node)].filter(id => !seen.current.has(id))
-    const walk = (s: Span) => {
-      seen.current.add(s.id)
-      s.children.forEach(walk)
-    }
-    walk(node)
-    if (fresh.length > 0) setOpen(prev => new Set([...prev, ...fresh]))
-  }, [node])
-  const rows = useMemo(() => (node === undefined ? [] : visibleRows(node, open)), [node, open])
-  if (node === undefined || node.children.length === 0)
-    return <p className="m-0 rounded-card border border-dashed border-line px-5 py-9 text-center text-ink-3">{EMPTY[node?.status ?? 'pending'] ?? '这个阶段还没有开始。'}</p>
-  const find = (s: Span): Span | undefined => (s.id === selected ? s : s.children.map(find).find(Boolean))
-  const toggle = (id: string) =>
-    setOpen(prev => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  return (
-    // 树和它的详情上下排：右边有右栏，主栏放不下两列
-    <div className="flex flex-col gap-3">
-      <TraceTree rows={rows} open={open} selected={selected} bounds={boundsOf(node, now)} now={now} onToggle={toggle} onSelect={setSelected} />
-      {/* 选中一行才显示它的详情，不留空的占位 */}
-      {selected !== undefined && find(node) !== undefined && <Detail span={find(node)} now={now} />}
-    </div>
-  )
-}
 
 /** 产出：工作流要求选中阶段（没有要求时是整个任务）交出的文件，和平台产出的链接（分支、PR） */
 function Outputs({ task, node }: { task: TaskDetail; node: string | undefined }) {
@@ -112,7 +68,7 @@ function Usage({ task }: { task: TaskDetail }) {
 }
 
 /** 分段切换：过程 / 改动 / 产出 / 用量 */
-export function Tabs({ task, node, now }: { task: TaskDetail; node: string | undefined; now: number }) {
+export function Tabs({ task, node, process }: { task: TaskDetail; node: string | undefined; process: Omit<ComponentProps<typeof Process>, 'node' | 'root'> }) {
   const pr = task.links.findLast(l => l.kind === 'pull-request')
   return (
     <Segmented defaultValue="process">
@@ -124,7 +80,7 @@ export function Tabs({ task, node, now }: { task: TaskDetail; node: string | und
       </SegmentedList>
       {/* 切走再切回来时保留展开的行、选中的一步，改动也不重新读 */}
       <SegmentedPanel value="process" keepMounted>
-        <Process key={node} node={task.trace.children.find(n => n.id === node)} now={now} />
+        <Process node={task.trace.children.find(n => n.id === node)} root={task.trace} {...process} />
       </SegmentedPanel>
       <SegmentedPanel value="changes" keepMounted>
         <Changes id={task.id} version={task.report.total.calls} {...(pr === undefined ? {} : { pr })} />

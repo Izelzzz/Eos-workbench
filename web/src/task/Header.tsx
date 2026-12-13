@@ -55,7 +55,9 @@ export function Header({ task, onChanged }: { task: TaskDetail; onChanged: (noti
         </Menu>
       </div>
       <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-3 wrap-anywhere">
-        <Badge variant={STATUS[task.status].variant}>{STATUS[task.status].label}</Badge>
+        <Badge variant={STATUS[task.status].variant} data-task-status={task.status}>
+          {STATUS[task.status].label}
+        </Badge>
         <span className="min-w-0">{facts.join(' · ')}</span>
       </p>
       <CorrectionDialog task={task} open={dialog === 'correct'} onClose={() => setDialog(undefined)} onDone={onChanged} />

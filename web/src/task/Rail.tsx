@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
-import type { ConventionKind, TaskDetail } from '../api.ts'
+import type { ConventionKind, Span, TaskDetail } from '../api.ts'
 import { conventionHref } from '../Conventions.tsx'
-import { InfoList, InfoRow } from '../ui/index.ts'
-import { decisionsOf } from './model.ts'
+import { Badge, Button, InfoList, InfoRow, XIcon } from '../ui/index.ts'
+import { decisionsOf, span as spanText } from './model.ts'
 
 const link = 'rounded-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid'
 
@@ -95,5 +95,52 @@ export function Facts({ task }: { task: TaskDetail }) {
         </section>
       )}
     </>
+  )
+}
+
+const STEP_KIND: Partial<Record<Span['kind'], string>> = { model: '模型', tool: '工具', check: '检查', question: '提问', answer: '回答', call: '调用' }
+
+/** 右栏：选中过程里的一步时，是这一步的输入、思考、输出，以及它的说明（模型、耗时、请求了哪些工具……） */
+export function StepDetail({ step, onClose }: { step: Span; onClose: () => void }) {
+  const part = (label: string, text: string | undefined) =>
+    text !== undefined &&
+    text.trim() !== '' && (
+      <section className="flex min-w-0 flex-col gap-1.5">
+        <h3 className="m-0 text-sm font-medium text-ink-2">{label}</h3>
+        <pre className="m-0 max-h-120 overflow-auto rounded-box bg-fill p-3 font-mono text-code whitespace-pre-wrap text-ink wrap-anywhere">{text}</pre>
+      </section>
+    )
+  const facts = Object.entries({ ...(step.model === undefined ? {} : { 模型: step.model }), ...step.meta })
+  const tokens = step.usage === undefined ? 0 : step.usage.input + step.usage.output
+  return (
+    <div className="flex min-w-0 flex-col gap-5">
+      <header className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-col gap-1">
+          <Badge variant="neutral" className="self-start">
+            {STEP_KIND[step.kind] ?? step.kind}
+          </Badge>
+          <h2 className="m-0 text-md font-semibold wrap-anywhere">{step.name}</h2>
+          <span className="text-sm text-ink-3 tabular-nums">
+            {step.end !== undefined && step.end > step.start ? spanText(step.end - step.start) : ''}
+            {tokens > 0 && ` · ${tokens.toLocaleString('en-US')} token`}
+          </span>
+        </div>
+        <Button variant="ghost" size="icon" aria-label="关闭这一步的详情" onClick={onClose}>
+          <XIcon />
+        </Button>
+      </header>
+      {facts.length > 0 && (
+        <InfoList>
+          {facts.map(([k, v]) => (
+            <InfoRow key={k} label={k} labelClassName="w-20">
+              {v}
+            </InfoRow>
+          ))}
+        </InfoList>
+      )}
+      {part('输入', step.input)}
+      {part('思考', step.reasoning)}
+      {part('输出', step.output)}
+    </div>
   )
 }

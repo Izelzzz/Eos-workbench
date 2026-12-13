@@ -1,0 +1,98 @@
+// 任务详情「过程」瀑布图的纯逻辑（web/src/task/process.ts）
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import type { Task } from '../src/engine/types.ts'
+import { upgradeTask } from '../src/store/store.ts'
+import { buildTrace } from '../src/trace/build.ts'
+import type { Span, TraceEvent } from '../src/trace/types.ts'
+import { findSpan, locate, roundsOf, stepsOf } from '../web/src/task/process.ts'
+
+// 真实任务：LRU 缓存，规划问了两个问题，评审第一轮通过（和 tests/trace.test.ts 同一份）
+const raw = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'lru-task.json'), 'utf8')) as { task: Task; trace: { call: string; event: TraceEvent }[] }
+const root = buildTrace(upgradeTask(raw.task), raw.trace)
+const node = (id: string) => root.children.find(n => n.id === id)!
+
+const s = (id: string, kind: Span['kind'], start: number, end: number | undefined, extra: Partial<Span> = {}, children: Span[] = []): Span => ({
+  id,
+  kind,
+  name: id,
+  start,
+  status: end === undefined ? 'running' : 'ok',
+  meta: {},
+  children,
+  ...(end === undefined ? {} : { end }),
+  ...extra,
+})
+
+test('一轮的时间轴从这一轮第一行开始，到最后一行（或最后一步）结束；每一行都落在轴上', () => {
+  for (const n of root.children)
+    for (const r of roundsOf(n, root, Date.now())) {
+      assert.ok(r.end > r.start)
+      for (const row of r.rows) {
+        assert.ok(row.start >= r.start && row.end <= r.end, `${row.span.id} 在第 ${r.n} 轮的轴上`)
+        for (const st of row.steps) assert.ok(st.start >= r.start && st.end <= r.end && st.end >= st.start, `${st.span.id}`)
+      }
+    }
+})
+
+test('规划的调用：谁、做了什么、token；每一次模型请求和工具都是一步；提问带着等你回答的那段时间，回答是一个时刻', () => {
+  const [round] = roundsOf(node('plan'), root, Date.now())
+  const row = round!.rows[0]!
+  assert.equal(row.who, 'planner')
+  assert.ok(row.what !== '' && !row.what.includes('\n'))
+  assert.ok(row.tokens !== undefined && row.tokens > 0)
+  const kinds = row.steps.map(x => x.kind)
+  assert.ok(kinds.includes('模型') && kinds.includes('提问') && kinds.includes('回答'))
+  const ask = row.steps.find(x => x.kind === '提问')!
+  const answer = row.steps.find(x => x.kind === '回答')!
+  assert.deepEqual(ask.wait, { start: ask.start, end: answer.start }, '等你回答：从提问到回答')
+  assert.equal(answer.end, answer.start)
+  assert.equal(round!.result, '完成')
+})
+
+test('评审节点按记下的轮次分轮', () => {
+  const rounds = roundsOf(node('review'), root, Date.now())
+  assert.deepEqual(
+    rounds.map(r => r.n),
+    [1],
+  )
+})
+
+test('没记轮次的阶段按进来几次分轮：中间被别的阶段打断（例如打回来改）就是新的一轮；检查没通过的一轮是「没通过」', () => {
+  const check = (id: string, t: number, ok: boolean) => s(id, 'check', t, t + 1, { status: ok ? 'ok' : 'error', name: `平台检查 · ${ok ? '通过' : '没有通过'}` })
+  const call = (id: string, t: number, role: string) => s(id, 'call', t, t + 5, { meta: { 角色: role }, output: `\n## **做完了** ${id}\n细节` })
+  const dev = s('dev', 'node', 10, 60, {}, [call('c1', 10, 'dev'), check('k1', 16, false), call('c3', 40, 'dev'), check('k2', 46, true)])
+  const review = s('review', 'node', 20, 30, {}, [call('c2', 20, 'rev')])
+  const tree = s('t', 'task', 10, 60, {}, [dev, review])
+  const rounds = roundsOf(dev, tree, 100)
+  assert.deepEqual(
+    rounds.map(r => [r.n, r.result, r.rows.map(x => x.span.id)]),
+    [
+      [1, '没通过', ['c1', 'k1']],
+      [2, '完成', ['c3', 'k2']],
+    ],
+  )
+  assert.deepEqual([rounds[0]!.rows[0]!.what, rounds[0]!.rows[1]!.who, rounds[0]!.rows[1]!.what], ['做完了 c1', '检查', '没有通过'])
+})
+
+test('还在进行的调用画到现在；还没回答的提问一直等到现在，这一轮是「等你回答」', () => {
+  const q = s('c1.q1', 'question', 50, 50, { output: '用哪个名字？' })
+  const c1 = s('c1', 'call', 40, undefined, { status: 'waiting', meta: { 角色: 'dev' } }, [s('c1.s1', 'model', 41, undefined), q])
+  const n = s('dev', 'node', 40, undefined, {}, [c1])
+  const [r] = roundsOf(n, s('t', 'task', 40, undefined, {}, [n]), 90)
+  assert.equal(r!.result, '等你回答')
+  assert.equal(r!.rows[0]!.end, 90)
+  const ask = stepsOf(c1, 90).find(x => x.kind === '提问')!
+  assert.deepEqual([ask.title, ask.wait], ['用哪个名字？', { start: 50, end: 90 }])
+})
+
+test('直达：调用找到它的阶段；步骤找到它的阶段和调用；找不到时是 undefined', () => {
+  const call = node('build').children.find(c => c.kind === 'call')!
+  const step = call.children.find(c => c.kind === 'model')!
+  assert.deepEqual(locate(root, call.id), { node: 'build', call: call.id })
+  assert.deepEqual(locate(root, step.id), { node: 'build', call: call.id, step: step.id })
+  assert.equal(locate(root, 'nope'), undefined)
+  assert.equal(findSpan(root, step.id), step)
+})

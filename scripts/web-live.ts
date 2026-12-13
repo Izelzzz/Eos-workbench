@@ -1,4 +1,4 @@
-// 打开一个运行中的任务页，不刷新页面，每隔一段时间截图并记录 trace 行数与状态，证明页面会自己更新。
+// 打开一个运行中的任务页，不刷新页面，每隔一段时间截图并记录状态、走到的阶段和这一阶段的行数，证明页面会自己更新。
 // 用法：node --import tsx scripts/web-live.ts <base-url> <任务id> <输出目录> [间隔秒] [最长分钟]
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -16,23 +16,22 @@ const log = join(out, 'samples.jsonl')
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 })
 await page.goto(`${base}/#/tasks/${id}`)
-await page.waitForSelector('.trace-row')
+await page.waitForSelector('[data-stage]')
 const until = Date.now() + Number(maxMin) * 60_000
 for (let i = 1; Date.now() < until; i++) {
-  await page.getByRole('button', { name: '全部展开' }).click()
+  // 「过程」里选中的是任务走到的阶段：数这一阶段的调用和检查、进行中的阶段
   const sample = {
     i,
     at: new Date().toISOString().slice(11, 19),
-    status: await page.locator('.summary .pill').first().innerText(),
-    position: await page.locator('.stats div').nth(1).locator('b').innerText(),
-    rows: await page.locator('.trace-row').count(),
-    running: await page.locator('.trace-row .dot.running').count(),
-    liveBars: await page.locator('.bar.live').count(),
+    status: await page.locator('[data-task-status]').getAttribute('data-task-status'),
+    stage: await page.locator('[data-stage][aria-pressed=true]').getAttribute('data-stage'),
+    rows: await page.locator('[data-call]').count(),
+    running: await page.locator('[data-stage]', { hasText: '进行中' }).count(),
   }
   appendFileSync(log, `${JSON.stringify(sample)}\n`)
   console.log(JSON.stringify(sample))
   await page.screenshot({ path: join(out, `live-${String(i).padStart(2, '0')}.png`) })
-  if (sample.status === '已完成' || sample.status === '失败' || sample.status === '已中止') break
+  if (sample.status === 'done' || sample.status === 'failed' || sample.status === 'aborted') break
   await page.waitForTimeout(Number(every) * 1000)
 }
 await browser.close()

@@ -198,3 +198,12 @@ test('a call still in flight shows the executor its role names', () => {
   const root = buildTrace({ ...fixture.task, log, status: 'running', pending, workflow: { ...fixture.task.workflow, roles } } as unknown as Task, fixture.trace)
   assert.equal(all(root).find(s => s.id === 'c3')!.executor, 'claude-code')
 })
+
+test('a call still in flight shows the executor and model recorded when it started, even when its role names neither', () => {
+  const log = fixture.task.log.filter(e => !(e.type === 'call' && e.call === 'c3'))
+  const pending = { id: 'c3', node: 'review', role: 'reviewer', purpose: 'critique', prompt: 'p', session: 'review' }
+  const trace = fixture.trace.map(r => (r.call === 'c3' && r.event.kind === 'call_start' ? { ...r, event: { ...r.event, executor: 'dsh', model: 'deepseek-pro' } } : r))
+  const root = buildTrace({ ...fixture.task, log, status: 'running', pending } as unknown as Task, trace)
+  const c3 = all(root).find(s => s.id === 'c3')!
+  assert.deepEqual([c3.executor, c3.model], ['dsh', 'deepseek-pro'])
+})

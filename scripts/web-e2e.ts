@@ -5,6 +5,7 @@
 // 4. 重新启动 eos web，它应自动续跑这个任务，页面自己恢复，直到任务完成；
 // 5. 从存储里核对结果，写 report.json，截图在同一目录。
 // 用法：NODE_PATH=<playwright 所在目录> node --import tsx scripts/web-e2e.ts [端口]
+import { answerCard, questionCard } from './lib/answer-card.ts'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { appendFileSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -88,16 +89,14 @@ let leftovers: string[] = ['未检查']
 let answered = 0
 const until = Date.now() + 25 * 60_000
 while (Date.now() < until) {
-  const form = page.getByRole('form', { name: '回答提问' })
-  if ((await form.count()) > 0 && (await form.locator('.options button').count()) > 0) {
-    const q = await form.locator('.question-text').innerText()
+  if ((await questionCard(page).count()) > 0) {
     if (answered === 0) await snap('question')
-    const choice = await form.locator('.options button').first().innerText()
-    await form.locator('.options button').first().click()
-    choices.push(choice)
-    answered++
-    note(`页面回答 #${answered}：${q} → ${choice}`)
-    await page.waitForFunction((text: string) => document.querySelector('.question-text')?.textContent !== text, q, { timeout: 15_000 }).catch(() => {})
+    const r = await answerCard(page)
+    if (r !== undefined) {
+      choices.push(...r.answers)
+      answered++
+      note(`页面回答 #${answered}：${r.question.slice(0, 120)} → ${r.answers.join(' / ')}`)
+    }
     continue
   }
   let d: Awaited<ReturnType<typeof detail>> | undefined
@@ -147,8 +146,7 @@ while (Date.now() < until) {
   }
   await sleep(1500)
 }
-await page.waitForSelector('.summary .pill.ok', { timeout: 60_000 }).catch(() => {})
-await page.getByRole('button', { name: '全部展开' }).click()
+await page.waitForSelector('[data-task-status="done"]', { timeout: 60_000 }).catch(() => {})
 await snap('done')
 await browser.close()
 process.kill(-server.pid!, 'SIGTERM')

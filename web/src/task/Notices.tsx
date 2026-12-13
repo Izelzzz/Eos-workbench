@@ -26,7 +26,7 @@ export function Notices({ task, notice, error, onChanged }: { task: TaskDetail; 
       {error !== undefined && <Alert variant="warning">连接不上服务：{error}（每 2 秒自动重试）</Alert>}
       {notice !== undefined && <Alert>{notice}</Alert>}
       {task.failure !== undefined && (
-        <Alert variant="destructive">
+        <Alert variant="destructive" data-failure="">
           <AlertTitle>失败原因</AlertTitle>
           <AlertDescription className="whitespace-pre-wrap wrap-anywhere">{task.failure}</AlertDescription>
           <div className="flex flex-wrap items-center gap-3 pt-2">

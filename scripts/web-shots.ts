@@ -1,4 +1,4 @@
-// 用 Playwright 打开 Eos Web，截图任务列表和任务详情（展开 trace、选中一个工具调用），并检查页面没有报错。
+// 用 Playwright 打开 Eos Web，截图任务列表和任务详情（展开一次调用、选中一个工具和一次模型请求），并检查页面没有报错。
 // 用法：node --import tsx scripts/web-shots.ts <base-url> <任务id> <输出目录> [scale]
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -25,30 +25,37 @@ await page.waitForSelector('table.tasks tbody tr')
 await page.screenshot({ path: join(out, '1-list.png') })
 
 await page.goto(`${base}/#/tasks/${id}`)
-await page.waitForSelector('.trace-row')
-const collapsedRows = await page.locator('.trace-row').count()
+await page.waitForSelector('[data-stage]')
 await page.screenshot({ path: join(out, '2-detail.png') })
 
-await page.getByRole('button', { name: '全部展开' }).click()
-const allRows = await page.locator('.trace-row').count()
-const tools = page.locator('.trace-row.kind-tool')
-const toolCount = await tools.count()
-const models = await page.locator('.trace-row.kind-model').count()
-await tools.nth(Math.min(2, toolCount - 1)).click()
-await page.waitForSelector('.detail .block pre')
-const detailTitle = await page.locator('.detail-title h2').innerText()
-const sections = await page.locator('.detail .block h3').allInnerTexts()
-await page.screenshot({ path: join(out, '3-tool.png') })
-
-await page.locator('.trace-row.kind-model').first().click()
-await page.waitForSelector('.detail .block pre')
-const modelSections = await page.locator('.detail .block h3').allInnerTexts()
+// 第一个阶段的第一次调用：展开它，选中一个工具、一次模型请求，右栏显示这一步的详情
+await page.locator('[data-stage]').first().click()
+const call = page.locator('[data-row-kind=call]').first()
+await call.locator('> button').click()
+const runner = await call
+  .locator('li', { hasText: '运行' })
+  .first()
+  .innerText()
+  .catch(() => '')
+const steps = await call.locator('[data-step]').count()
+const rail = page.getByRole('complementary', { name: '任务信息' })
+const tool = call.locator('[data-step-kind=tool] button').first()
+const sections: string[] = []
+if ((await tool.count()) > 0) {
+  await tool.click()
+  await rail.locator('pre').first().waitFor()
+  sections.push(...(await rail.locator('h3').allInnerTexts()))
+  await page.screenshot({ path: join(out, '3-tool.png') })
+}
+await call.locator('[data-step-kind=model] button').first().click()
+await rail.locator('pre').first().waitFor()
+const modelSections = await rail.locator('h3').allInnerTexts()
 await page.screenshot({ path: join(out, '4-model.png') })
 
-const question = page.locator('.trace-row.kind-question').first()
+const question = page.locator('[data-step-kind=question] button').first()
 if ((await question.count()) > 0) {
   await question.click()
   await page.screenshot({ path: join(out, '5-question.png') })
 }
-console.log(JSON.stringify({ collapsedRows, allRows, models, toolCount, detailTitle, sections, modelSections, errors }, null, 1))
+console.log(JSON.stringify({ runner, steps, sections, modelSections, errors }, null, 1))
 await browser.close()

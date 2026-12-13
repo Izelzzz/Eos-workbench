@@ -19,9 +19,11 @@ const page = async () => {
 
 const p1 = await page()
 await p1.goto(`${base}/#/tasks/${id}`)
-await p1.waitForSelector('dl.where')
-const links = await p1.locator('dl.where a').evaluateAll(as => as.map(a => [a.textContent, a.href]))
-await p1.locator('dl.where').screenshot({ path: join(dir, 'task-links.png') })
+// 任务详情右栏的基本信息（仓库、分支、链接）
+const info = p1.getByRole('complementary', { name: '任务信息' }).locator('[data-slot=info-list]')
+await info.waitFor()
+const links = await info.locator('a').evaluateAll(as => as.map(a => [a.textContent, a.href]))
+await info.screenshot({ path: join(dir, 'task-links.png') })
 
 const p2 = await page()
 await p2.route(`**/api/tasks/${id}/changes`, r =>
@@ -30,6 +32,7 @@ await p2.route(`**/api/tasks/${id}/changes`, r =>
   }),
 )
 await p2.goto(`${base}/#/tasks/${id}`)
+await p2.getByRole('tab', { name: '改动' }).click()
 await p2.waitForSelector('section.changes .change-files')
 const notice = await p2
   .locator('section.changes .notice')
@@ -43,6 +46,7 @@ await p2.locator('section.changes').screenshot({ path: join(dir, 'large-changes.
 
 const p3 = await page()
 await p3.goto(`${base}/#/tasks/${id}`)
+await p3.getByRole('tab', { name: '改动' }).click()
 await p3.waitForSelector('section.changes .change-files')
 const smallNotice = await p3.locator('section.changes .notice').count()
 

@@ -125,9 +125,11 @@ export const buildTrace = (task: Task, trace: { call: string; event: TraceEvent 
     children.sort(byStart)
     const round = entry?.round ?? (pending !== undefined ? task.dialog?.round : undefined)
     const usage = entry?.usage ?? sumUsage(children)
-    const model = entry?.model ?? children.find(c => c.model !== undefined)?.model
-    // 还没结束的调用：角色写明了执行器时用它；没写（用默认执行器）时要等回复回来才知道名字
-    const executor = entry?.executor ?? task.workflow.roles[info.role]?.executor
+    // 调用开始时记下的执行器和模型（记录之前的 trace 没有）：还没结束的调用也能说出由谁在跑
+    const begun = events.find(e => e.kind === 'call_start')
+    const model = entry?.model ?? begun?.model ?? children.find(c => c.model !== undefined)?.model
+    // 再早的 trace：角色写明了执行器时用它；没写（用默认执行器）时要等回复回来才知道名字
+    const executor = entry?.executor ?? begun?.executor ?? task.workflow.roles[info.role]?.executor
     return {
       id,
       kind: 'call',

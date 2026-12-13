@@ -17,6 +17,8 @@ import { DshExecutor } from '../src/executor/dsh.ts'
 import { sessionOf } from '../src/engine/machine.ts'
 import { keyOf } from '../src/runner/runner.ts'
 import { Store } from '../src/store/store.ts'
+import type { Span } from '../src/trace/types.ts'
+import { answerCard, questionCard } from './lib/answer-card.ts'
 
 const require = createRequire(import.meta.url)
 const { chromium } = require('playwright') as { chromium: { launch: () => Promise<any> } }
@@ -120,23 +122,12 @@ const answers: string[] = []
 let lastPosition = ''
 const until = Date.now() + 40 * 60_000
 while (Date.now() < until) {
-  const form = page.getByRole('form', { name: '回答提问' })
-  if ((await form.count()) > 0) {
-    const q = await form.locator('.question-text').innerText()
-    const option = form.locator('.options button').first()
-    if ((await option.count()) > 0) {
-      const choice = await option.innerText()
-      await option.click()
-      answers.push(choice)
-      note(`页面回答（选项）：${q.slice(0, 120)} → ${choice}`)
-    } else {
-      const text = '按你的判断选最合理的做法，在交付说明里写清楚。'
-      await form.locator('textarea').fill(text)
-      await form.getByRole('button', { name: '回答' }).click()
-      answers.push(text)
-      note(`页面回答（文字）：${q.slice(0, 120)} → ${text}`)
+  if ((await questionCard(page).count()) > 0) {
+    const r = await answerCard(page, '按你的判断选最合理的做法，在交付说明里写清楚。')
+    if (r !== undefined) {
+      answers.push(...r.answers)
+      note(`页面回答：${r.question.slice(0, 120)} → ${r.answers.join(' / ')}`)
     }
-    await page.waitForFunction((text: string) => document.querySelector('.question-text')?.textContent !== text, q, { timeout: 15_000 }).catch(() => {})
     continue
   }
   let d: Awaited<ReturnType<typeof detail>> | undefined
@@ -153,32 +144,35 @@ while (Date.now() < until) {
   await sleep(2000)
 }
 
-// 3. 截图：任务页（用到的模板版本）、越界撤销的那次调用、技能和 MCP 的工具调用。
+// 3. 截图：任务页（用到的模板版本）、越界撤销的那次调用、技能和 MCP 的工具调用。调用和步骤用任务详情的地址直达（?call=、?step=）
 await page.reload()
-await page.locator('.trace-row').first().waitFor()
+await page.locator('[data-stage]').first().waitFor()
 await snap('task-page')
-await page.getByRole('button', { name: '全部展开' }).click()
 const store = new Store(join(DATA, 'eos.db'))
 const task = store.get(id)!
 const revertEntry = task.log.find(e => e.type === 'call' && (e.reverted?.length ?? 0) > 0)
 if (revertEntry?.type === 'call') {
-  const row = page
-    .locator(`.trace-row`)
-    .filter({ hasText: /developer · / })
-    .nth(0)
-  await row.scrollIntoViewIfNeeded()
-  await row.click()
+  await page.goto(`${base}/#/tasks/${id}?call=${revertEntry.call}`)
+  await page.locator(`[data-call="${revertEntry.call}"] [data-step]`).first().waitFor()
   await snap('call-with-reverted-paths')
 }
+const tree = (await (await fetch(`${base}/api/tasks/${id}`)).json()).trace as Span
+const tools: Span[] = []
+const walk = (x: Span) => {
+  if (x.kind === 'tool') tools.push(x)
+  x.children.forEach(walk)
+}
+walk(tree)
 for (const name of [/skill/, /mcp__team-info__probe_code|mcp__/]) {
-  const tool = page.locator('.trace-row.kind-tool').filter({ hasText: name }).first()
-  if ((await tool.count()) > 0) {
-    await tool.scrollIntoViewIfNeeded()
-    await tool.click()
+  const tool = tools.find(t => name.test(t.name))
+  if (tool !== undefined) {
+    await page.goto(`${base}/#/tasks/${id}?step=${encodeURIComponent(tool.id)}`)
+    await page.locator(`[data-step="${tool.id}"] button[aria-pressed=true]`).waitFor()
     await snap(`tool-${String(name).replace(/\W+/g, '-').replace(/^-|-$/g, '')}`)
   }
 }
-await page.getByRole('button', { name: '收起到调用' }).click()
+await page.goto(`${base}/#/tasks/${id}`)
+await page.locator('[data-stage]').first().waitFor()
 await snap('done', true)
 await browser.close()
 process.kill(-server.pid!, 'SIGTERM')
