@@ -63,7 +63,13 @@ test('评审节点按记下的轮次分轮', () => {
 test('没记轮次的阶段按进来几次分轮：中间被别的阶段打断（例如打回来改）就是新的一轮；检查没通过的一轮是「没通过」', () => {
   const check = (id: string, t: number, ok: boolean) => s(id, 'check', t, t + 1, { status: ok ? 'ok' : 'error', name: `平台检查 · ${ok ? '通过' : '没有通过'}` })
   const call = (id: string, t: number, role: string) => s(id, 'call', t, t + 5, { meta: { 角色: role }, output: `\n## **做完了** ${id}\n细节` })
-  const dev = s('dev', 'node', 10, 60, {}, [call('c1', 10, 'dev'), check('k1', 16, false), call('c3', 40, 'dev'), check('k2', 46, true)])
+  // c3 是修正：记着「第 1 轮」（第 1 次修正），但 dev 不是对话节点，照样按进来几次分
+  const dev = s('dev', 'node', 10, 60, { meta: { 类型: 'agent 节点' } }, [
+    call('c1', 10, 'dev'),
+    check('k1', 16, false),
+    { ...call('c3', 40, 'dev'), meta: { 角色: 'dev', 轮次: '1' } },
+    check('k2', 46, true),
+  ])
   const review = s('review', 'node', 20, 30, {}, [call('c2', 20, 'rev')])
   const tree = s('t', 'task', 10, 60, {}, [dev, review])
   const rounds = roundsOf(dev, tree, 100)

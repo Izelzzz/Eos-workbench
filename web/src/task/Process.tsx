@@ -43,8 +43,7 @@ const EMPTY: Partial<Record<Span['status'], string>> = { waiting: '在等你处�
  */
 export function Process({ node, root, now, open, onToggle, picked, onPick }: Props) {
   const rounds = node === undefined ? [] : roundsOf(node, root, now)
-  if (rounds.length === 0)
-    return <p className="m-0 rounded-card border border-dashed border-line px-5 py-9 text-center text-ink-3">{EMPTY[node?.status ?? 'pending'] ?? '这个阶段还没有开始。'}</p>
+  if (rounds.length === 0) return <p className="m-0 rounded-card border border-dashed border-line px-5 py-9 text-center text-ink-3">{EMPTY[node?.status ?? 'pending'] ?? '这个阶段还没有开始。'}</p>
   return (
     <div className="flex flex-col gap-7">
       {rounds.map(r => {
@@ -74,7 +73,23 @@ export function Process({ node, root, now, open, onToggle, picked, onPick }: Pro
   )
 }
 
-function CallRow({ row, from, total, open, onToggle, picked, onPick }: { row: Row; from: number; total: number; open: boolean; onToggle: () => void; picked: string | undefined; onPick: (step: string, call: string) => void }) {
+function CallRow({
+  row,
+  from,
+  total,
+  open,
+  onToggle,
+  picked,
+  onPick,
+}: {
+  row: Row
+  from: number
+  total: number
+  open: boolean
+  onToggle: () => void
+  picked: string | undefined
+  onPick: (step: string, call: string) => void
+}) {
   const by = runner(row.span)
   return (
     <li data-call={row.span.id} data-row-kind={row.span.kind} className="border-t border-line last:border-b">
@@ -113,12 +128,7 @@ function StepRow({ step, from, total, picked, onPick }: { step: Step; from: numb
   const ms = step.end - step.start
   return (
     <li data-step={step.span.id} data-step-kind={step.span.kind}>
-      <Button
-        variant="ghost"
-        aria-pressed={picked}
-        onClick={onPick}
-        className={cn('h-8 w-full justify-start gap-3 rounded-lg px-0 text-left text-sm font-normal', picked && 'bg-fill text-ink')}
-      >
+      <Button variant="ghost" aria-pressed={picked} onClick={onPick} className={cn('h-8 w-full justify-start gap-3 rounded-lg px-0 text-left text-sm font-normal', picked && 'bg-fill text-ink')}>
         <span className="flex min-w-0 flex-none items-center gap-2 pl-6 max-sm:flex-1 sm:w-64">
           <span className={cn('w-9 flex-none text-ink-3', step.kind === '提问' && 'text-accent')}>{step.kind}</span>
           <span className={cn('min-w-0 truncate text-ink', step.span.status === 'error' && 'text-destructive')}>{step.title}</span>

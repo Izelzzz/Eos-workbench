@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import { Conventions } from '../src/conventions/conventions.ts'
 import { Credentials } from '../src/credentials/store.ts'
 import type { Executor, Reply } from '../src/executor/types.ts'
+import type { TraceEvent } from '../src/trace/types.ts'
 import { Supervisor } from '../src/runner/supervisor.ts'
 import { Store } from '../src/store/store.ts'
 import { createWebServer } from '../src/web/server.ts'
@@ -64,7 +65,18 @@ const executor: Executor = {
       else writeFileSync(join(store.meta(id).worktree, 'README.md'), '# 示例\n\n`sum([1, 2, 3])` 返回 6。\n')
       text = devTurns === 1 ? '实现了 sum。' : devTurns === 2 ? '按验收意见在 sum 上方补了 JSDoc 注释。' : '按修正在 README.md 里补了用法示例。'
     } else if (p.key.endsWith('/review')) text = PASS
-    return { sessionId: `s:${p.key}`, text, usage: { input: 100, output: 10, cacheRead: 0, cacheWrite: 0 }, ms: 20, model: 'fake' }
+    // 每次调用记下一次模型请求和它调的一个工具：任务详情的「过程」里有步骤可看
+    const t = Date.now()
+    const usage = { input: 100, output: 10, cacheRead: 0, cacheWrite: 0 }
+    for (const e of [
+      { kind: 'step_start', t, step: 1 },
+      { kind: 'model', t: t + 5, step: 1, model: 'fake', usage, reasoning: '先看一下文件。', text: '', toolCalls: [{ id: 'r1', name: 'read', args: '{"path":"src/math.js"}' }] },
+      { kind: 'tool_start', t: t + 6, step: 1, id: 'r1', name: 'read', args: '{"path":"src/math.js"}' },
+      { kind: 'tool_end', t: t + 8, id: 'r1', output: '（文件内容）', isError: false },
+      { kind: 'step_end', t: t + 9, step: 1 },
+    ] satisfies TraceEvent[])
+      p.onEvent?.(e)
+    return { sessionId: `s:${p.key}`, text, usage, ms: 20, model: 'fake', executor: 'fake' }
   },
   async findReply() {
     return undefined
@@ -210,6 +222,36 @@ await narrowDone.goto(`${base}/#/tasks/${id}`)
 await narrowDone.getByRole('complementary', { name: '任务信息' }).filter({ hasText: '第 1 次修正' }).waitFor()
 const narrowCorrection = await overflow(narrowDone)
 await shot(narrowDone, '12-correction-390.png')
+// 过程：画板用鼠标和键盘都能选阶段；瀑布图里展开一次调用，看由谁运行，点一步右栏换成它的详情，地址带上调用和步骤；用这个地址直达
+await page.goto(`${base}/#/tasks/${id}`)
+await page.locator('[data-stage="plan"]').waitFor()
+// 前面看过「改动」：同一个地址不会重新加载，分段还停在「改动」
+await page.getByRole('tab', { name: '过程' }).click()
+await page.locator('[data-stage="plan"]').click()
+await page.locator('[data-call]').first().waitFor()
+const stageByMouse = page.url().includes('node=plan') && (await page.locator('[data-stage="plan"]').getAttribute('aria-pressed')) === 'true'
+await page.locator('[data-stage="build"]').focus()
+await page.keyboard.press('Enter')
+await page.locator('[data-stage="build"][aria-pressed=true]').waitFor()
+const stageByKeyboard = page.url().includes('node=build')
+const buildCall = page.locator('[data-row-kind=call]').first()
+await buildCall.locator('> button').click()
+const runnerLine = await buildCall.locator('li', { hasText: '运行' }).first().innerText()
+await buildCall.locator('[data-step-kind=tool] button').first().click()
+const stepRail = page.getByRole('complementary', { name: '任务信息' })
+await stepRail.locator('pre').first().waitFor()
+const stepText = await stepRail.innerText()
+const stepUrl = page.url()
+await shot(page, '13-process-step.png')
+const deep = await open(1280)
+await deep.goto(stepUrl)
+await deep.locator('[data-step] button[aria-pressed=true]').waitFor()
+const deepText = await deep.getByRole('complementary', { name: '任务信息' }).innerText()
+const narrowStep = await open(390)
+await narrowStep.goto(stepUrl)
+await narrowStep.locator('[data-step] button[aria-pressed=true]').waitFor()
+const narrowStepOverflow = await overflow(narrowStep)
+await shot(narrowStep, '14-process-step-390.png')
 await browser.close()
 await supervisor.idle()
 
@@ -257,6 +299,16 @@ const checks = {
         .map(e => [e.actor, e.accepted]),
     ) === JSON.stringify([['web', true]]),
   '390 宽度：有修正记录的任务页没有横向滚动': narrowCorrection.scrollWidth <= narrowCorrection.innerWidth,
+  '画板：用鼠标点阶段选中它，地址带上 ?node=；用键盘（回车）也能选': stageByMouse && stageByKeyboard,
+  '过程：展开一次调用显示「由 fake · fake 运行」，点一步右栏换成它的输入和输出，地址带上调用和步骤':
+    runnerLine === '由 fake · fake 运行' &&
+    stepText.includes('输入') &&
+    stepText.includes('src/math.js') &&
+    stepText.includes('（文件内容）') &&
+    /call=c\d+/.test(stepUrl) &&
+    stepUrl.includes('step='),
+  '用带步骤的地址直达：选中那一步，右栏是它的详情': deepText.includes('（文件内容）'),
+  '390 宽度：选中一步时没有横向滚动': narrowStepOverflow.scrollWidth <= narrowStepOverflow.innerWidth,
   页面没有报错: errors.length === 0,
 }
 const commit = (() => {

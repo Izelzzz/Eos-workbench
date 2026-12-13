@@ -20,7 +20,10 @@ function StageCard({ data }: NodeProps<StageNode>) {
       type="button"
       data-stage={s.id}
       aria-pressed={data.current}
-      onClick={() => data.onPick(s.id)}
+      onClick={e => {
+        // 鼠标点击由画布的 onNodeClick 处理；这里只处理键盘（回车、空格）触发的点击
+        if (e.detail === 0) data.onPick(s.id)
+      }}
       className={cn(
         'nodrag flex h-17 w-46 cursor-pointer flex-col justify-center gap-0.5 rounded-box border-0 bg-surface px-3.5 text-left font-sans text-base text-ink shadow-card',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid',
@@ -114,6 +117,8 @@ export default function StageFlow({ graph, stages, current, onPick }: { graph: F
           elementsSelectable={false}
           preventScrolling={false}
           zoomOnScroll={false}
+          // 节点不能选中、拖动时 React Flow 让它们不接鼠标：点到的是画布。由画布把点击交给选中阶段（键盘用节点里的按钮）
+          onNodeClick={(_, n) => onPick(n.id)}
         >
           <Background color="var(--line)" gap={24} size={1.5} />
           {/* 手机上缩放按钮会压住左边一列的阶段：用双指缩放 */}

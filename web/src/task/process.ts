@@ -30,7 +30,12 @@ const endOf = (s: Span, now: number) => s.end ?? Math.max(now, s.start)
 const firstLine = (text: string | undefined) =>
   (text ?? '')
     .split('\n')
-    .map(l => l.replace(/^\s*(#{1,6}\s+|[-*+>]\s+)/, '').replaceAll('**', '').trim())
+    .map(l =>
+      l
+        .replace(/^\s*(#{1,6}\s+|[-*+>]\s+)/, '')
+        .replaceAll('**', '')
+        .trim(),
+    )
     .find(l => l !== '') ?? ''
 
 /** 一次调用或检查里面的每一步，按开始时间。工具排在请求它的那一步后面；提问带上等你回答的那段时间 */
@@ -73,14 +78,15 @@ const resultOf = (rows: Row[]): RoundResult =>
 
 /**
  * 一个阶段分成几轮：
- * - 对话节点的调用和检查记着第几轮（meta 的「轮次」），按它分；
+ * - 对话节点的调用和检查记着第几轮（meta 的「轮次」），按它分；别的节点上的「轮次」是修正、验收的第几次，不用；
  * - 别的节点按「进来了几次」分：把整个任务的调用和检查按时间排好，这个阶段连续的一段算一轮，中间夹着别的阶段（例如被打回来）就是新的一轮。
  * 提问、回答这类不属于某次调用的，归到它开始时所在的那一轮
  */
 export const roundsOf = (node: Span, root: Span, now: number): Round[] => {
   const rows = node.children.filter(isRow).sort((a, b) => a.start - b.start)
   if (rows.length === 0) return []
-  const byRound = rows.some(r => r.meta['轮次'] !== undefined)
+  // 只有对话节点的轮次是这个阶段自己的：修正、卡点打回后的修改也记着轮次，但那是修正、验收的第几次
+  const byRound = node.meta['类型'] === '对话节点' && rows.some(r => r.meta['轮次'] !== undefined)
   const keyOf = new Map<string, number>()
   if (byRound) {
     let last = Number(rows.find(r => r.meta['轮次'] !== undefined)!.meta['轮次'])
