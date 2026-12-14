@@ -8,10 +8,10 @@ const fmtTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 
 // 每一类步骤在瀑布图上的颜色：只用墨色的深浅；等你回答的那段时间用强调色（强调色全站只表示「等你处理」）
 const BAR: Record<StepKind, string> = { 模型: 'bg-ink', 工具: 'bg-ink-3', 检查: 'bg-ink-2', 提问: 'bg-accent', 回答: 'bg-accent' }
 
-/** 瀑布图上的一条：按开始时间和用时，画在这一轮共用的时间轴上。手机上不画（放不下），只留右边的用时 */
+/** 瀑布图上的一条：按开始时间和用时，画在这一轮共用的时间轴上。不到 1280 宽时不画（右栏占了位置，放不下），只留右边的用时 */
 function Bar({ start, end, from, total, className }: { start: number; end: number; from: number; total: number; className: string }) {
   return (
-    <span aria-hidden="true" className="relative hidden h-4 min-w-0 flex-1 sm:flex">
+    <span aria-hidden="true" className="relative hidden h-4 min-w-0 flex-1 xl:flex">
       <span className="absolute inset-x-0 top-1/2 h-px bg-line" />
       <span
         className={cn('absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full', className)}
@@ -51,15 +51,15 @@ export function Process({ node, root, now, open, onToggle, picked, onPick }: Pro
         return (
           <section key={r.n} aria-label={`第 ${r.n} 轮`} className="flex min-w-0 flex-col">
             <header className="mb-1 flex items-baseline gap-3">
-              <h3 className="m-0 flex flex-none items-baseline gap-2 text-sm font-medium text-ink-2 max-sm:flex-1 sm:w-64">
+              <h3 className="m-0 flex flex-none items-baseline gap-2 text-sm font-medium text-ink-2 max-xl:flex-1 xl:w-64">
                 第 {r.n} 轮<span className={cn('font-normal text-ink-3', r.result === '等你回答' && 'text-accent', r.result === '没通过' && 'text-destructive')}>{r.result}</span>
               </h3>
-              <span aria-hidden="true" className="hidden min-w-0 flex-1 justify-between text-xs text-ink-3 tabular-nums sm:flex">
+              <span aria-hidden="true" className="hidden min-w-0 flex-1 justify-between text-xs text-ink-3 tabular-nums xl:flex">
                 <span>0</span>
                 <span>{spanText(total / 2)}</span>
                 <span>{spanText(total)}</span>
               </span>
-              <span className="w-28 flex-none" />
+              <span className="w-36 flex-none" />
             </header>
             <ul className="m-0 flex list-none flex-col p-0">
               {r.rows.map(row => (
@@ -100,14 +100,14 @@ function CallRow({
         onClick={onToggle}
         className="h-auto w-full items-center justify-start gap-3 rounded-control px-0 py-2.5 text-left font-normal hover:bg-transparent aria-expanded:bg-transparent"
       >
-        <span className="flex min-w-0 flex-none items-center gap-2 max-sm:flex-1 sm:w-64">
+        <span className="flex min-w-0 flex-none items-center gap-2 max-xl:flex-1 xl:w-64">
           <ChevronRightIcon width={14} height={14} aria-hidden="true" className={cn('flex-none text-ink-3 transition-transform duration-150 motion-reduce:transition-none', open && 'rotate-90')} />
           <span className="w-18 flex-none truncate text-ink-3">{row.who}</span>
           {row.failed && <XIcon width={13} height={13} aria-label="没通过" className="flex-none text-destructive" />}
           <span className="min-w-0 truncate text-ink">{row.what}</span>
         </span>
         <Bar start={row.start} end={row.end} from={from} total={total} className={row.failed ? 'bg-destructive' : row.span.status === 'waiting' ? 'bg-accent' : 'bg-ink'} />
-        <span className="w-28 flex-none text-right text-sm text-ink-3 tabular-nums">
+        <span className="w-36 flex-none text-right text-sm text-ink-3 tabular-nums">
           {spanText(row.end - row.start)}
           {row.tokens !== undefined && ` · ${fmtTokens(row.tokens)}`}
         </span>
@@ -130,12 +130,12 @@ function StepRow({ step, from, total, picked, onPick }: { step: Step; from: numb
   return (
     <li data-step={step.span.id} data-step-kind={step.span.kind}>
       <Button variant="ghost" aria-pressed={picked} onClick={onPick} className={cn('h-8 w-full justify-start gap-3 rounded-lg px-0 text-left text-sm font-normal', picked && 'bg-fill text-ink')}>
-        <span className="flex min-w-0 flex-none items-center gap-2 pl-6 max-sm:flex-1 sm:w-64">
+        <span className="flex min-w-0 flex-none items-center gap-2 pl-6 max-xl:flex-1 xl:w-64">
           <span className={cn('w-9 flex-none text-ink-3', step.kind === '提问' && 'text-accent')}>{step.kind}</span>
           <span className={cn('min-w-0 truncate text-ink', step.span.status === 'error' && 'text-destructive')}>{step.title}</span>
         </span>
         <Bar start={step.start} end={step.end} from={from} total={total} className={step.span.status === 'error' ? 'bg-destructive' : BAR[step.kind]} />
-        <span className="w-28 flex-none pr-2 text-right text-ink-3 tabular-nums">{ms <= 0 ? '' : step.wait !== undefined ? `等了 ${spanText(ms)}` : spanText(ms)}</span>
+        <span className="w-36 flex-none pr-2 text-right text-ink-3 tabular-nums">{ms <= 0 ? '' : step.wait !== undefined ? `等了 ${spanText(ms)}` : spanText(ms)}</span>
       </Button>
     </li>
   )
@@ -152,12 +152,12 @@ function InstantRow({ row, from, total, picked, onPick }: { row: Row; from: numb
         onClick={onPick}
         className={cn('h-auto w-full justify-start gap-3 rounded-control px-0 py-2.5 text-left font-normal', picked && 'bg-fill text-ink')}
       >
-        <span className="flex min-w-0 flex-none items-center gap-2 pl-5.5 max-sm:flex-1 sm:w-64">
+        <span className="flex min-w-0 flex-none items-center gap-2 pl-5.5 max-xl:flex-1 xl:w-64">
           <span className={cn('w-18 flex-none truncate text-ink-3', row.span.kind === 'question' && 'text-accent')}>{row.who}</span>
           <span className="min-w-0 truncate text-ink">{row.what}</span>
         </span>
         <Bar start={row.start} end={row.end} from={from} total={total} className={row.wait !== undefined ? 'bg-accent' : 'bg-ink-3'} />
-        <span className="w-28 flex-none text-right text-sm text-ink-3 tabular-nums">{row.wait !== undefined && ms > 0 ? `等了 ${spanText(ms)}` : ''}</span>
+        <span className="w-36 flex-none text-right text-sm text-ink-3 tabular-nums">{row.wait !== undefined && ms > 0 ? `等了 ${spanText(ms)}` : ''}</span>
       </Button>
     </li>
   )

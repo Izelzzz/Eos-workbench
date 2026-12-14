@@ -138,3 +138,12 @@ test('一次调用在一行里写什么：回复里有带 summary 的 JSON 时�
   assert.equal(row('```json\n{"verdict":"pass","summary":"实现正确，\\"边界\\"都覆盖了","issues":[]}\n```'), '实现正确，"边界"都覆盖了')
   assert.equal(row('```\n{\n```\n改了 src/a.js'), '改了 src/a.js')
 })
+
+test('还没开始、没有时间（记成 0）的检查不拿来定时间轴，画在这一轮的开头', () => {
+  const call = s('c1', 'call', 1000, 1100, { meta: { 角色: 'dev' }, output: '好了' })
+  const pending = s('k1', 'check', 0, undefined, { name: '平台检查' })
+  const n = s('dev', 'node', 1000, undefined, {}, [call, pending])
+  const [r] = roundsOf(n, s('t', 'task', 1000, undefined, {}, [n]), 1200)
+  assert.equal(r!.start, 1000)
+  assert.ok(r!.rows.every(x => x.start >= 1000))
+})

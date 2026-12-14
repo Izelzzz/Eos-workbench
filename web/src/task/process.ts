@@ -119,6 +119,14 @@ const resultOf = (rows: Row[]): RoundResult => {
   return work.some(r => r.span.status === 'running') ? '进行中' : work.at(-1)?.failed === true ? '没通过' : '完成'
 }
 
+/** 一轮从哪里开始。还没开始的检查可能没有时间（记成 0）：不拿它定时间轴，把它挪到这一轮的开头 */
+const startOf = (rows: Row[], now: number): number => {
+  const known = rows.filter(r => r.start > 0)
+  const start = known.length === 0 ? now : Math.min(...known.map(r => r.start))
+  for (const r of rows) if (r.start <= 0) Object.assign(r, { start, end: Math.max(r.end, start) })
+  return start
+}
+
 /**
  * 一个阶段分成几轮：
  * - 对话节点的调用和检查记着第几轮（meta 的「轮次」），按它分；别的节点上的「轮次」是修正、验收的第几次，不用；
@@ -132,7 +140,7 @@ export const roundsOf = (node: Span, root: Span, now: number): Round[] => {
   if (rows.length === 0) {
     if (others.length === 0) return []
     const mine = others.map(o => instantOf(o, answers, now))
-    const start = Math.min(...mine.map(r => r.start))
+    const start = startOf(mine, now)
     return [{ n: 1, result: resultOf(mine), start, end: Math.max(start + 1, ...mine.map(r => r.end)), rows: mine }]
   }
   // 只有对话节点的轮次是这个阶段自己的：修正、卡点打回后的修改也记着轮次，但那是修正、验收的第几次
@@ -166,7 +174,7 @@ export const roundsOf = (node: Span, root: Span, now: number): Round[] => {
     const mine = [...rows.filter(r => keyOf.get(r.id) === k).map(r => rowOf(r, now)), ...others.filter(o => keyOf.get(o.id) === k).map(o => instantOf(o, answers, now))].sort(
       (a, b) => a.start - b.start,
     )
-    const start = Math.min(...mine.map(r => r.start))
+    const start = startOf(mine, now)
     const end = Math.max(...mine.map(r => r.end), ...mine.flatMap(r => r.steps.map(s => s.end)))
     return { n: byRound ? k : i + 1, result: resultOf(mine), start, end: Math.max(end, start + 1), rows: mine }
   })
