@@ -30,6 +30,15 @@ export type Round = { n: number; result: RoundResult; start: number; end: number
 
 const isRow = (s: Span) => s.kind === 'call' || s.kind === 'check'
 const endOf = (s: Span, now: number) => s.end ?? Math.max(now, s.start)
+/** 按 JSON 字符串的规则还原转义（\"、\n、\u…）；不是合法的 JSON 字符串时原样用 */
+const unescape = (raw: string): string => {
+  try {
+    return JSON.parse(`"${raw}"`) as string
+  } catch {
+    return raw
+  }
+}
+
 /**
  * 一次调用的回复在一行里怎么写：回复里有带 summary 的 JSON（例如评审的结论）时用 summary；
  * 否则是第一行有字的内容，跳过代码块的围栏和只有括号的行
@@ -38,11 +47,7 @@ const summaryOf = (text: string | undefined) => {
   const json = /"summary"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(text ?? '')?.[1]
   if (json !== undefined && json.trim() !== '') {
     // 按 JSON 字符串的规则还原转义（\"、\n、\u…）；还原不了时原样用
-    let text = json
-    try {
-      text = JSON.parse(`"${json}"`) as string
-    } catch {}
-    return firstLine(text)
+    return firstLine(unescape(json))
   }
   return firstLine(
     (text ?? '')
