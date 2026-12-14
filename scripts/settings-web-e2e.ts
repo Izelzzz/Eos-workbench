@@ -48,11 +48,12 @@ const check = (name: string, ok: boolean) => {
   checks[name] = ok
   console.log(`${ok ? '✓' : '✗'} ${name}`)
 }
-const api = async () => (await (await fetch(`${base}/api/settings`)).json()) as {
-  services: { id: string; name: string; key: { kind: string } }[]
-  defaultExecutor: string
-  executors: { name: string; api: string; model: string; isDefault: boolean }[]
-}
+const api = async () =>
+  (await (await fetch(`${base}/api/settings`)).json()) as {
+    services: { id: string; name: string; key: { kind: string } }[]
+    defaultExecutor: string
+    executors: { name: string; api: string; model: string; isDefault: boolean }[]
+  }
 
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
@@ -92,7 +93,10 @@ check('模型服务：添加时 http 地址被拒，说清楚原因', true)
 await page.fill('#svc-url', 'https://gw.example.com/anthropic')
 await page.getByRole('button', { name: '添加', exact: true }).last().click()
 await page.waitForSelector('section[aria-label="模型服务"] >> text=本机网关')
-check('模型服务：添加 https 的服务后出现在列表里', (await api()).services.some(s => s.name === '本机网关'))
+check(
+  '模型服务：添加 https 的服务后出现在列表里',
+  (await api()).services.some(s => s.name === '本机网关'),
+)
 await row('本机网关').getByRole('button', { name: '本机网关 的操作' }).click()
 await page.getByRole('menuitem', { name: '删除这家服务' }).click()
 await page.getByRole('button', { name: '删除', exact: true }).click()
@@ -108,7 +112,7 @@ const ds = before.executors.find(e => e.api === 'deepseek')!
 const other = before.executors.find(e => e.name !== before.defaultExecutor)!
 await page.locator('section[aria-label="执行器"] button[aria-expanded]', { hasText: ds.name }).first().click()
 const modelSelect = page.locator(`[id="${ds.name}-model"]`)
-await page.waitForFunction((id: string) => (document.getElementById(id) as HTMLSelectElement | null)?.options.length! > 2, `${ds.name}-model`, { timeout: 20_000 }).catch(() => undefined)
+await page.waitForFunction((id: string) => ((document.getElementById(id) as HTMLSelectElement | null)?.options.length ?? 0) > 2, `${ds.name}-model`, { timeout: 20_000 }).catch(() => undefined)
 const options = await modelSelect.locator('option').allTextContents()
 const pick = options.find((o: string) => o !== ds.model && !o.startsWith('手填'))
 check('执行器：模型下拉列出真实的模型', pick !== undefined)
