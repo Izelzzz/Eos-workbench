@@ -75,7 +75,7 @@ test('git 的报错换成中文原因，报错里出现的令牌被抹掉', () =
   assert.match(explain(repo, 'fatal: Authentication failed', { credential: 'github.com', hasToken: true }), /github\.com 拒绝了访问 github\.com 上的 o\/r：凭据「github\.com」里的令牌无效/)
   assert.match(
     explain(repo, "fatal: could not read Username for 'https://github.com': terminal prompts disabled", { credential: 'github.com', hasToken: false }),
-    /这是私有仓库或需要登录。在凭据页添加名字为「github\.com」/,
+    /这是私有仓库或需要登录。在设置的「Git 令牌」页签里添加名字为「github\.com」/,
   )
   assert.match(
     explain(repo, "remote: Repository not found.\nfatal: repository 'https://github.com/o/r.git/' not found", { credential: 'github.com', hasToken: true }),
@@ -256,7 +256,7 @@ test('令牌无效、没有令牌、仓库不存在、空仓库：创建失败�
     assert.equal(c.ok, false)
     return (c as { error: string }).error
   }
-  assert.match(await fail(r.url), new RegExp(`拒绝了访问 .*acme/app：这是私有仓库或需要登录。在凭据页添加名字为「${r.credential}」`))
+  assert.match(await fail(r.url), new RegExp(`拒绝了访问 .*acme/app：这是私有仓库或需要登录。在设置的「Git 令牌」页签里添加名字为「${r.credential}」`))
   assert.deepEqual(r.credentials.put(LOCAL_OWNER, r.credential, 'token', 'wrong-token'), { ok: true })
   assert.match(await fail(r.url), new RegExp(`拒绝了访问 .*：凭据「${r.credential}」里的令牌无效、已过期，或者没有授权这个仓库`))
   assert.deepEqual(r.credentials.put(LOCAL_OWNER, r.credential, 'token', TOKEN), { ok: true })
@@ -739,7 +739,10 @@ test('开 PR 时令牌不对、没有令牌：报中文原因，不含令牌', a
     assert.ok(!e.message.includes('wrong-token'))
     return true
   })
-  await assert.rejects(r.forge.openPullRequest(repo, undefined, { head: 'x', base: 'main', sha: 'x'.repeat(40), title: 't', body: 'b' }), /没有带令牌，开 PR 需要令牌。在凭据页添加名字为「.*」/)
+  await assert.rejects(
+    r.forge.openPullRequest(repo, undefined, { head: 'x', base: 'main', sha: 'x'.repeat(40), title: 't', body: 'b' }),
+    /没有带令牌，开 PR 需要令牌。在设置的「Git 令牌」页签里添加名字为「.*」/,
+  )
 })
 
 test('standard 工作流的交付阶段是平台开 PR；它能通过解析', async () => {
@@ -1053,7 +1056,7 @@ test('清单流程注册 GitHub App：表单提交到 GitHub，跳回回调后�
   // 已经注册过：不悄悄换掉。
   const again = await web.post('/api/forge-apps/register', { name, appName: 'eos-2' })
   assert.equal(again.status, 409)
-  assert.match((await again.json()).error, /先在凭据页删掉/)
+  assert.match((await again.json()).error, /先在设置的「Git 令牌」页签里删掉/)
 
   // App 装到仓库后，平台不用个人令牌（凭据存储里没有）就能克隆：用的是这个 App 换来的安装令牌。
   await fetch(`http://${r.credential}/__control/install?repo=acme/app`)

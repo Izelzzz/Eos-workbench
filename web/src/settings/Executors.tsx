@@ -1,7 +1,7 @@
 // 设置页「执行器」：一个一行，用哪家的哪个模型、几个角色在用；展开后换模型服务、换默认模型、看在用的角色、自检、设为默认执行器
 import { useEffect, useState } from 'react'
 import { chooseForExecutor, listExecutorModels, setDefaultExecutor, type ExecutorInfoResponse, type SettingsResponse } from '../api.ts'
-import { Badge, Button, ChevronRightIcon, cn, Field, FieldDescription, FieldError, FieldLabel, Input, Select } from '../ui/index.ts'
+import { Badge, Button, cn, DisclosureButton, Field, FieldDescription, FieldError, FieldLabel, Input, Select } from '../ui/index.ts'
 import { Lead, Section } from './parts.tsx'
 
 /** 选「手填」时的值：不会和真的模型名重名（模型名不含空格） */
@@ -31,11 +31,13 @@ function Executor({ ex, data, reload }: { ex: ExecutorInfoResponse; data: Settin
   const [models, setModels] = useState<{ list: string[]; error?: string }>()
   const [manual, setManual] = useState<string>()
   const [error, setError] = useState<string>()
+  const [defaultError, setDefaultError] = useState<string>()
   const service = data.services.find(s => s.id === ex.service)
   const usable = data.services.filter(s => s.api === ex.api)
   const why = unusable(ex, data)
   // 展开时用平台保存的 key 列模型；换了服务或 key 之后重新列
   useEffect(() => {
+    setModels(undefined)
     if (!open || !ex.usable) return
     let live = true
     void listExecutorModels(ex.name).then(r => live && setModels(r.ok ? { list: r.models } : { list: [], error: r.error }))
@@ -54,16 +56,10 @@ function Executor({ ex, data, reload }: { ex: ExecutorInfoResponse; data: Settin
   const options = [...new Set([...(models?.list ?? []), ex.model])]
   return (
     <div className="border-t border-line">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex w-full cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 border-0 bg-transparent px-0 py-3.5 text-left font-sans text-base leading-body text-ink outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid"
-      >
+      <DisclosureButton open={open} onClick={() => setOpen(!open)}>
         <Lead name={ex.name} badge={ex.isDefault ? <Badge>默认</Badge> : undefined} sub={`${service?.name ?? '没有模型服务'} · ${ex.model}`} />
         {why !== undefined ? <span className="text-sm text-destructive">不能用：{why}</span> : <span className="text-sm text-ink-2">{ex.roles.length} 个角色在用</span>}
-        <ChevronRightIcon className={cn('flex-none text-ink-3 transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-90')} />
-      </button>
+      </DisclosureButton>
       <div className="collapsible" data-closed={open ? undefined : ''} inert={!open}>
         <div>
           <div className="flex flex-col gap-6 pt-1 pb-6">
@@ -170,9 +166,19 @@ function Executor({ ex, data, reload }: { ex: ExecutorInfoResponse; data: Settin
 
             {!ex.isDefault && (
               <div>
-                <Button variant="outline" size="sm" onClick={() => void setDefaultExecutor(ex.name).then(reload)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    void setDefaultExecutor(ex.name).then(r => {
+                      setDefaultError(r.ok ? undefined : r.error)
+                      reload()
+                    })
+                  }
+                >
                   设为默认执行器
                 </Button>
+                {defaultError !== undefined && <p className="m-0 mt-2 text-sm text-destructive">{defaultError}</p>}
               </div>
             )}
           </div>

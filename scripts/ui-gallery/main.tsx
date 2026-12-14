@@ -25,6 +25,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  DisclosureButton,
   Field,
   FieldDescription,
   FieldError,
@@ -158,6 +159,10 @@ function Gallery() {
             </Note>
           </SegmentedPanel>
         </Segmented>
+      </Section>
+
+      <Section title="展开的整行">
+        <Disclosure />
       </Section>
 
       <Section title="阶段条">
@@ -318,3 +323,23 @@ createRoot(document.getElementById('root')!).render(
     <Gallery />
   </StrictMode>,
 )
+
+function Disclosure() {
+  const [open, setOpen] = useState(true)
+  return (
+    <div>
+      <DisclosureButton open={open} onClick={() => setOpen(!open)}>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="font-medium">dsh</span>
+          <span className="text-sm text-ink-3">DeepSeek · deepseek-flash</span>
+        </span>
+        <span className="text-sm text-ink-2">4 个角色在用</span>
+      </DisclosureButton>
+      <div className="collapsible" data-closed={open ? undefined : ''} inert={!open}>
+        <div>
+          <p className="m-0 pb-4 text-sm text-ink-2">展开后的内容</p>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -35,13 +35,13 @@ export function Row({ className, ...props }: ComponentProps<'div'>) {
 /** 一行的左边：名字和一行灰色的补充 */
 export function Lead({ name, sub, badge }: { name: string; sub?: ReactNode; badge?: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-1 basis-48 flex-col">
+    <span className="flex min-w-0 flex-1 basis-48 flex-col">
       <span className="flex min-w-0 items-center gap-2 font-medium text-ink">
         <span className="truncate">{name}</span>
         {badge}
       </span>
       {sub !== undefined && <span className="truncate text-sm text-ink-3">{sub}</span>}
-    </div>
+    </span>
   )
 }
 

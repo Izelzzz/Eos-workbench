@@ -85,6 +85,7 @@ const ROUTES: [string, string][] = [
   ['#/insights', '统计'],
   ['#/improve', '改进'],
   ['#/conventions', '团队约定'],
+  ['#/settings/services', '设置'],
   ['#/credentials', '设置'],
   ['#/forges', '设置'],
 ]
@@ -173,25 +174,29 @@ const ROUTES: [string, string][] = [
 // ---- 设置页 ----
 {
   const page = await open(1440)
-  await page.goto(`${base}/#/credentials`)
-  await page.waitForSelector('text=添加或替换')
   const tab = (name: string) => page.getByRole('tab', { name })
+  const selected = async (name: string) => (await tab(name).getAttribute('aria-selected')) === 'true'
+  await page.goto(`${base}/#/credentials`)
+  await page.waitForSelector('section[aria-label="模型服务"]')
   check('设置：标题是「设置」', (await page.locator('main h1').first().textContent()) === '设置')
-  check('设置：#/credentials 打开「凭据」一段', (await tab('凭据').getAttribute('aria-selected')) === 'true')
+  check('设置：旧链接 #/credentials 打开「模型服务」页签', await selected('模型服务'))
+  await tab('执行器').click()
+  await page.waitForSelector('section[aria-label="执行器"]')
+  check('设置：点「执行器」后地址变成 #/settings/executors', page.url() === `${base}/#/settings/executors` && (await selected('执行器')))
   await tab('代码托管').click()
   await page.waitForSelector('text=先注册一个 App')
-  check('设置：点「代码托管」后地址变成 #/forges，显示代码托管的内容', page.url() === `${base}/#/forges` && (await tab('代码托管').getAttribute('aria-selected')) === 'true')
+  check('设置：点「代码托管」后地址变成 #/settings/forge，显示代码托管的内容', page.url() === `${base}/#/settings/forge` && (await selected('代码托管')))
   await page.goBack()
-  await page.waitForSelector('text=添加或替换')
-  check('设置：浏览器后退回到「凭据」一段', page.url() === `${base}/#/credentials` && (await tab('凭据').getAttribute('aria-selected')) === 'true')
+  await page.waitForSelector('section[aria-label="执行器"]')
+  check('设置：浏览器后退回到「执行器」页签', page.url() === `${base}/#/settings/executors` && (await selected('执行器')))
   await page.goto(`${base}/#/forges?error=${encodeURIComponent('测试用的错误')}`)
   await page.waitForSelector('text=注册没有完成：测试用的错误')
-  check('设置：旧链接 #/forges?error=… 打开代码托管一段，显示结果（回调的地址不用改）', (await tab('代码托管').getAttribute('aria-selected')) === 'true')
+  check('设置：旧链接 #/forges?error=… 打开「代码托管」页签，显示结果（回调的地址不用改）', await selected('代码托管'))
   check('设置：结果显示后地址回到 #/forges', page.url() === `${base}/#/forges`)
   await page.goto(`${base}/#/new`)
-  await page.locator('main a[href="#/credentials"]').click()
+  await page.locator('main a[href="#/settings/git"]').click()
   await page.waitForSelector('text=添加或替换')
-  check('设置：新建任务页里「凭据页」的链接打开设置的「凭据」一段', (await tab('凭据').getAttribute('aria-selected')) === 'true' && (await current(page)) === '设置')
+  check('设置：新建任务页里的链接打开设置的「Git 令牌」页签', (await selected('Git 令牌')) && (await current(page)) === '设置')
   await page.context().close()
 }
 
@@ -227,7 +232,7 @@ for (const scheme of ['light', 'dark'] as const) {
     for (const [name, hash, protoItem] of [
       ['tasks', '#/tasks', '任务'],
       ['workbench', '#/', '工作台'],
-      ['settings', '#/credentials', '设置'],
+      ['settings', '#/settings/services', '设置'],
     ] as const) {
       const a = await open(width, scheme)
       await a.goto(proto)

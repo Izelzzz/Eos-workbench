@@ -150,8 +150,8 @@ const shots: Shot[] = [
   { name: 'insights', hash: '#/insights', ready: 'main' },
   { name: 'improve', hash: '#/improve', ready: 'main' },
   { name: 'conventions', hash: '#/conventions', ready: 'main' },
-  { name: 'credentials', hash: '#/credentials', ready: 'main' },
-  { name: 'forges', hash: '#/forges', ready: 'main' },
+  { name: 'credentials', hash: '#/settings/git', ready: 'main' },
+  { name: 'forges', hash: '#/settings/forge', ready: 'main' },
 ]
 
 // 关掉 GPU 和分块并行光栅化：否则圆角的抗锯齿每次会差几个像素

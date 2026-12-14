@@ -58,7 +58,8 @@ export function Services({ data, reload }: { data: SettingsResponse; reload: () 
   const current = data.services.find(s => s.id === editing)
   const test = (s: ServiceInfo) => {
     setTested({ id: s.id, text: '正在测试…', ok: true })
-    void testService(s.id).then(r => setTested({ id: s.id, ok: r.ok, text: r.ok ? `连接正常 · ${r.models.length} 个模型` : r.error }))
+    // connected：连上了、key 也被接受，只是列不出模型：不算失败
+    void testService(s.id).then(r => setTested({ id: s.id, ok: r.ok || ('connected' in r && r.connected === true), text: r.ok ? `连接正常 · ${r.models.length} 个模型` : r.error }))
   }
   return (
     <Section title="模型服务" action={<AddButton onClick={() => setAdding(true)}>添加</AddButton>}>
@@ -72,26 +73,31 @@ export function Services({ data, reload }: { data: SettingsResponse; reload: () 
           ) : (
             keyText(s.key)
           )}
-          {s.key.kind === 'none' ? (
+          {s.key.kind === 'none' && (
             <Button variant="outline" size="sm" onClick={() => setEditing(s.id)}>
               填写 key
             </Button>
-          ) : (
+          )}
+          {(s.key.kind !== 'none' || !s.builtin) && (
             <Menu>
               <MenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`${s.name} 的操作`} />}>
                 <MoreIcon />
               </MenuTrigger>
               <MenuContent className="min-w-40">
-                <MenuItem onClick={() => setEditing(s.id)}>{s.key.kind === 'env' ? '在平台保存 key' : '更换 key'}</MenuItem>
-                <MenuItem onClick={() => test(s)}>测试连接</MenuItem>
+                {s.key.kind !== 'none' && (
+                  <>
+                    <MenuItem onClick={() => setEditing(s.id)}>{s.key.kind === 'env' ? '在平台保存 key' : '更换 key'}</MenuItem>
+                    <MenuItem onClick={() => test(s)}>测试连接</MenuItem>
+                  </>
+                )}
                 {(s.key.kind === 'saved' || s.key.kind === 'error') && (
                   <>
                     <MenuSeparator />
                     <MenuItem
                       className="text-destructive"
                       onClick={() =>
-                        void deleteServiceKey(s.id).then(() => {
-                          setTested(undefined)
+                        void deleteServiceKey(s.id).then(r => {
+                          setTested(r.ok ? undefined : { id: s.id, ok: false, text: r.error })
                           reload()
                         })
                       }
@@ -135,25 +141,36 @@ function AddService({ open, apis, onClose, onAdded }: { open: boolean; apis: Set
   const [draft, setDraft] = useState(empty)
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
+  /** 服务已经加上、key 没存上：再点只重试保存 key，不再添加一次 */
+  const [added, setAdded] = useState<string>()
   const close = () => {
     setDraft(empty)
     setError(undefined)
+    setAdded(undefined)
     onClose()
   }
   const save = async () => {
     setSaving(true)
-    const r = await addService({ name: draft.name.trim(), api: draft.api, baseUrl: draft.baseUrl.trim() })
-    if (r.ok && r.id !== undefined && draft.key.trim() !== '') {
-      const k = await saveServiceKey(r.id, draft.key)
+    let id = added
+    if (id === undefined) {
+      const r = await addService({ name: draft.name.trim(), api: draft.api, baseUrl: draft.baseUrl.trim() })
+      if (!r.ok) {
+        setSaving(false)
+        return setError(r.error)
+      }
+      id = r.id
+      setAdded(id)
+      onAdded()
+    }
+    if (id !== undefined && draft.key.trim() !== '') {
+      const k = await saveServiceKey(id, draft.key)
       if (!k.ok) {
         setSaving(false)
-        onAdded()
         return setError(`已添加，但 key 没有保存：${k.error}`)
       }
+      onAdded()
     }
     setSaving(false)
-    if (!r.ok) return setError(r.error)
-    onAdded()
     close()
   }
   return (
@@ -165,11 +182,11 @@ function AddService({ open, apis, onClose, onAdded }: { open: boolean; apis: Set
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor="svc-name">名字</FieldLabel>
-            <Input id="svc-name" maxLength={40} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} />
+            <Input id="svc-name" maxLength={40} disabled={added !== undefined} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} />
           </Field>
           <Field>
             <FieldLabel htmlFor="svc-api">接口类型</FieldLabel>
-            <Select id="svc-api" value={draft.api} onChange={e => setDraft({ ...draft, api: e.target.value })}>
+            <Select id="svc-api" disabled={added !== undefined} value={draft.api} onChange={e => setDraft({ ...draft, api: e.target.value })}>
               {apis.map(a => (
                 <option key={a.api} value={a.api}>
                   {a.label}
@@ -180,7 +197,7 @@ function AddService({ open, apis, onClose, onAdded }: { open: boolean; apis: Set
           </Field>
           <Field>
             <FieldLabel htmlFor="svc-url">接口地址</FieldLabel>
-            <Input id="svc-url" placeholder="https://" spellCheck={false} value={draft.baseUrl} onChange={e => setDraft({ ...draft, baseUrl: e.target.value })} />
+            <Input id="svc-url" placeholder="https://" spellCheck={false} disabled={added !== undefined} value={draft.baseUrl} onChange={e => setDraft({ ...draft, baseUrl: e.target.value })} />
             <FieldDescription>模型请求和 key 都会发到这个地址。</FieldDescription>
           </Field>
           <Field {...(error === undefined ? {} : { 'data-invalid': true })}>
@@ -192,7 +209,7 @@ function AddService({ open, apis, onClose, onAdded }: { open: boolean; apis: Set
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>取消</DialogClose>
           <Button disabled={draft.name.trim() === '' || draft.baseUrl.trim() === '' || saving} onClick={() => void save()}>
-            {saving ? '正在添加…' : '添加'}
+            {saving ? '正在保存…' : added !== undefined ? '保存 key' : '添加'}
           </Button>
         </DialogFooter>
       </DialogContent>

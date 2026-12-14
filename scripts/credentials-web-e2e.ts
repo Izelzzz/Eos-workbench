@@ -62,7 +62,7 @@ const withPage = async (base: string, width = 1440, colorScheme: 'light' | 'dark
   page.on('response', async (r: any) => {
     if (r.url().includes('/api/')) responses.push(await r.text().catch(() => ''))
   })
-  await page.goto(`${base}/#/credentials`)
+  await page.goto(`${base}/#/settings/git`)
   return page
 }
 
