@@ -1,7 +1,24 @@
 {
  "ok": true,
- "commit": "5695787c531b4d1b019959fed985b70c4ec8cc4b",
- "uncommitted": [],
+ "commit": "845524130ec1943feeacf5ec98f3140916e53b63",
+ "uncommitted": [
+  " D docs/e2e/settings-page/shots/executors-1024-dark.png",
+  " D docs/e2e/settings-page/shots/executors-1024-light.png",
+  " D docs/e2e/settings-page/shots/executors-1440-dark.png",
+  " D docs/e2e/settings-page/shots/executors-1440-light.png",
+  " D docs/e2e/settings-page/shots/executors-1920-dark.png",
+  " D docs/e2e/settings-page/shots/executors-1920-light.png",
+  " D docs/e2e/settings-page/shots/executors-390-dark.png",
+  " D docs/e2e/settings-page/shots/executors-390-light.png",
+  " D docs/e2e/settings-page/shots/services-1024-dark.png",
+  " D docs/e2e/settings-page/shots/services-1024-light.png",
+  " D docs/e2e/settings-page/shots/services-1440-dark.png",
+  " D docs/e2e/settings-page/shots/services-1440-light.png",
+  " D docs/e2e/settings-page/shots/services-1920-dark.png",
+  " D docs/e2e/settings-page/shots/services-1920-light.png",
+  " D docs/e2e/settings-page/shots/services-390-dark.png",
+  " D docs/e2e/settings-page/shots/services-390-light.png"
+ ],
  "pages": [
   "workbench",
   "tasks",
