@@ -56,6 +56,10 @@ test("checks get certificates and proxies without credentials; HOME is the check
     http_proxy: 'http://u:p@proxy:3128',
     NO_PROXY: 'localhost',
     DEEPSEEK_API_KEY: 'sk',
+    // agent 的依赖缓存（deploy/eos 设给平台）不传给检查命令：检查命令用自己家目录下的缓存，不和 agent 共用目录
+    npm_config_cache: '/tmp/cache-eos-agent/npm',
+    PIP_CACHE_DIR: '/tmp/cache-eos-agent/pip',
+    COREPACK_HOME: '/tmp/cache-eos-agent/corepack',
   }
   const { GIT_CONFIG_COUNT, GIT_CONFIG_KEY_0, GIT_CONFIG_VALUE_0, ...rest } = checkEnv(env, { name: 'eos-check', gid: 10002, home: '/home/eos-check' })
   assert.deepEqual([GIT_CONFIG_COUNT, GIT_CONFIG_KEY_0, GIT_CONFIG_VALUE_0], ['1', 'safe.directory', '*'], 'git runs in a worktree owned by the platform user')

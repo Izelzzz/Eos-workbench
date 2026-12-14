@@ -107,9 +107,9 @@ try {
       `rm -rf ${REPO} && mkdir -p ${REPO} && cd ${REPO}`,
       'git init -q -b main',
       // pretest 先用 npm install 从 registry 装一个依赖（要解 tarball：镜像里的 npm 换成了 tar 8 并打了补丁，见 deploy/npm-tar8/），
-      // 装好之后再记下跑的用户（每个用户一个文件，不用写别人的文件）：agent 在沙箱里跑的是 eos-agent，平台的检查命令应该是 eos-check。
-      // npm 缓存按用户分开：几个用户共用镜像默认的 /tmp/cache/npm 时，先建缓存目录的用户的权限会挡住后面的用户（和 tar 无关，另行处理）。
-      `printf '%s\\n' '{ "name": "demo", "type": "module", "dependencies": { "is-number": "7.0.0" }, "scripts": { "pretest": "npm install --no-audit --no-fund --cache /tmp/cache/npm-$(id -un) && test -f node_modules/is-number/index.js && touch /tmp/eos-e2e-npm-test-by-$(id -un)", "test": "node --test" } }' > package.json`,
+      // 装好之后再记下跑的用户和它用的 npm 缓存目录（每个用户一个文件，不用写别人的文件）：agent 在沙箱里跑的是 eos-agent，
+      // 平台的检查命令应该是 eos-check，下面核对 worktree 时是 eos。用镜像默认的缓存设置：几个用户先后装依赖不能互相挡住。
+      `printf '%s\\n' '{ "name": "demo", "type": "module", "dependencies": { "is-number": "7.0.0" }, "scripts": { "pretest": "npm install --no-audit --no-fund && test -f node_modules/is-number/index.js && npm config get cache > /tmp/eos-e2e-npm-test-by-$(id -un)", "test": "node --test" } }' > package.json`,
       "printf 'node_modules/\\n' > .gitignore",
       'git add . && git -c user.name=e2e -c user.email=e2e@localhost commit -q -m init',
     ].join(' && '),
@@ -126,6 +126,8 @@ try {
   let dshPids: number[] = []
   // AUTO_KEY：任务运行、dsh 在跑时，以检查命令和 agent 的用户读一次密钥文件（只说成没成，不输出内容）。
   let keyFileReads: Record<string, string> | undefined
+  // dsh 进程环境里的依赖缓存设置（agent 从 dsh 继承）：以 dsh 自己的用户读
+  let dshCaches: { code: number; out: string } | undefined
   await until(
     '任务结束',
     async () => {
@@ -134,6 +136,7 @@ try {
       const found = scan === undefined ? inContainer("pgrep -u eos-agent -f '@deepseek-ai/[d]sh/'") : undefined
       if (found?.code === 0) {
         dshPids = found.out.trim().split('\n').map(Number)
+        dshCaches = inContainer(`tr '\\0' '\\n' < /proc/${dshPids[0]}/environ | grep -E '^(npm_config_cache|PIP_CACHE_DIR|COREPACK_HOME)=' | LC_ALL=C sort`, 'eos-agent')
         scan = inContainer('cd /tmp && node /app/scripts/check-user-scan.mjs', 'eos-check')
         if (AUTO_KEY) {
           const read = (user: string) => inContainer('exec 2>&1; cat /data/secrets/master-key > /dev/null && echo READ_OK; true', user).out.trim()
@@ -159,6 +162,13 @@ try {
   if (!/^\/data\/worktrees\/[A-Za-z0-9_-]+$/.test(worktree) || !/^[0-9a-f]{7,64}$/.test(baseSha)) throw new Error(`接口返回的 worktree 或 baseSha 不像预期：${worktree} ${baseSha}`)
   const testUsers = inContainer('ls /tmp | sed -n "s/^eos-e2e-npm-test-by-//p"')
   const tests = inContainer('set -o pipefail; cd "$1" && npm test 2>&1 | tail -8', 'eos', worktree)
+  // 各用户 npm test 时用的 npm 缓存目录（pretest 记下的）：用户名 -> 目录
+  const npmCaches = Object.fromEntries(
+    inContainer('for f in /tmp/eos-e2e-npm-test-by-*; do printf "%s %s\\n" "${f#/tmp/eos-e2e-npm-test-by-}" "$(cat "$f")"; done')
+      .out.trim()
+      .split('\n')
+      .map(l => l.split(' ') as [string, string]),
+  )
   const commits = inContainer('git -C "$1" log --oneline "$2..HEAD"', 'eos', worktree, baseSha)
 
   compose('down')
@@ -206,6 +216,11 @@ try {
     任务完成: task.status === 'done',
     '平台的检查命令（npm test）以 eos-check 运行': testUsers.out.split('\n').includes('eos-check'),
     'worktree 里 npm test 通过': tests.code === 0 && /ℹ fail 0/.test(tests.out),
+    // 检查命令拿不到 agent 的缓存设置，用自己的家目录；进容器执行的命令（这里是 eos）也是；agent 跑了的话用 deploy/eos 设的 /tmp/cache-eos-agent
+    'dsh（和 agent）的依赖缓存设在 /tmp/cache-eos-agent':
+      dshCaches?.out.trim() === 'COREPACK_HOME=/tmp/cache-eos-agent/corepack\nPIP_CACHE_DIR=/tmp/cache-eos-agent/pip\nnpm_config_cache=/tmp/cache-eos-agent/npm',
+    'npm 缓存按用户分开（检查命令、进容器的 eos 用各自家目录，agent 用 /tmp/cache-eos-agent）':
+      npmCaches['eos-check'] === '/home/eos-check/.npm' && npmCaches.eos === '/home/eos/.npm' && (npmCaches['eos-agent'] === undefined || npmCaches['eos-agent'] === '/tmp/cache-eos-agent/npm'),
     'agent 的改动提交到了任务分支': commits.code === 0 && commits.out.trim() !== '',
     'down 再 up 之后任务还在、状态不变': after.status === task.status && after.id === id,
     'down 再 up 之后 worktree 还在，最新提交不变': afterWorktree.code === 0 && head !== '' && afterWorktree.out.startsWith(head),
@@ -228,6 +243,8 @@ try {
     doctor: doctor.out,
     checkUserScan: { dshPids, scan: scanned ?? scan },
     testUsers: testUsers.out,
+    npmCaches,
+    dshCaches: dshCaches?.out,
     // agent 自己有没有跑 npm test 由模型决定，不算核对项：跑了的话这里是 true（pretest 里的 npm install 装上了依赖才会记下）
     agentRanNpmTest: testUsers.out.split('\n').includes('eos-agent'),
     npmTest: tests.out,

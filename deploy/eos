@@ -116,5 +116,13 @@ if [ -n "${EOS_AGENT_USER:-}" ]; then
   own_executor_dir "$data/claude-code" eos-profiles || echo "eos：没能把 $data/claude-code 准备成 $EOS_AGENT_USER 能用的，用 Claude Code 执行器的任务可能失败" >&2
 fi
 
+if [ -n "${EOS_AGENT_USER:-}" ]; then
+  # agent 装依赖用的缓存：家目录在沙箱里不可写，放到 /tmp 下 agent 自己的目录。平台不跑这些工具，只经执行器的环境白名单交给 agent
+  # （和它在沙箱外启动的 MCP 服务）。不用共用的 /tmp/cache 作上一级：别的用户先建了它，agent 就建不了自己的目录。
+  # 检查命令拿不到这几个变量（src/runner/checks.ts 只传最小的环境），用 eos-check 自己家目录下的缓存；进容器执行的命令也是各用各的家目录。
+  cache="/tmp/cache-$EOS_AGENT_USER"
+  export npm_config_cache="$cache/npm" PIP_CACHE_DIR="$cache/pip" COREPACK_HOME="$cache/corepack"
+fi
+
 cd /app
 exec node --import tsx src/cli.ts "$@"

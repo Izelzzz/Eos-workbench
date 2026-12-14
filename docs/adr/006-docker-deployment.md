@@ -134,7 +134,7 @@ agent 能写 `/tmp`。平台和 dsh 会加载的缓存如果放在那里，agent
 
 **不要用 `npx`、`pnpm dlx`、`uvx`、`pipx run` 这类下载后立即运行的命令启动 MCP 服务。**
 
-- MCP 服务运行在沙箱外，并继承 dsh 的环境，包括指向 `/tmp/cache` 的依赖缓存设置。
+- MCP 服务运行在沙箱外，并继承 dsh 的环境，包括指向 `/tmp/cache-eos-agent` 的依赖缓存设置。
 - 用这类命令启动时，它可能运行 agent 放进缓存的代码。
 - 做法：把 MCP 服务安装进派生镜像（见 `docs/deploy.md` 的「增加系统依赖」），在模板里写它的绝对路径。
 
@@ -314,11 +314,16 @@ docker compose up -d
 
 家目录在沙箱里不可写，所以缓存不能放在默认位置。
 
-- npm、pip、corepack 的缓存在 `/tmp/cache`，由镜像设置。
+- agent 的 npm、pip、corepack 缓存在 `/tmp/cache-eos-agent` 下（`npm_config_cache`、`PIP_CACHE_DIR`、`COREPACK_HOME`）。`deploy/eos` 按 `EOS_AGENT_USER` 把这三个变量设给平台进程，平台经执行器的环境白名单交给 agent。
+- 别的用户不用这个目录：检查命令拿不到这三个变量（见「检查命令的环境」），进容器执行的命令（`docker compose exec -u <用户>`）也拿不到，各自用家目录下的默认位置。
+
+**为什么按用户分开，不在镜像里设一个共用目录：** 镜像的 `ENV` 对容器里所有用户生效。几个用户共用一个缓存目录时，先建目录的用户的权限（umask 022 时是 755）会让后面的用户写不进去，npm 报 EACCES。改成组可写的共用目录可以避免报错，但 agent 就能往检查命令会读的缓存里写东西，削弱了三个用户之间的隔离。
+
+**为什么不放在 `/tmp/cache` 下：** 共用的上一级目录谁先建就属于谁。别的用户先建了 `/tmp/cache`，agent 就建不了自己的子目录。
 - 其他要写家目录的工具在沙箱里会失败，需要用该工具自己的环境变量或配置，把缓存指到 worktree 或 `/tmp` 下。
 - `/tmp` 是 tmpfs，默认上限 4g。重启容器后缓存清空，依赖以及 pnpm、yarn 会重新下载。
 - 镜像没有统一设置 `XDG_CACHE_HOME`，因为 dsh 自己在沙箱外也按它寻找缓存目录。
-- 示例：需要编译原生模块的 npm 包会写 `~/.cache/node-gyp`。在仓库的 `.npmrc` 里写 `devdir=/tmp/cache/node-gyp` 可以解决（验证过这个配置能传到安装脚本）；npm 11 会警告这个配置项在下一个大版本不再支持。
+- 示例：需要编译原生模块的 npm 包会写 `~/.cache/node-gyp`。在仓库的 `.npmrc` 里写 `devdir=/tmp/cache/node-gyp` 可以解决（验证过这个配置能传到安装脚本）；npm 11 会警告这个配置项在下一个大版本不再支持。`.npmrc` 在仓库里，检查命令装依赖时也用这个目录，见「已知限制」。
 
 dsh 和 agent 用到的 5 个变量（`NARB_NATIVE_CACHE_DIR`、`NODE_DISABLE_COMPILE_CACHE`、`npm_config_cache`、`PIP_CACHE_DIR`、`COREPACK_HOME`）在 dsh 的环境白名单（`AGENT_ENV_KEEP`）里按名字放行，否则到不了 dsh 和 agent。
 
@@ -417,6 +422,7 @@ GitHub Actions 把镜像发布到 ghcr（`.github/workflows/image.yml`）。目�
 | 一个任务的检查命令能改别的任务的 worktree | 见下文 |
 | agent 能读整个 `/data` | Landlock 只限制写。见「沙箱不限制什么」 |
 | 任务共用 `/tmp` 和依赖缓存 | 任务之间可以互相读临时文件、污染缓存。见「沙箱不限制什么」 |
+| 仓库的 `.npmrc` 指定的缓存目录由 agent 和检查命令共用 | 例如 `devdir=/tmp/cache/node-gyp`：两个用户都按它读写，先建目录的用户会让另一个写不进去 |
 | 宿主机内核必须支持 Landlock | Linux 5.13 以上并启用 landlock。不支持时任务失败，不会不受限制地运行 |
 | Claude Code 的 agent 能改自己会话的记录 | Claude Code 要写自己的会话目录（配置、会话日志），Landlock 下 agent 的命令也能写它。平台按这份日志找回崩溃前的回复、回放 trace：agent 能伪造自己这个会话里的内容，碰不到别的会话 |
 | 调用期间 agent 能借平台的 Anthropic key 调模型 | agent 读得到这次调用的令牌，调用结束前能经平台的上游发模型请求（只有 `POST /v1/messages`）。用额度受限的 key |
@@ -440,7 +446,7 @@ GitHub Actions 把镜像发布到 ghcr（`.github/workflows/image.yml`）。目�
 | 范围 | 文件 |
 |---|---|
 | 镜像和 compose | `Dockerfile`、`.dockerignore`、`compose.yaml` |
-| 启动和降权 | `deploy/eos`（降权入口，准备和迁移 `/data/dsh`，准备 `/data/claude-code`）、`deploy/dsh-launch.mjs`（清掉能力并切换到 `eos-agent`）、`deploy/git`（清掉能力） |
+| 启动和降权 | `deploy/eos`（降权入口，准备和迁移 `/data/dsh`，准备 `/data/claude-code`，设 agent 的依赖缓存位置）、`deploy/dsh-launch.mjs`（清掉能力并切换到 `eos-agent`）、`deploy/git`（清掉能力） |
 | 平台代码 | `src/cli.ts`、`src/runner/check-user.ts`、`src/runner/checks.ts`、`src/runner/doctor.ts`、`src/runner/git.ts`（清掉能力、撤销时核对路径）、`src/runner/supervisor.ts`、`src/runner/runner.ts`、`src/runner/mirror.ts`、`src/executor/dsh.ts`、`src/executor/claude-code.ts`、`src/executor/claude-code-upstream.ts`、`src/executor/landlock.ts`、`src/credentials/model-key.ts` |
 | 镜像发布 | `.github/workflows/image.yml`、`.github/scripts/` 下的 `image-tags.ts`、`image-build.sh`、`image-push.sh`、`image-probe.ts`、`image-probe-checks.json`、`image-scan.sh`，以及 `.trivyignore.yaml` |
 | 文档和验证 | `docs/deploy.md`、`scripts/deploy-e2e.ts` |
@@ -464,6 +470,7 @@ GitHub Actions 把镜像发布到 ghcr（`.github/workflows/image.yml`）。目�
 | doctor 全部为 ✓ 时任务仍可能在第一步失败 | `docs/e2e/deploy-2-image/README.md` |
 | 备份和恢复的命令，文件属主保持不变 | `docs/e2e/deploy-2-image/backup-restore.txt` |
 | 镜像表和探针清单一致 | `tests/image-probe.test.ts` |
+| 两个用户先后 `npm install`：镜像里设共用缓存目录时后跑的失败，按用户分开后两种顺序都成功 | `docs/e2e/npm-cache-users/` |
 | dsh 的环境白名单 | `tests/agent-env-contract.test.ts` |
 | doctor 报告实际使用的沙箱 | `docs/e2e/deploy-3a-doctor/` |
 | Claude Code 在镜像里：Landlock 可用、以 `eos-agent` 运行、写入范围、读不到真 key 和主密钥、会话目录的权限 | `docs/e2e/claude-code-executor/docker-probe.log` |
