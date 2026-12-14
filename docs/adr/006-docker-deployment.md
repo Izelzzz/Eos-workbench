@@ -315,6 +315,7 @@ docker compose up -d
 家目录在沙箱里不可写，所以缓存不能放在默认位置。
 
 - agent 的 npm、pip、corepack 缓存在 `/tmp/cache-eos-agent` 下（`npm_config_cache`、`PIP_CACHE_DIR`、`COREPACK_HOME`）。`deploy/eos` 按 `EOS_AGENT_USER` 把这三个变量设给平台进程，平台经执行器的环境白名单交给 agent。
+- 容器启动时 `deploy/eos` 以 `eos-agent` 先建好 `/tmp/cache-eos-agent`（700）。检查命令运行的是 agent 改过的代码：它先建了这个目录的话，agent 写不进去，或者 agent 和沙箱外的 MCP 服务会用到它放进去的缓存。目录是链接、属于别的用户或者别人能写时，`deploy/eos` 给出警告。
 - 别的用户不用这个目录：检查命令拿不到这三个变量（见「检查命令的环境」），进容器执行的命令（`docker compose exec -u <用户>`）也拿不到，各自用家目录下的默认位置。
 
 **为什么按用户分开，不在镜像里设一个共用目录：** 镜像的 `ENV` 对容器里所有用户生效。几个用户共用一个缓存目录时，先建目录的用户的权限（umask 022 时是 755）会让后面的用户写不进去，npm 报 EACCES。改成组可写的共用目录可以避免报错，但 agent 就能往检查命令会读的缓存里写东西，削弱了三个用户之间的隔离。
