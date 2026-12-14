@@ -51,7 +51,7 @@
 
 5. 按「访问」一节打开页面。
 
-**把模型 key 存进平台（可选）。** 启动后在 Web 设置页的「模型服务」里填写 DeepSeek 的 key（存成凭据 `deepseek`），再从 `.env` 删掉 `DEEPSEEK_API_KEY` 一行，执行 `docker compose up -d`。平台里存了 key 时，`.env` 里的 key 不再使用。
+**把模型 key 存进平台（可选）。** 启动后在 Web 设置页的「模型服务」里把 DeepSeek 的 key 保存到平台（行末的菜单里「在平台保存 key」，存成凭据 `deepseek`），再从 `.env` 删掉 `DEEPSEEK_API_KEY` 一行，执行 `docker compose up -d`。平台里存了 key 时，`.env` 里的 key 不再使用。
 
 **用 Claude Code 跑 agent（可选）。** 默认执行器是 dsh。要让某个角色用 Claude Code，见「用 Claude Code 执行器」。
 
@@ -186,7 +186,7 @@ agent 运行任务时使用的就是这个镜像。
 
 1. 准备 Anthropic API key，二选一：
    - 在 `.env` 里加一行 `ANTHROPIC_API_KEY=<你的 key>`，执行 `docker compose up -d`；
-   - 在 Web 设置页的「模型服务」里填写 Anthropic 的 key（存成凭据 `anthropic`）。两处都有时用平台里存的。
+   - 在 Web 设置页的「模型服务」里填写或保存 Anthropic 的 key（存成凭据 `anthropic`）。两处都有时用平台里存的。
 2. 在角色里写 `executor: claude-code`。不写 `model` 时用 `claude-sonnet-5-5`。
 3. 运行 `docker compose exec eos eos doctor`，「Claude Code」「Anthropic API key」「Claude Code 沙箱」三项应为 ✓。它们没有准备好时只在 `eos doctor` 里显示 ⚠，平台照常启动，用 Claude Code 的角色在调用时报错。
 

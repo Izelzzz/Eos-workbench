@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Credentials } from '../Credentials.tsx'
 import { ForgeApps } from '../ForgeApps.tsx'
 import { Executors } from '../settings/Executors.tsx'
@@ -27,6 +28,11 @@ export const settingsHash = (tab: SettingsTab): string => `#/settings/${tab}`
 /** 设置：四个页签用分段切换，切换时地址跟着变，旧链接直接打开对应的页签 */
 export function Settings({ tab, query }: { tab: SettingsTab; query: string }) {
   const s = useSettings()
+  // 别的页签（例如 Git 令牌页签里的凭据列表）也能改 key：切回来时重新取
+  const { reload } = s
+  useEffect(() => {
+    if (tab === 'services' || tab === 'executors') reload()
+  }, [tab, reload])
   return (
     <div className="mx-auto flex w-full max-w-180 flex-col gap-6 pb-16">
       <h1 className="m-0 text-sm font-medium text-ink-2">设置</h1>

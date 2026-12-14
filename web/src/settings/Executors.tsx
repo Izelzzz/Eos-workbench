@@ -1,7 +1,7 @@
 // 设置页「执行器」：一个一行，用哪家的哪个模型、几个角色在用；展开后换模型服务、换默认模型、看在用的角色、自检、设为默认执行器
 import { useEffect, useState } from 'react'
 import { chooseForExecutor, listExecutorModels, setDefaultExecutor, type ExecutorInfoResponse, type SettingsResponse } from '../api.ts'
-import { Badge, Button, cn, DisclosureButton, Field, FieldDescription, FieldError, FieldLabel, Input, Select } from '../ui/index.ts'
+import { Alert, AlertDescription, Badge, Button, cn, DisclosureButton, Field, FieldDescription, FieldError, FieldLabel, Input, Select } from '../ui/index.ts'
 import { Lead, Section } from './parts.tsx'
 
 /** 选「手填」时的值：不会和真的模型名重名（模型名不含空格） */
@@ -23,7 +23,7 @@ const unusable = (ex: ExecutorInfoResponse, data: SettingsResponse): string | un
   if (ex.serviceError !== undefined) return '选的模型服务不在了'
   const svc = data.services.find(s => s.id === ex.service)
   if (svc?.addressError !== undefined) return `${svc.name} 的接口地址不合规`
-  return `${svc?.name ?? '模型服务'} 没有 key`
+  return svc?.key.kind === 'error' ? `${svc.name} 的 key 读不出来` : `${svc?.name ?? '模型服务'} 没有 key`
 }
 
 function Executor({ ex, data, reload }: { ex: ExecutorInfoResponse; data: SettingsResponse; reload: () => void }) {
@@ -32,6 +32,7 @@ function Executor({ ex, data, reload }: { ex: ExecutorInfoResponse; data: Settin
   const [manual, setManual] = useState<string>()
   const [error, setError] = useState<string>()
   const [defaultError, setDefaultError] = useState<string>()
+  const [serviceError, setServiceError] = useState<string>()
   const service = data.services.find(s => s.id === ex.service)
   const usable = data.services.filter(s => s.api === ex.api)
   const why = unusable(ex, data)
@@ -44,10 +45,11 @@ function Executor({ ex, data, reload }: { ex: ExecutorInfoResponse; data: Settin
     return () => {
       live = false
     }
-  }, [open, ex.name, ex.service, ex.usable, service?.key.kind])
+  }, [open, ex.name, ex.service, ex.usable, service?.key.kind, service?.key.kind === 'saved' ? service.key.updatedAt : undefined])
   const change = async (c: { service?: string | null; model?: string | null }) => {
     const r = await chooseForExecutor(ex.name, c)
-    setError(r.ok ? undefined : r.error)
+    // 换服务的错误写在「模型服务」下面，换模型的写在「默认模型」下面
+    ;(c.service !== undefined ? setServiceError : setError)(r.ok ? undefined : r.error)
     if (r.ok) {
       setManual(undefined)
       reload()
@@ -64,7 +66,7 @@ function Executor({ ex, data, reload }: { ex: ExecutorInfoResponse; data: Settin
         <div>
           <div className="flex flex-col gap-6 pt-1 pb-6">
             <div className="flex flex-col gap-4 sm:flex-row">
-              <Field className="min-w-0 flex-1">
+              <Field className="min-w-0 flex-1" {...(serviceError === undefined ? {} : { 'data-invalid': true })}>
                 <FieldLabel htmlFor={`${ex.name}-service`}>模型服务</FieldLabel>
                 <Select id={`${ex.name}-service`} value={ex.service ?? ''} onChange={e => void change({ service: e.target.value, model: null })}>
                   {ex.service === undefined && <option value="">（选的服务不在了）</option>}
@@ -74,7 +76,11 @@ function Executor({ ex, data, reload }: { ex: ExecutorInfoResponse; data: Settin
                     </option>
                   ))}
                 </Select>
-                <FieldDescription>只能用 {data.apis.find(a => a.api === ex.api)?.label ?? ex.api} 接口的模型服务。</FieldDescription>
+                {serviceError !== undefined ? (
+                  <FieldError>{serviceError}</FieldError>
+                ) : (
+                  <FieldDescription>只能用 {data.apis.find(a => a.api === ex.api)?.label ?? ex.api} 接口的模型服务。</FieldDescription>
+                )}
               </Field>
               <Field className="min-w-0 flex-1" {...(error === undefined ? {} : { 'data-invalid': true })}>
                 <FieldLabel htmlFor={`${ex.name}-model`}>默认模型</FieldLabel>
@@ -178,7 +184,11 @@ function Executor({ ex, data, reload }: { ex: ExecutorInfoResponse; data: Settin
                 >
                   设为默认执行器
                 </Button>
-                {defaultError !== undefined && <p className="m-0 mt-2 text-sm text-destructive">{defaultError}</p>}
+                {defaultError !== undefined && (
+                  <Alert variant="destructive" className="mt-2">
+                    <AlertDescription>{defaultError}</AlertDescription>
+                  </Alert>
+                )}
               </div>
             )}
           </div>

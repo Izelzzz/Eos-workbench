@@ -2,10 +2,13 @@
 import { useState, type ReactNode } from 'react'
 import { addService, deleteService, deleteServiceKey, saveServiceKey, testService, type KeyStatus, type ServiceInfo, type SettingsResponse } from '../api.ts'
 import {
+  Alert,
+  AlertDescription,
   Button,
   Dialog,
   DialogClose,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -55,6 +58,7 @@ export function Services({ data, reload }: { data: SettingsResponse; reload: () 
   const [adding, setAdding] = useState(false)
   const [tested, setTested] = useState<Tested>()
   const [removing, setRemoving] = useState<ServiceInfo>()
+  const [dropping, setDropping] = useState<ServiceInfo>()
   const current = data.services.find(s => s.id === editing)
   const test = (s: ServiceInfo) => {
     setTested({ id: s.id, text: '正在测试…', ok: true })
@@ -66,13 +70,11 @@ export function Services({ data, reload }: { data: SettingsResponse; reload: () 
       {data.services.map(s => (
         <Row key={s.id}>
           <Lead name={s.name} sub={`${host(s.baseUrl)} · ${s.apiLabel}`} />
-          {tested?.id === s.id ? (
-            <span role="status" className={tested.ok ? 'min-w-0 text-sm text-ink-2' : 'min-w-0 text-sm wrap-anywhere text-destructive'}>
-              {tested.text}
-            </span>
-          ) : (
-            keyText(s.key)
-          )}
+          {/* 读屏要先有这个区域、再变内容才会念：区域一直在，没有测试结果时是空的 */}
+          <span role="status" className={tested?.id === s.id && !tested.ok ? 'min-w-0 text-sm wrap-anywhere text-destructive' : 'min-w-0 text-sm text-ink-2'}>
+            {tested?.id === s.id ? tested.text : ''}
+          </span>
+          {tested?.id !== s.id && keyText(s.key)}
           {s.key.kind === 'none' && (
             <Button variant="outline" size="sm" onClick={() => setEditing(s.id)}>
               填写 key
@@ -93,15 +95,7 @@ export function Services({ data, reload }: { data: SettingsResponse; reload: () 
                 {(s.key.kind === 'saved' || s.key.kind === 'error') && (
                   <>
                     <MenuSeparator />
-                    <MenuItem
-                      className="text-destructive"
-                      onClick={() =>
-                        void deleteServiceKey(s.id).then(r => {
-                          setTested(r.ok ? undefined : { id: s.id, ok: false, text: r.error })
-                          reload()
-                        })
-                      }
-                    >
+                    <MenuItem className="text-destructive" onClick={() => setDropping(s)}>
                       删除 key
                     </MenuItem>
                   </>
@@ -132,6 +126,20 @@ export function Services({ data, reload }: { data: SettingsResponse; reload: () 
       />
       <AddService open={adding} apis={data.apis} onClose={() => setAdding(false)} onAdded={reload} />
       <RemoveService service={removing} onClose={() => setRemoving(undefined)} onRemoved={reload} />
+      <Confirm
+        open={dropping !== undefined}
+        title={`删除 ${dropping?.name ?? ''} 的 key`}
+        body={dropping?.usedBy.length ? `执行器 ${dropping.usedBy.join('、')} 在用它：删除后没有别的 key 时，它们的调用会失败。` : '删除后要重新填写才能用这家服务。'}
+        action="删除 key"
+        onClose={() => setDropping(undefined)}
+        onConfirm={async () => {
+          const r = await deleteServiceKey(dropping!.id)
+          if (!r.ok) return r.error
+          setTested(undefined)
+          reload()
+          return undefined
+        }}
+      />
     </Section>
   )
 }
@@ -140,23 +148,28 @@ function AddService({ open, apis, onClose, onAdded }: { open: boolean; apis: Set
   const empty = { name: '', api: apis[0]?.api ?? '', baseUrl: '', key: '' }
   const [draft, setDraft] = useState(empty)
   const [error, setError] = useState<string>()
+  /** 添加服务本身的错误（名字、地址）：不是 key 的问题，显示在表单下面 */
+  const [formError, setFormError] = useState<string>()
   const [saving, setSaving] = useState(false)
   /** 服务已经加上、key 没存上：再点只重试保存 key，不再添加一次 */
   const [added, setAdded] = useState<string>()
   const close = () => {
     setDraft(empty)
     setError(undefined)
+    setFormError(undefined)
     setAdded(undefined)
     onClose()
   }
   const save = async () => {
     setSaving(true)
+    setError(undefined)
+    setFormError(undefined)
     let id = added
     if (id === undefined) {
       const r = await addService({ name: draft.name.trim(), api: draft.api, baseUrl: draft.baseUrl.trim() })
       if (!r.ok) {
         setSaving(false)
-        return setError(r.error)
+        return setFormError(r.error)
       }
       id = r.id
       setAdded(id)
@@ -206,6 +219,11 @@ function AddService({ open, apis, onClose, onAdded }: { open: boolean; apis: Set
             {error !== undefined && <FieldError>{error}</FieldError>}
           </Field>
         </FieldGroup>
+        {formError !== undefined && (
+          <Alert variant="destructive">
+            <AlertDescription>{formError}</AlertDescription>
+          </Alert>
+        )}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>取消</DialogClose>
           <Button disabled={draft.name.trim() === '' || draft.baseUrl.trim() === '' || saving} onClick={() => void save()}>
@@ -218,36 +236,58 @@ function AddService({ open, apis, onClose, onAdded }: { open: boolean; apis: Set
 }
 
 function RemoveService({ service, onClose, onRemoved }: { service: ServiceInfo | undefined; onClose: () => void; onRemoved: () => void }) {
-  const [error, setError] = useState<string>()
   return (
-    <Dialog
+    <Confirm
       open={service !== undefined}
-      onOpenChange={o => {
-        if (!o) {
-          setError(undefined)
-          onClose()
-        }
+      title={`删除 ${service?.name ?? ''}`}
+      body="它的 key 会一起删除。"
+      action="删除"
+      onClose={onClose}
+      onConfirm={async () => {
+        const r = await deleteService(service!.id)
+        if (!r.ok) return r.error
+        onRemoved()
+        return undefined
       }}
-    >
+    />
+  )
+}
+
+/** 删除前确认：确认时按钮变灰，失败时在对话框里显示原因；关掉时清掉上一次的错误 */
+function Confirm({ open, title, body, action, onClose, onConfirm }: { open: boolean; title: string; body: string; action: string; onClose: () => void; onConfirm: () => Promise<string | undefined> }) {
+  const [error, setError] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const close = () => {
+    setError(undefined)
+    onClose()
+  }
+  return (
+    <Dialog open={open} onOpenChange={o => !o && close()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>删除 {service?.name}</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{body}</DialogDescription>
         </DialogHeader>
-        <p className="m-0 text-sm text-ink-2">它的 key 会一起删除。</p>
-        {error !== undefined && <p className="m-0 text-sm text-destructive">{error}</p>}
+        {error !== undefined && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>取消</DialogClose>
           <Button
             variant="destructive"
-            onClick={() =>
-              void deleteService(service!.id).then(r => {
-                if (!r.ok) return setError(r.error)
-                onRemoved()
-                onClose()
+            disabled={busy}
+            onClick={() => {
+              setBusy(true)
+              void onConfirm().then(err => {
+                setBusy(false)
+                if (err === undefined) close()
+                else setError(err)
               })
-            }
+            }}
           >
-            删除
+            {busy ? '正在删除…' : action}
           </Button>
         </DialogFooter>
       </DialogContent>

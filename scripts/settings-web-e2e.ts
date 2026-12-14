@@ -136,7 +136,11 @@ await page.waitForFunction((n: string) => document.querySelector('section[aria-l
 check('执行器：设为默认执行器后接口和页面都换了', (await api()).defaultExecutor === other.name)
 await shot('executors')
 
-check('页面和接口响应里找不到 key', KEY === 'proxy-injected' || !responses.some(r => r.includes(KEY)))
+// 真实 key 由代理注入时平台拿到的是占位值：占位值和启动时给的环境变量的值也都不能出现在响应里
+check(
+  '页面和接口响应里找不到 key（存进平台的和启动时环境变量里的）',
+  [KEY, env.DEEPSEEK_API_KEY!].every(k => !responses.some(r => r.includes(k))),
+)
 check('页面没有脚本错误', errors.length === 0)
 await browser.close()
 server?.kill('SIGTERM')
