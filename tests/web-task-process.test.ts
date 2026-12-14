@@ -128,3 +128,13 @@ test('还在跑的检查：「做了什么」写进行中，不是原样的名�
   const n = s('dlg', 'node', 10, undefined, {}, [k])
   assert.equal(roundsOf(n, s('t', 'task', 10, undefined, {}, [n]), 50)[0]!.rows[0]!.what, '进行中')
 })
+
+test('一次调用在一行里写什么：回复里有带 summary 的 JSON 时用它；否则跳过代码块围栏和只有括号的行', () => {
+  const row = (output: string) => {
+    const c = s('c1', 'call', 10, 20, { meta: { 角色: 'reviewer' }, output })
+    const n = s('review', 'node', 10, 20, {}, [c])
+    return roundsOf(n, s('t', 'task', 10, 20, {}, [n]), 30)[0]!.rows[0]!.what
+  }
+  assert.equal(row('```json\n{"verdict":"pass","summary":"实现正确，\\"边界\\"都覆盖了","issues":[]}\n```'), '实现正确，"边界"都覆盖了')
+  assert.equal(row('```\n{\n```\n改了 src/a.js'), '改了 src/a.js')
+})

@@ -31,6 +31,21 @@ export type Round = { n: number; result: RoundResult; start: number; end: number
 const isRow = (s: Span) => s.kind === 'call' || s.kind === 'check'
 const endOf = (s: Span, now: number) => s.end ?? Math.max(now, s.start)
 /** 第一行有字的内容，去掉 Markdown 的标题、列表、引用记号和加粗：一行里只看个大概 */
+/**
+ * 一次调用的回复在一行里怎么写：回复里有带 summary 的 JSON（例如评审的结论）时用 summary；
+ * 否则是第一行有字的内容，跳过代码块的围栏和只有括号的行
+ */
+const summaryOf = (text: string | undefined) => {
+  const json = /"summary"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(text ?? '')?.[1]
+  if (json !== undefined && json.trim() !== '') return json.replaceAll('\\"', '"').trim()
+  return firstLine(
+    (text ?? '')
+      .split('\n')
+      .filter(l => !/^\s*(```|[{}[\]],?\s*$)/.test(l))
+      .join('\n'),
+  )
+}
+
 const firstLine = (text: string | undefined) =>
   (text ?? '')
     .split('\n')
@@ -68,7 +83,7 @@ const rowOf = (s: Span, now: number): Row => {
     span: s,
     who: s.kind === 'check' ? '检查' : (s.meta['角色'] ?? s.name.split(' · ')[0]!),
     // 检查的名字是「平台检查（· 第 N 轮）· 通过 / 没有通过」，还在跑的检查没有结果那一段
-    what: s.kind === 'check' ? s.name.replace(/^平台检查( · 第 \d+ 轮)?( · )?/, '') || '进行中' : firstLine(s.output) || (s.meta['用途'] ?? s.name),
+    what: s.kind === 'check' ? s.name.replace(/^平台检查( · 第 \d+ 轮)?( · )?/, '') || '进行中' : summaryOf(s.output) || (s.meta['用途'] ?? s.name),
     start: s.start,
     end: endOf(s, now),
     failed: s.status === 'error',
