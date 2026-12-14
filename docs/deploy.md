@@ -177,8 +177,9 @@ agent 运行任务时使用的就是这个镜像。
 | Python | 3.12，带 venv 和 pip | `python3 --version \| grep -q '^Python 3\.12\.'`、`python3 -m pip --version`、`python3 -m venv /tmp/probe-venv && /tmp/probe-venv/bin/python -m pip --version` |
 | 编译 | build-essential（gcc、make）、pkg-config | `printf '#include <stdio.h>\nint main(void){return puts("ok") < 0;}\n' \| gcc -x c - -o /tmp/probe-c && /tmp/probe-c`、`printf '#include <vector>\nint main(){return std::vector<int>{0}[0];}\n' \| g++ -x c++ - -o /tmp/probe-cxx && /tmp/probe-cxx`、`make --version`、`pkg-config --version` |
 | 其他 | git、ca-certificates、bubblewrap | `git --version`、`test -s /etc/ssl/certs/ca-certificates.crt`、`bwrap --version` |
+| 依赖缓存 | npm、pip、corepack 的缓存按用户分开，agent 和检查命令先后装依赖互不影响。这一行以 root 运行，在同一个容器里先后切换到两个用户 | `mkdir -p /tmp/p/package && echo '{"name":"p","version":"1.0.0"}' > /tmp/p/package/package.json && tar -czf /tmp/p.tgz -C /tmp/p package && chmod -R a+rX /tmp/p /tmp/p.tgz && for u in eos-agent eos-check; do runuser -u "$u" -- sh -c 'cd "$(mktemp -d)" && npm install --offline --no-audit --no-fund /tmp/p.tgz' \|\| exit 1; done`、`mkdir -p /tmp/p/package && echo '{"name":"p","version":"1.0.0"}' > /tmp/p/package/package.json && tar -czf /tmp/p.tgz -C /tmp/p package && chmod -R a+rX /tmp/p /tmp/p.tgz && for u in eos-check eos-agent; do runuser -u "$u" -- sh -c 'cd "$(mktemp -d)" && npm install --offline --no-audit --no-fund /tmp/p.tgz' \|\| exit 1; done` |
 
-「检查」一列是 CI 验证镜像时运行的命令（清单在 `.github/scripts/image-probe-checks.json`，修改时两处同时修改）。
+「检查」一列是 CI 验证镜像时运行的命令，断网，以 `eos-agent` 运行（写明以 root 运行的除外；清单在 `.github/scripts/image-probe-checks.json`，修改时两处同时修改）。
 
 ### 用 Claude Code 执行器
 

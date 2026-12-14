@@ -1,0 +1,38 @@
+✓ 系统：grep -qx 'VERSION_ID="24.04"' /etc/os-release
+✓ Node、npm：node --version | grep -q '^v24\.'
+✓ Node、npm：npm --version
+✓ Node、npm：node -p "require('/usr/local/lib/node_modules/npm/node_modules/tar/package.json').version" | grep -q '^8\.'
+✓ Node、npm：bash /app/deploy/npm-tar8/smoke.sh
+✓ pnpm、yarn：corepack --version
+✓ pnpm、yarn：command -v pnpm
+✓ pnpm、yarn：command -v yarn
+✓ Python：python3 --version | grep -q '^Python 3\.12\.'
+✓ Python：python3 -m pip --version
+✓ Python：python3 -m venv /tmp/probe-venv && /tmp/probe-venv/bin/python -m pip --version
+✓ 编译：printf '#include <stdio.h>\nint main(void){return puts("ok") < 0;}\n' | gcc -x c - -o /tmp/probe-c && /tmp/probe-c
+✓ 编译：printf '#include <vector>\nint main(){return std::vector<int>{0}[0];}\n' | g++ -x c++ - -o /tmp/probe-cxx && /tmp/probe-cxx
+✓ 编译：make --version
+✓ 编译：pkg-config --version
+✓ 其他：git --version
+✓ 其他：test -s /etc/ssl/certs/ca-certificates.crt
+✓ 其他：bwrap --version
+✗ 依赖缓存：mkdir -p /tmp/p/package && echo '{"name":"p","version":"1.0.0"}' > /tmp/p/package/package.json && tar -czf /tmp/p.tgz -C /tmp/p package && chmod -R a+rX /tmp/p /tmp/p.tgz && for u in eos-agent eos-check; do runuser -u "$u" -- sh -c 'cd "$(mktemp -d)" && npm install --offline --no-audit --no-fund /tmp/p.tgz' || exit 1; done（退出码 1）added 1 package in 269ms
+npm error code EACCES
+npm error syscall mkdtemp
+npm error path /tmp/cache/npm/_cacache/tmp/f8RlP9
+npm error errno -13
+npm error
+npm error Your cache folder contains root-owned files, due to a bug in previous versions of npm which has since been addressed.
+npm error
+npm error
+✗ 依赖缓存：mkdir -p /tmp/p/package && echo '{"name":"p","version":"1.0.0"}' > /tmp/p/package/package.json && tar -czf /tmp/p.tgz -C /tmp/p package && chmod -R a+rX /tmp/p /tmp/p.tgz && for u in eos-check eos-agent; do runuser -u "$u" -- sh -c 'cd "$(mktemp -d)" && npm install --offline --no-audit --no-fund /tmp/p.tgz' || exit 1; done（退出码 1）added 1 package in 237ms
+npm error code EACCES
+npm error syscall mkdtemp
+npm error path /tmp/cache/npm/_cacache/tmp/N2AwdD
+npm error errno -13
+npm error
+npm error Your cache folder contains root-owned files, due to a bug in previous versions of npm which has since been addressed.
+npm error
+npm error
+✓ 用户和 /data 属主：eos(10001; eos,eos-dsh,eos-work)、eos-check(10002; eos-check,eos-work)、eos-agent(10003; eos-agent,eos-dsh,eos-work)
+::error title=依赖探针::镜像里有 2 项检查没通过（见上面的 ✗）。改了 Dockerfile 的话，要么补上依赖，要么同步改 .github/scripts/image-probe-checks.json 和 docs/deploy.md「执行器环境」的表

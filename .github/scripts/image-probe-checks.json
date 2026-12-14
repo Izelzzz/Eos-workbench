@@ -1,5 +1,5 @@
 {
-  "说明": "依赖探针（image-probe.ts）在镜像里以 eos-agent、断网逐条运行的检查，退出码都必须是 0。docs/deploy.md「执行器环境」的表给人看，tests/image-probe.test.ts 核对两边一致。改这个文件属于重档（在 .github/scripts/ 下）。",
+  "说明": "依赖探针（image-probe.ts）在镜像里断网逐条运行（默认以 eos-agent；写了 \"user\": \"root\" 的项以 root 运行，在里面切换用户）的检查，退出码都必须是 0。docs/deploy.md「执行器环境」的表给人看，tests/image-probe.test.ts 核对两边一致。改这个文件属于重档（在 .github/scripts/ 下）。",
   "items": [
     {
       "item": "系统",
@@ -47,6 +47,14 @@
         "git --version",
         "test -s /etc/ssl/certs/ca-certificates.crt",
         "bwrap --version"
+      ]
+    },
+    {
+      "item": "依赖缓存",
+      "user": "root",
+      "checks": [
+        "mkdir -p /tmp/p/package && echo '{\"name\":\"p\",\"version\":\"1.0.0\"}' > /tmp/p/package/package.json && tar -czf /tmp/p.tgz -C /tmp/p package && chmod -R a+rX /tmp/p /tmp/p.tgz && for u in eos-agent eos-check; do runuser -u \"$u\" -- sh -c 'cd \"$(mktemp -d)\" && npm install --offline --no-audit --no-fund /tmp/p.tgz' || exit 1; done",
+        "mkdir -p /tmp/p/package && echo '{\"name\":\"p\",\"version\":\"1.0.0\"}' > /tmp/p/package/package.json && tar -czf /tmp/p.tgz -C /tmp/p package && chmod -R a+rX /tmp/p /tmp/p.tgz && for u in eos-check eos-agent; do runuser -u \"$u\" -- sh -c 'cd \"$(mktemp -d)\" && npm install --offline --no-audit --no-fund /tmp/p.tgz' || exit 1; done"
       ]
     }
   ]

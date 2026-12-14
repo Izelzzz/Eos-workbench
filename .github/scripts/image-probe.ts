@@ -1,5 +1,6 @@
 // 镜像的依赖探针（.github/workflows/image.yml 在构建、冒烟之后运行；PR 和发布都跑）。只用 Node 自带的模块。
-// 1. 读 .github/scripts/image-probe-checks.json 的检查，在镜像里以 agent 的用户（eos-agent）、断网逐条运行，退出码都必须是 0。
+// 1. 读 .github/scripts/image-probe-checks.json 的检查，在镜像里断网逐条运行，退出码都必须是 0。默认以 agent 的用户（eos-agent）运行；
+//    写了 "user": "root" 的项以 root 运行，用来在同一个容器里切换几个用户（例如两个用户先后装依赖）。
 //    docs/deploy.md「执行器环境」的表是给人看的同一份清单，tests/image-probe.test.ts 核对两边一致。
 // 2. 核对三个用户的 uid 和组（完全一致）、/data 的属主（ADR-006：平台、检查命令、agent 各一个用户）。
 // 探针用镜像本身的环境，不经过 dsh 的环境白名单和沙箱；那两样另有测试（tests/agent-env-contract.test.ts）和实测。
@@ -8,7 +9,9 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-export type Row = { item: string; checks: string[] }
+/** 以谁运行这一项的检查：只有默认的 eos-agent 和 root 两种 */
+export type ProbeUser = 'eos-agent' | 'root'
+export type Row = { item: string; checks: string[]; user: ProbeUser }
 
 /**
  * 检查清单在 .github/scripts/image-probe-checks.json：探针只读它，不解析 Markdown。
@@ -21,12 +24,13 @@ export function parseChecks(json: string): Row[] {
   const items = (data as { items?: unknown }).items
   if (!Array.isArray(items) || items.length === 0) throw new Error('image-probe-checks.json 里要有非空的 items 数组')
   return items.map((x, i) => {
-    const r = x as { item?: unknown; checks?: unknown }
+    const r = x as { item?: unknown; checks?: unknown; user?: unknown }
     if (typeof r.item !== 'string' || r.item.trim() === '') throw new Error(`image-probe-checks.json 第 ${i + 1} 项缺 item`)
     if (!Array.isArray(r.checks) || r.checks.length === 0 || !r.checks.every(c => typeof c === 'string' && c.trim() !== '')) {
       throw new Error(`image-probe-checks.json 里「${r.item}」的 checks 要是非空的字符串数组`)
     }
-    return { item: r.item, checks: r.checks as string[] }
+    if (r.user !== undefined && r.user !== 'root') throw new Error(`image-probe-checks.json 里「${r.item}」的 user 只能不写（eos-agent）或者写 root`)
+    return { item: r.item, checks: r.checks as string[], user: r.user ?? 'eos-agent' }
   })
 }
 
@@ -94,7 +98,7 @@ if (import.meta.main) {
   let failed = 0
   for (const row of rows) {
     for (const check of row.checks) {
-      const r = run('eos-agent', check)
+      const r = run(row.user, check)
       console.log(`${r.ok ? '✓' : '✗'} ${row.item}：${check}${r.detail}`)
       if (!r.ok) failed++
     }
