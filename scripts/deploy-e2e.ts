@@ -136,7 +136,11 @@ try {
       const found = scan === undefined ? inContainer("pgrep -u eos-agent -f '@deepseek-ai/[d]sh/'") : undefined
       if (found?.code === 0) {
         dshPids = found.out.trim().split('\n').map(Number)
-        dshCaches = inContainer(`tr '\\0' '\\n' < /proc/${dshPids[0]}/environ | grep -E '^(npm_config_cache|PIP_CACHE_DIR|COREPACK_HOME)=' | LC_ALL=C sort`, 'eos-agent')
+        // 每个 dsh 进程一段，用空行隔开
+        dshCaches = inContainer(
+          `for p in ${dshPids.join(' ')}; do tr '\\0' '\\n' < /proc/$p/environ | grep -E '^(npm_config_cache|PIP_CACHE_DIR|COREPACK_HOME)=' | LC_ALL=C sort; echo; done`,
+          'eos-agent',
+        )
         scan = inContainer('cd /tmp && node /app/scripts/check-user-scan.mjs', 'eos-check')
         if (AUTO_KEY) {
           const read = (user: string) => inContainer('exec 2>&1; cat /data/secrets/master-key > /dev/null && echo READ_OK; true', user).out.trim()
@@ -164,10 +168,10 @@ try {
   const tests = inContainer('set -o pipefail; cd "$1" && npm test 2>&1 | tail -8', 'eos', worktree)
   // 各用户 npm test 时用的 npm 缓存目录（pretest 记下的）：用户名 -> 目录
   const npmCaches = Object.fromEntries(
-    inContainer('for f in /tmp/eos-e2e-npm-test-by-*; do printf "%s %s\\n" "${f#/tmp/eos-e2e-npm-test-by-}" "$(cat "$f")"; done')
-      .out.trim()
-      .split('\n')
-      .map(l => l.split(' ') as [string, string]),
+    inContainer('shopt -s nullglob; for f in /tmp/eos-e2e-npm-test-by-*; do printf "%s %s\\n" "${f#/tmp/eos-e2e-npm-test-by-}" "$(cat "$f")"; done')
+      .out.split('\n')
+      .filter(l => l.includes(' '))
+      .map(l => [l.slice(0, l.indexOf(' ')), l.slice(l.indexOf(' ') + 1)]),
   )
   const commits = inContainer('git -C "$1" log --oneline "$2..HEAD"', 'eos', worktree, baseSha)
 
@@ -218,7 +222,12 @@ try {
     'worktree 里 npm test 通过': tests.code === 0 && /ℹ fail 0/.test(tests.out),
     // 检查命令拿不到 agent 的缓存设置，用自己的家目录；进容器执行的命令（这里是 eos）也是；agent 跑了的话用 deploy/eos 设的 /tmp/cache-eos-agent
     'dsh（和 agent）的依赖缓存设在 /tmp/cache-eos-agent':
-      dshCaches?.out.trim() === 'COREPACK_HOME=/tmp/cache-eos-agent/corepack\nPIP_CACHE_DIR=/tmp/cache-eos-agent/pip\nnpm_config_cache=/tmp/cache-eos-agent/npm',
+      dshCaches !== undefined &&
+      dshCaches.out.trim() !== '' &&
+      dshCaches.out
+        .trim()
+        .split('\n\n')
+        .every(e => e === 'COREPACK_HOME=/tmp/cache-eos-agent/corepack\nPIP_CACHE_DIR=/tmp/cache-eos-agent/pip\nnpm_config_cache=/tmp/cache-eos-agent/npm'),
     'npm 缓存按用户分开（检查命令、进容器的 eos 用各自家目录，agent 用 /tmp/cache-eos-agent）':
       npmCaches['eos-check'] === '/home/eos-check/.npm' && npmCaches.eos === '/home/eos/.npm' && (npmCaches['eos-agent'] === undefined || npmCaches['eos-agent'] === '/tmp/cache-eos-agent/npm'),
     'agent 的改动提交到了任务分支': commits.code === 0 && commits.out.trim() !== '',

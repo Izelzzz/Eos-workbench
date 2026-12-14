@@ -122,6 +122,12 @@ if [ -n "${EOS_AGENT_USER:-}" ]; then
   # 检查命令拿不到这几个变量（src/runner/checks.ts 只传最小的环境），用 eos-check 自己家目录下的缓存；进容器执行的命令也是各用各的家目录。
   cache="/tmp/cache-$EOS_AGENT_USER"
   export npm_config_cache="$cache/npm" PIP_CACHE_DIR="$cache/pip" COREPACK_HOME="$cache/corepack"
+  # 启动时由 eos-agent 先建好、只有它能进：检查命令跑的是 agent 改过的代码，先建了这个目录的话 agent 就写不进去，
+  # 或者往 agent（和沙箱外的 MCP 服务）会用的缓存里放东西。/tmp 是 tmpfs，容器启动时是空的。
+  as_agent mkdir -p -m 700 "$cache" 2>/dev/null || true
+  if [ -L "$cache" ] || [ "$(stat -c %U:%a "$cache" 2>/dev/null)" != "$EOS_AGENT_USER:700" ]; then
+    echo "eos：$cache 不是 $EOS_AGENT_USER 自己的目录（链接、属于别的用户，或者别人能写），agent 装依赖可能失败。重启容器（/tmp 会清空）" >&2
+  fi
 fi
 
 cd /app

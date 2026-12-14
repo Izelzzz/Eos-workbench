@@ -58,11 +58,16 @@ test('依赖缓存不在镜像的 ENV 里：ENV 对容器里所有用户生效�
 test('deploy/eos 给平台设 agent 自己的缓存目录，经白名单交给 agent', () => {
   // 只执行 deploy/eos 里设缓存的那一段（整个脚本会切换用户、启动平台）
   const script = readFileSync(join(ROOT, 'deploy/eos'), 'utf8')
-  const block = /^if \[ -n "\$\{EOS_AGENT_USER:-\}" \]; then\n(?:  #.*\n)*  cache=.*\n  export npm_config_cache=.*\nfi$/m.exec(script)
+  // 从设缓存的那个 if 到它的 fi（行首），as_agent（切换到 eos-agent 建目录）换成空函数
+  const block = /^if \[ -n "\$\{EOS_AGENT_USER:-\}" \]; then\n(?:  .*\n)*?  export npm_config_cache=.*\n(?:  .*\n)*?fi$/m.exec(script)
   assert.ok(block !== null, 'deploy/eos 里找不到设缓存的那一段；改了写法的话同步改这里')
   const run = (agent: string): Record<string, string> =>
     Object.fromEntries(
-      execFileSync('sh', ['-c', `${block[0]}\nenv`], { env: { PATH: process.env.PATH, EOS_AGENT_USER: agent }, encoding: 'utf8' })
+      execFileSync('sh', ['-c', `as_agent() { :; }\n${block[0]}\nenv`], {
+        env: { PATH: process.env.PATH, EOS_AGENT_USER: agent },
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      })
         .split('\n')
         .map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])
         .filter(([k]) => AGENT_CACHES.includes(k!)),
