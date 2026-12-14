@@ -1,0 +1,114 @@
+{
+  "ok": true,
+  "base": "http://127.0.0.1:4611",
+  "hashes": [
+    "#/tasks/t261128120001s01",
+    "#/tasks/t261128120002s02",
+    "#/tasks/t261128120003s03"
+  ],
+  "widths": [
+    1920,
+    1440,
+    1024,
+    390
+  ],
+  "errors": [],
+  "shots": [
+    {
+      "file": "__tasks_t261128120001s01-light-1920.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120002s02-light-1920.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120003s03-light-1920.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120001s01-light-1440.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120002s02-light-1440.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120003s03-light-1440.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120001s01-light-1024.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120002s02-light-1024.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120003s03-light-1024.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120001s01-light-390.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120002s02-light-390.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120003s03-light-390.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120001s01-dark-1920.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120002s02-dark-1920.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120003s03-dark-1920.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120001s01-dark-1440.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120002s02-dark-1440.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120003s03-dark-1440.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120001s01-dark-1024.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120002s02-dark-1024.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120003s03-dark-1024.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120001s01-dark-390.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120002s02-dark-390.png",
+      "problems": []
+    },
+    {
+      "file": "__tasks_t261128120003s03-dark-390.png",
+      "problems": []
+    }
+  ]
+}
