@@ -165,18 +165,36 @@ export const serveStress = async (dir: string, options: { empty?: boolean; port?
     credentials.put(LOCAL_OWNER, 'deepseek', 'api-key', 'sk-stress-0000000000000000')
     for (let i = 0; i < 14; i++) {
       const id = `custom-${String(i).padStart(8, '0')}`
-      settings.update(s => addService(s, { id, name: `团队网关${i}号（上海机房备用线路很长的名字）`.slice(0, 40), api: i % 2 === 0 ? 'deepseek' : 'anthropic', baseUrl: `https://gateway-${i}.models.internal.example.com/very/long/path/segment/anthropic` }))
+      settings.update(s =>
+        addService(s, {
+          id,
+          name: `团队网关${i}号（上海机房备用线路很长的名字）`.slice(0, 40),
+          api: i % 2 === 0 ? 'deepseek' : 'anthropic',
+          baseUrl: `https://gateway-${i}.models.internal.example.com/very/long/path/segment/anthropic`,
+        }),
+      )
       if (i % 3 === 0) credentials.put(LOCAL_OWNER, customCredential(id), 'api-key', `sk-stress-custom-${i}-000000000000`)
     }
     const anthropicExec = executors.find(e => e.api === 'anthropic')
-    if (anthropicExec !== undefined) settings.update(s => chooseFor(s, anthropicExec.name, { service: 'custom-00000001', model: 'a-very-long-model-name-for-stress-testing-2026-12-01-preview' }, executors))
+    if (anthropicExec !== undefined)
+      settings.update(s => chooseFor(s, anthropicExec.name, { service: 'custom-00000001', model: 'a-very-long-model-name-for-stress-testing-2026-12-01-preview' }, executors))
   }
   const longHealth = '探测结果：Landlock 可用，agent 只能写自己的 worktree 和 /tmp；读不到别的进程的环境，但看得到进程列表，各任务共用 /tmp（很长的一行用来测换行）'
   const settingsHandle = settingsApi({
     credentials,
     settings,
     executors,
-    health: () => executors.map(e => ({ name: e.name, health: { items: [{ name: '安装', status: 'ok' as const, detail: '在' }, { name: '沙箱', status: options.empty ? ('warn' as const) : ('ok' as const), detail: longHealth, fix: '换用较新的内核' }], sandboxed: true } })),
+    health: () =>
+      executors.map(e => ({
+        name: e.name,
+        health: {
+          items: [
+            { name: '安装', status: 'ok' as const, detail: '在' },
+            { name: '沙箱', status: options.empty ? ('warn' as const) : ('ok' as const), detail: longHealth, fix: '换用较新的内核' },
+          ],
+          sandboxed: true,
+        },
+      })),
     envKeys: new Map(),
     env: {},
     conventions: supervisor.conventions,

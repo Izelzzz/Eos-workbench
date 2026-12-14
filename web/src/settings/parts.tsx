@@ -1,6 +1,22 @@
 // 设置页各页签共用的小块：细线分开的行、行首的名字、最后一行的「添加」、只写不读的密钥对话框
 import { useState, type ComponentProps, type ReactNode } from 'react'
-import { Button, cn, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldDescription, FieldError, FieldLabel, Input, PlusIcon } from '../ui/index.ts'
+import {
+  Button,
+  cn,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  Input,
+  PlusIcon,
+} from '../ui/index.ts'
 
 /** 一个页签里的内容：细线分开的行；最后一行可以放「添加」 */
 export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {

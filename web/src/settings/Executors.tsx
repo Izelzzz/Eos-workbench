@@ -97,7 +97,15 @@ function Executor({ ex, data, reload }: { ex: ExecutorInfoResponse; data: Settin
                   </Select>
                 ) : (
                   <div className="flex gap-2">
-                    <Input id={`${ex.name}-model`} className="min-w-0 flex-1 font-mono" spellCheck={false} autoFocus value={manual} aria-invalid={error !== undefined} onChange={e => setManual(e.target.value)} />
+                    <Input
+                      id={`${ex.name}-model`}
+                      className="min-w-0 flex-1 font-mono"
+                      spellCheck={false}
+                      autoFocus
+                      value={manual}
+                      aria-invalid={error !== undefined}
+                      onChange={e => setManual(e.target.value)}
+                    />
                     <Button size="sm" disabled={manual.trim() === ''} onClick={() => void change({ model: manual.trim() })}>
                       保存
                     </Button>
@@ -113,7 +121,13 @@ function Executor({ ex, data, reload }: { ex: ExecutorInfoResponse; data: Settin
                     </Button>
                   </div>
                 )}
-                {error !== undefined ? <FieldError>{error}</FieldError> : models?.error !== undefined ? <FieldDescription>列不出模型，可以手填：{models.error}</FieldDescription> : <FieldDescription>角色没有另选模型时用它。</FieldDescription>}
+                {error !== undefined ? (
+                  <FieldError>{error}</FieldError>
+                ) : models?.error !== undefined ? (
+                  <FieldDescription>列不出模型，可以手填：{models.error}</FieldDescription>
+                ) : (
+                  <FieldDescription>角色没有另选模型时用它。</FieldDescription>
+                )}
               </Field>
             </div>
 
