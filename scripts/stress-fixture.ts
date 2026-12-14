@@ -14,7 +14,13 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ChatStore } from '../src/chat/store.ts'
+import { parseMasterKey, type MasterKey } from '../src/credentials/key.ts'
 import { Credentials } from '../src/credentials/store.ts'
+import { LOCAL_OWNER } from '../src/credentials/types.ts'
+import { EXECUTORS } from '../src/executor/registry.ts'
+import { addService, chooseFor } from '../src/models/choice.ts'
+import { customCredential, ModelSettingsStore } from '../src/models/settings.ts'
+import { settingsApi } from '../src/web/settings.ts'
 import { Supervisor } from '../src/runner/supervisor.ts'
 import { Store } from '../src/store/store.ts'
 import { WebChats } from '../src/web/chat.ts'
@@ -150,7 +156,32 @@ export const buildStress = (dir: string, { empty = false }: { empty?: boolean } 
 /** 建好数据并起网页服务（web/dist，先 npm run build:web）：runner 永远不回复，任务停在摆好的位置 */
 export const serveStress = async (dir: string, options: { empty?: boolean; port?: number } = {}) => {
   const { store, supervisor, executor } = buildStress(dir, options)
-  const credentials = new Credentials(join(dir, 'eos.db'), undefined)
+  // 压力数据用一把固定的主密钥：设置页要显示「已保存」的 key
+  const credentials = new Credentials(join(dir, 'eos.db'), (parseMasterKey(Buffer.alloc(32, 3).toString('base64')) as { key: MasterKey }).key)
+  const settings = new ModelSettingsStore(join(dir, 'eos.db'))
+  const executors = EXECUTORS.map(k => ({ name: k.name, api: k.api, defaultService: k.defaultService, defaultModel: k.defaultModel }))
+  if (!options.empty) {
+    // 设置页的压力数据：十几家名字和地址都很长的模型服务，一个执行器选了其中一家、默认模型名很长
+    credentials.put(LOCAL_OWNER, 'deepseek', 'api-key', 'sk-stress-0000000000000000')
+    for (let i = 0; i < 14; i++) {
+      const id = `custom-${String(i).padStart(8, '0')}`
+      settings.update(s => addService(s, { id, name: `团队网关${i}号（上海机房备用线路很长的名字）`.slice(0, 40), api: i % 2 === 0 ? 'deepseek' : 'anthropic', baseUrl: `https://gateway-${i}.models.internal.example.com/very/long/path/segment/anthropic` }))
+      if (i % 3 === 0) credentials.put(LOCAL_OWNER, customCredential(id), 'api-key', `sk-stress-custom-${i}-000000000000`)
+    }
+    const anthropicExec = executors.find(e => e.api === 'anthropic')
+    if (anthropicExec !== undefined) settings.update(s => chooseFor(s, anthropicExec.name, { service: 'custom-00000001', model: 'a-very-long-model-name-for-stress-testing-2026-12-01-preview' }, executors))
+  }
+  const longHealth = '探测结果：Landlock 可用，agent 只能写自己的 worktree 和 /tmp；读不到别的进程的环境，但看得到进程列表，各任务共用 /tmp（很长的一行用来测换行）'
+  const settingsHandle = settingsApi({
+    credentials,
+    settings,
+    executors,
+    health: () => executors.map(e => ({ name: e.name, health: { items: [{ name: '安装', status: 'ok' as const, detail: '在' }, { name: '沙箱', status: options.empty ? ('warn' as const) : ('ok' as const), detail: longHealth, fix: '换用较新的内核' }], sandboxed: true } })),
+    envKeys: new Map(),
+    env: {},
+    conventions: supervisor.conventions,
+    fetch: (async () => Response.json({ data: [] })) as never,
+  })
   const chat = new WebChats({
     store,
     conventions: supervisor.conventions,
@@ -162,7 +193,7 @@ export const serveStress = async (dir: string, options: { empty?: boolean; port?
     createTask: input => supervisor.create(input),
     startTask: () => ({ ok: false, error: '不运行' }),
   })
-  const server = createWebServer({ store, supervisor, replay: { traceOf: async () => [] }, staticDir: join(import.meta.dirname, '..', 'web', 'dist'), credentials, chat })
+  const server = createWebServer({ store, supervisor, replay: { traceOf: async () => [] }, staticDir: join(import.meta.dirname, '..', 'web', 'dist'), credentials, chat, settings: settingsHandle })
   await new Promise<void>(r => server.listen(options.port ?? 0, '127.0.0.1', r))
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   return {
@@ -170,6 +201,7 @@ export const serveStress = async (dir: string, options: { empty?: boolean; port?
     close: () => {
       server.close()
       credentials.close()
+      settings.close()
     },
   }
 }

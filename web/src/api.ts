@@ -44,6 +44,7 @@ import type {
 } from '../../src/web/types.ts'
 import type { ChatSummary } from '../../src/chat/types.ts'
 import type { CredentialKind } from '../../src/credentials/types.ts'
+import type { ModelListResponse, SettingsActionResponse, SettingsResponse } from '../../src/web/types.ts'
 
 export type { Insights }
 export type {
@@ -172,3 +173,15 @@ export const sendChat = async (body: { chat?: string; text: string; revises?: nu
 
 export type { Workbench, WorkbenchItem, WorkbenchTask } from '../../src/web/workbench.ts'
 export const getWorkbench = () => get<import('../../src/web/workbench.ts').Workbench>('/api/workbench')
+
+// ---- 设置页：模型服务和执行器 ----
+export type { ExecutorInfoResponse, KeyStatus, ModelListResponse, ServiceInfo, SettingsActionResponse, SettingsResponse } from '../../src/web/types.ts'
+export const getSettings = () => get<SettingsResponse>('/api/settings')
+export const saveServiceKey = (service: string, value: string) => post<SettingsActionResponse>('/api/settings/key', { service, value })
+export const deleteServiceKey = (service: string) => post<SettingsActionResponse>('/api/settings/key/delete', { service })
+export const testService = (service: string) => post<ModelListResponse>('/api/settings/test', { service })
+export const listExecutorModels = (executor: string) => post<ModelListResponse>('/api/settings/models', { executor })
+export const addService = (body: { name: string; api: string; baseUrl: string }) => post<SettingsActionResponse>('/api/settings/service', body)
+export const deleteService = (id: string) => post<SettingsActionResponse>('/api/settings/service/delete', { id })
+export const chooseForExecutor = (executor: string, change: { service?: string | null; model?: string | null }) => post<SettingsActionResponse>('/api/settings/executor', { executor, ...change })
+export const setDefaultExecutor = (executor: string) => post<SettingsActionResponse>('/api/settings/default', { executor })

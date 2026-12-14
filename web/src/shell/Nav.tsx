@@ -16,7 +16,7 @@ export const NAV_MAIN: NavItem[] = [
   { id: 'improve', label: '改进', href: '#/improve', icon: ImproveIcon },
   { id: 'conventions', label: '团队约定', href: '#/conventions', icon: ConventionsIcon },
 ]
-export const NAV_FOOT: NavItem[] = [{ id: 'settings', label: '设置', href: '#/credentials', icon: SettingsIcon }]
+export const NAV_FOOT: NavItem[] = [{ id: 'settings', label: '设置', href: '#/settings/services', icon: SettingsIcon }]
 
 /** 地址（location.hash）对应导航里的哪一项：按第一段路径查表，查不到的（首页和不认识的地址）算「工作台」 */
 const SECTION: Record<string, NavId> = {
@@ -26,6 +26,7 @@ const SECTION: Record<string, NavId> = {
   insights: 'insights',
   improve: 'improve',
   conventions: 'conventions',
+  settings: 'settings',
   credentials: 'settings',
   forges: 'settings',
 }

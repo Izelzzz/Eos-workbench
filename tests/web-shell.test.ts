@@ -31,6 +31,8 @@ test('地址对应的导航项：子路径和查询串归到同一项；任务�
     ['#/improve/p-3', 'improve'],
     ['#/conventions', 'conventions'],
     ['#/conventions/doc/style', 'conventions'],
+    ['#/settings', 'settings'],
+    ['#/settings/executors', 'settings'],
     ['#/credentials', 'settings'],
     ['#/forges', 'settings'],
     ['#/forges?registered=github-app&app=Eos', 'settings'],
@@ -42,11 +44,14 @@ test('地址对应的导航项：子路径和查询串归到同一项；任务�
   for (const n of [...NAV_MAIN, ...NAV_FOOT]) assert.equal(navOf(n.href), n.id, n.href)
 })
 
-test('设置页的地址：旧的 #/credentials、#/forges 是两段的地址，代码托管的查询串原样交给页面', () => {
-  assert.deepEqual(parseSettingsRoute('#/credentials'), { tab: 'credentials', query: '' })
-  assert.deepEqual(parseSettingsRoute('#/forges'), { tab: 'forges', query: '' })
-  assert.deepEqual(parseSettingsRoute('#/forges?registered=github-app&app=Eos'), { tab: 'forges', query: 'registered=github-app&app=Eos' })
+test('设置页的地址：四个页签各有地址；旧的 #/credentials 去「模型服务」，#/forges 去「代码托管」，查询串原样交给页面', () => {
+  assert.deepEqual(parseSettingsRoute('#/settings'), { tab: 'services', query: '' })
+  for (const tab of ['services', 'executors', 'git', 'forge']) assert.deepEqual(parseSettingsRoute(`#/settings/${tab}`), { tab, query: '' })
+  assert.deepEqual(parseSettingsRoute('#/credentials'), { tab: 'services', query: '' })
+  assert.deepEqual(parseSettingsRoute('#/forges'), { tab: 'forge', query: '' })
+  assert.deepEqual(parseSettingsRoute('#/forges?registered=github-app&app=Eos'), { tab: 'forge', query: 'registered=github-app&app=Eos' })
   assert.equal(parseSettingsRoute('#/'), undefined)
+  assert.equal(parseSettingsRoute('#/settings/nope'), undefined)
   assert.equal(parseSettingsRoute('#/forgesx'), undefined)
   assert.equal(parseSettingsRoute('#/credentials/x'), undefined)
 })
@@ -62,7 +67,7 @@ test('导航渲染：每项是有名字的链接，当前页标 aria-current，�
   )
   assert.deepEqual(
     links.filter(a => a.includes('aria-current="page"')).map(a => /href="([^"]*)"/.exec(a)?.[1]),
-    ['#/credentials'],
+    ['#/settings/services'],
   )
   assert.equal((html.match(/<span aria-hidden="true" class="pointer-events-none/g) ?? []).length, 7)
   // 有等你处理的事时，「工作台」上有小圆点，读屏名字带上件数；没有时都不出现
