@@ -115,6 +115,15 @@ flowchart TB
 | 执行器的默认模型 | 角色没写 `model` 时用。模型名只能由字母、数字和 `. _ : / @ -` 组成 |
 | 添加的模型服务 | 名字、接口类型、接口地址（和环境变量里的地址按同样的规则核对）。key 存在凭据存储里，凭据名是 `model-service.<id>`，没有环境变量。内置的服务不能删；有执行器选着时不能删 |
 
+这些设置经设置页的接口（`src/web/settings.ts`，`/api/settings` 下）查看和修改。写接口和平台别的写接口一样，只接受本页面发来的 JSON。
+
+| 接口 | 做什么 |
+|---|---|
+| `GET /api/settings` | 每家服务的地址、接口类型、key 的状态（已保存、来自环境变量、没有、读不出来，不含值）、哪些执行器在用；每个执行器用哪家、默认模型、能不能用、自检、哪些 Agent 模板在用它、在哪些工作流里 |
+| `POST /api/settings/key`、`/key/delete` | 填写、更换、删除一家服务的 key（存进凭据存储，接口不回显） |
+| `POST /api/settings/test`、`/models` | 测试连接、列出一个执行器能用的模型：用平台持有的 key 向那家服务列模型（DeepSeek 是去掉 `/anthropic` 后的 `/models`，Anthropic 是 `/v1/models`），不跟随重定向。报错不带 fetch 的原始文字（里面可能有请求头的值）。服务没有列表接口（404、405）时返回 `connected`，模型名要手填 |
+| `POST /api/settings/default`、`/executor`、`/service`、`/service/delete` | 改默认执行器；改一个执行器用哪家和默认模型；添加、删除模型服务（删服务同时删它的 key） |
+
 平台把现在的默认值交给注册表、runner 和对话 agent（`Routing`：`defaultExecutor`、`defaultModel`、`previousDefault`），每次调用时取：
 
 - 没写 `executor` 的角色：这个会话之前有回复的调用用的哪个执行器就还用哪个（看调用日志），新会话用现在的默认执行器。会话在执行器自己的会话日志里，换执行器就丢掉之前的上下文。
@@ -237,7 +246,7 @@ flowchart TB
 | 范围 | 文件 |
 |---|---|
 | 接口和注册表 | `src/executor/types.ts`、`src/executor/registry.ts` |
-| 模型服务和设置 | `src/models/services.ts`、`src/models/settings.ts`、`src/models/choice.ts`、`src/executor/service-health.ts`；调用的去向在 `src/runner/runner.ts`（`routeOf`） |
+| 模型服务和设置 | `src/models/services.ts`、`src/models/settings.ts`、`src/models/choice.ts`、`src/executor/service-health.ts`；调用的去向在 `src/runner/runner.ts`（`routeOf`）；设置页的接口在 `src/web/settings.ts` |
 | 执行器 | `src/executor/dsh.ts`；`src/executor/claude-code.ts`、`src/executor/claude-code-upstream.ts`、`src/executor/landlock.ts` |
 | 用接口的地方 | `src/cli.ts`、`src/runner/supervisor.ts`、`src/runner/runner.ts`、`src/runner/doctor.ts`、`src/chat/chat.ts`、`src/web/chat.ts`、`src/credentials/redact.ts`、`src/engine/failure.ts` |
 | 部署 | `deploy/eos`（`/data/claude-code`）、`compose.yaml` |

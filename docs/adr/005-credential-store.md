@@ -133,6 +133,7 @@ flowchart LR
 
 - key 属于模型服务，不属于执行器（`src/models/services.ts`）。每家模型服务有凭据名和环境变量名：DeepSeek 是凭据 `deepseek` 和环境变量 `DEEPSEEK_API_KEY`；Anthropic 是凭据 `anthropic` 和环境变量 `ANTHROPIC_API_KEY`。在设置里添加的模型服务，key 的凭据名是 `model-service.<id>`，没有环境变量。执行器用哪家服务，就拿哪家的 key（ADR-009「模型服务」「模型设置和每次调用的去向」）。
 - 平台先读凭据存储里那条凭据，没有时才用启动时那个环境变量的值。
+- 测试连接（`/api/settings/test`）用同一把 key 向那家服务的模型列表接口发一次请求：发往的主机和调用模型时相同。
 - 凭据存储里有那条凭据但读不出来时（没有主密钥、换了主密钥、记录损坏），平台不退回环境变量，直接报错。默认执行器用的服务的 key 是这样时平台不启动。原因：避免用错 key。
 - 环境变量在启动时读出并从 `process.env` 删除。之后平台启动的 git、检查命令继承不到它。
 - DeepSeek 的 key 必须交给 dsh 进程：这一版 dsh 的模型服务只接受环境变量名（`apiKeyEnv`）。写进配置文件会落在磁盘上，agent 的沙箱能读到。
@@ -192,7 +193,7 @@ flowchart LR
 |---|---|
 | 凭据存储 | `src/credentials/key.ts`（主密钥的解析、来源和提示）、`key-file.ts`（密钥文件的生成、核对和读取）、`store.ts`（存储和加密）、`types.ts`（对外类型）、`model-key.ts`（按模型服务的凭据名和环境变量取 key）、`redact.ts`（遮蔽）；`src/models/services.ts`（模型服务的定义、地址和 key 的解析） |
 | 启动和检查 | `src/cli.ts`（启动时定下主密钥）、`src/runner/doctor.ts`（「凭据主密钥」「凭据」「凭据隔离」三项） |
-| Web | `src/web/server.ts` 的 `/api/credentials` 接口，以及凭据页 |
+| Web | `src/web/server.ts` 的 `/api/credentials` 接口，以及凭据页；模型服务的 key 也经 `src/web/settings.ts` 的 `/api/settings/key` 写入 |
 
 ## 证据
 
