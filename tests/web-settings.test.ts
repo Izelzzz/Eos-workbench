@@ -120,7 +120,7 @@ test('填写、更换、删除 key：存进凭据存储，接口不回显；删�
 })
 
 test('测试连接：按接口类型列模型，用平台持有的 key；key 被拒绝、连不上时说清楚，报错里不带 key', async () => {
-  const s = await serve(url => (url.includes('anthropic.com') ? new Response('{}', { status: 401 }) : Response.json({ data: [{ id: 'm-b' }, { id: 'm-a' }, { id: 'm-a' }] })))
+  const s = await serve(url => (new URL(url).host === 'api.anthropic.com' ? new Response('{}', { status: 401 }) : Response.json({ data: [{ id: 'm-b' }, { id: 'm-a' }, { id: 'm-a' }] })))
   try {
     assert.ok(s.credentials.put(LOCAL_OWNER, 'deepseek', 'api-key', STORED).ok)
     const ok = await s.post<ModelListResponse>('/api/settings/test', { service: 'deepseek' })
