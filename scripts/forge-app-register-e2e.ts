@@ -89,27 +89,28 @@ page.on('response', async (r: any) => {
 // 先走一次失败的回调（不是本页面发起的 state）：页面显示原因，不存任何东西。
 await page.goto(`${base}/api/forge-apps/callback?code=x&state=forged`)
 await page.waitForSelector('text=注册没有完成')
-checks['回调失败时页面写明原因和要去删 App'] = (await page.locator('.error').innerText()).includes('到托管平台的 App 设置里删掉它') && credentials.list(LOCAL_OWNER).length === 0
+checks['回调失败时页面写明原因和要去删 App'] = (await page.locator('[role=alert]').first().innerText()).includes('到托管平台的 App 设置里删掉它') && credentials.list(LOCAL_OWNER).length === 0
 await page.screenshot({ path: join(out, '0-callback-error.png') })
 await page.goto(`${base}/#/forges`)
-await page.waitForSelector(`text=GitHub App · ${host}`)
+await page.waitForSelector(`text=${host}`)
+await page.getByRole('button', { name: '注册', exact: true }).click()
 await page.getByLabel('App 名字').fill('Eos-E2E')
-checks['页面写明回调地址'] = (await page.locator('.forge-app').innerText()).includes(`${base}/api/forge-apps/callback`)
+checks['页面写明回调地址'] = (await page.getByRole('dialog').innerText()).includes(`${base}/api/forge-apps/callback`)
 await page.screenshot({ path: join(out, '1-before.png') })
 await page.getByRole('button', { name: `到 ${host} 注册` }).click()
 await page.waitForSelector('text=已注册 App「Eos-E2E」')
-await page.waitForSelector('text=把 App 安装到仓库')
+await page.waitForSelector('text=安装到仓库')
 await page.screenshot({ path: join(out, '2-registered.png') })
 await page.reload()
-await page.waitForSelector('text=把 App 安装到仓库')
+await page.waitForSelector('text=安装到仓库')
 checks['刷新后不再显示这次注册的结果'] = (await page.locator('text=已注册 App「Eos-E2E」').count()) === 0
 const went = readFileSync(record, 'utf8')
   .trim()
   .split('\n')
   .map(l => JSON.parse(l) as { path: string; manifest?: { redirect_url: string } })
 checks['浏览器把清单提交到了 GitHub 的注册页'] = went.some(r => r.path.startsWith('/settings/apps/new?state=') && r.manifest?.redirect_url === `${base}/api/forge-apps/callback`)
-checks['显示结果后地址回到 #/forges（不留 code、state 和结果）'] = page.url() === `${base}/#/forges`
-const installHref = await page.getByRole('link', { name: '把 App 安装到仓库' }).getAttribute('href')
+checks['显示结果后地址回到 #/settings/forge（不留 code、state 和结果）'] = page.url() === `${base}/#/settings/forge`
+const installHref = await page.getByRole('link', { name: '安装到仓库', exact: true }).getAttribute('href')
 checks['安装链接指向这个 App 的安装页'] = installHref === `http://${host}/apps/eos-e2e/installations/new`
 const saved = credentials.get(LOCAL_OWNER, `github-app.${host}`)
 const value = saved.kind === 'ok' ? (JSON.parse(saved.value) as { appId: string; privateKey: string; slug: string }) : undefined

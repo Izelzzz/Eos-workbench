@@ -97,6 +97,7 @@ export function Forge({ query }: { query: string }) {
       body: '之后推送和开 PR 用 App 自己的身份；App 没装到的仓库用 Git 令牌。',
       action: '撤销授权',
       run: async () => {
+        clear()
         const r = await revokeForgeUser(a.name)
         if (!r.ok) return r.error
         setNotice(r.warning === undefined ? `已撤销${who}` : `已在平台上删掉${who}。${r.warning}`)
@@ -111,6 +112,7 @@ export function Forge({ query }: { query: string }) {
       body: a.user?.authorized !== undefined ? '账号授权也会用不了：要一并在 GitHub 上撤销，先撤销授权。删除后可以重新注册一个 App。' : '删除后可以重新注册一个 App。',
       action: '删除',
       run: async () => {
+        clear()
         const r = await deleteCredential(a.name)
         if (!r.ok) return r.error
         void load()
@@ -146,7 +148,9 @@ export function Forge({ query }: { query: string }) {
       )}
       {result.get('authorized') !== null && (
         <Alert variant="success">
-          <AlertDescription>已用 @{result.get('authorized')} 的账号授权：之后推送和开 PR 以 @{result.get('authorized')} 的身份进行（仓库要装了 App）。</AlertDescription>
+          <AlertDescription>
+            已用 @{result.get('authorized')} 的账号授权：之后推送和开 PR 以 @{result.get('authorized')} 的身份进行（仓库要装了 App）。
+          </AlertDescription>
         </Alert>
       )}
       {notice !== undefined && (
@@ -167,7 +171,16 @@ export function Forge({ query }: { query: string }) {
       {data !== undefined && (
         <Section title="代码托管">
           {data.apps.map(a => (
-            <AppRows key={a.name} app={a} busy={busy} usable={data.usable} onRegister={() => setRegistering(a)} onAuthorize={() => void authorize(a)} onRevoke={login => revoke(a, login)} onRemove={() => removeApp(a)} />
+            <AppRows
+              key={a.name}
+              app={a}
+              busy={busy}
+              usable={data.usable}
+              onRegister={() => setRegistering(a)}
+              onAuthorize={() => void authorize(a)}
+              onRevoke={login => revoke(a, login)}
+              onRemove={() => removeApp(a)}
+            />
           ))}
           <p className="m-0 border-t border-line py-3 text-sm text-ink-3">推送和开 PR 时依次用：账号授权、App、Git 令牌。</p>
         </Section>
@@ -189,7 +202,23 @@ export function Forge({ query }: { query: string }) {
   )
 }
 
-function AppRows({ app: a, busy, usable, onRegister, onAuthorize, onRevoke, onRemove }: { app: App; busy: boolean; usable: boolean; onRegister: () => void; onAuthorize: () => void; onRevoke: (login?: string) => void; onRemove: () => void }) {
+function AppRows({
+  app: a,
+  busy,
+  usable,
+  onRegister,
+  onAuthorize,
+  onRevoke,
+  onRemove,
+}: {
+  app: App
+  busy: boolean
+  usable: boolean
+  onRegister: () => void
+  onAuthorize: () => void
+  onRevoke: (login?: string) => void
+  onRemove: () => void
+}) {
   const auth = a.user?.authorized
   return (
     <>
@@ -201,9 +230,14 @@ function AppRows({ app: a, busy, usable, onRegister, onAuthorize, onRevoke, onRe
           </Button>
         ) : (
           <>
-            <span className="text-sm text-ink-2">已注册 · {ago(a.registered.updatedAt)}</span>
+            {a.registered.error === undefined ? <span className="text-sm text-ink-2">已注册 · {ago(a.registered.updatedAt)}</span> : <span className="text-sm text-destructive">读不出来</span>}
             {a.registered.installUrl !== undefined && (
-              <a href={a.registered.installUrl} target="_blank" rel="noreferrer" className="text-sm text-ink underline decoration-ink-3 underline-offset-4 hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-ink">
+              <a
+                href={a.registered.installUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-sm text-ink underline decoration-ink-3 underline-offset-4 hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-ink"
+              >
                 安装到仓库
               </a>
             )}
@@ -219,36 +253,39 @@ function AppRows({ app: a, busy, usable, onRegister, onAuthorize, onRevoke, onRe
             </Menu>
           </>
         )}
+        {a.registered?.error !== undefined && <p className="m-0 w-full text-sm wrap-anywhere text-destructive">App 的凭据读不出来，用 App 推送和开 PR 会失败：{a.registered.error}</p>}
       </Row>
-      {a.registered !== undefined && a.user !== undefined && (
+      {/* App 删掉了、授权还在时也列出来，好撤销 */}
+      {a.user !== undefined && (a.registered !== undefined || a.user.authorized !== undefined) && (
         <Row>
           <Lead name="账号授权" sub={auth !== undefined && 'login' in auth ? `@${auth.login} · PR 的作者是这个人` : '没人授权时，PR 的作者是 App'} />
           {auth !== undefined && 'error' in auth && <span className="text-sm text-destructive">读不出来</span>}
           {auth !== undefined && 'login' in auth && <span className="text-sm text-ink-2">已授权 · {ago(auth.updatedAt)}</span>}
-          {auth === undefined
-            ? a.user.unavailable === undefined && (
-                <Button variant="outline" size="sm" disabled={busy || !usable} onClick={onAuthorize}>
-                  {busy ? '正在跳转…' : `用 ${a.host} 账号授权`}
-                </Button>
-              )
-            : (
-                <Menu>
-                  <MenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="账号授权的操作" />}>
-                    <MoreIcon />
-                  </MenuTrigger>
-                  <MenuContent className="min-w-40">
-                    {a.user.unavailable === undefined && (
-                      <>
-                        <MenuItem onClick={onAuthorize}>换一个人授权</MenuItem>
-                        <MenuSeparator />
-                      </>
-                    )}
-                    <MenuItem className="text-destructive" onClick={() => onRevoke('login' in auth ? auth.login : undefined)}>
-                      撤销授权
-                    </MenuItem>
-                  </MenuContent>
-                </Menu>
-              )}
+          {auth === undefined ? (
+            a.user.unavailable === undefined && (
+              <Button variant="outline" size="sm" disabled={busy || !usable} onClick={onAuthorize}>
+                {busy ? '正在跳转…' : `用 ${a.host} 账号授权`}
+              </Button>
+            )
+          ) : (
+            <Menu>
+              <MenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="账号授权的操作" />}>
+                <MoreIcon />
+              </MenuTrigger>
+              <MenuContent className="min-w-40">
+                {a.user.unavailable === undefined && (
+                  <>
+                    <MenuItem onClick={onAuthorize}>换一个人授权</MenuItem>
+                    <MenuSeparator />
+                  </>
+                )}
+                <MenuItem className="text-destructive" onClick={() => onRevoke('login' in auth ? auth.login : undefined)}>
+                  撤销授权
+                </MenuItem>
+              </MenuContent>
+            </Menu>
+          )}
+          {auth !== undefined && 'error' in auth && <p className="m-0 w-full text-sm wrap-anywhere text-destructive">授权用不了：{auth.error}</p>}
           {a.user.unavailable !== undefined && <p className="m-0 w-full text-sm wrap-anywhere text-ink-3">现在不能授权：{a.user.unavailable}</p>}
         </Row>
       )}
@@ -256,12 +293,31 @@ function AppRows({ app: a, busy, usable, onRegister, onAuthorize, onRevoke, onRe
   )
 }
 
-function Register({ app, callbackUrl, onClose, onSubmit }: { app: App | undefined; callbackUrl: string; onClose: () => void; onSubmit: (appName: string, org: string) => Promise<string | undefined> }) {
+function Register({
+  app,
+  callbackUrl,
+  onClose,
+  onSubmit,
+}: {
+  app: App | undefined
+  callbackUrl: string
+  onClose: () => void
+  onSubmit: (appName: string, org: string) => Promise<string | undefined>
+}) {
   // App 名字在托管平台上全局唯一：默认带一段随机字符，减少重名
   const [appName, setAppName] = useState(() => `eos-${Math.random().toString(36).slice(2, 8)}`)
   const [org, setOrg] = useState('')
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
+  // 跳到托管平台后点了后退（页面原样恢复）、关掉再打开：按钮要能再点
+  useEffect(() => setBusy(false), [app])
+  useEffect(() => {
+    const on = (e: PageTransitionEvent) => {
+      if (e.persisted) setBusy(false)
+    }
+    addEventListener('pageshow', on)
+    return () => removeEventListener('pageshow', on)
+  }, [])
   return (
     <Dialog
       open={app !== undefined}
@@ -276,7 +332,8 @@ function Register({ app, callbackUrl, onClose, onSubmit }: { app: App | undefine
         <DialogHeader>
           <DialogTitle>注册 GitHub App</DialogTitle>
           <DialogDescription>
-            到 {app?.host} 确认后跳回 <span className="font-mono text-xs wrap-anywhere">{callbackUrl}</span>：团队成员要能打开这个地址（部署时设 <span className="font-mono text-xs">EOS_PUBLIC_URL</span>）。
+            到 {app?.host} 确认后跳回 <span className="font-mono text-xs wrap-anywhere">{callbackUrl}</span>：团队成员要能打开这个地址（部署时设{' '}
+            <span className="font-mono text-xs">EOS_PUBLIC_URL</span>）。
           </DialogDescription>
         </DialogHeader>
         <FieldGroup>

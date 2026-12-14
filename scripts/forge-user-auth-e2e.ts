@@ -129,6 +129,7 @@ page.on('response', async (r: any) => {
 
 // 1. 注册 App，装到 acme/app。
 await page.goto(`${base}/#/forges`)
+await page.getByRole('button', { name: '注册', exact: true }).click()
 await page.getByLabel('App 名字').fill('Eos-OAuth')
 await page.getByRole('button', { name: `到 ${host} 注册` }).click()
 await page.waitForSelector('text=已注册 App「Eos-OAuth」')
@@ -138,13 +139,13 @@ await page.screenshot({ path: join(out, '1-registered.png') })
 
 // 2. 用 GitHub 账号授权：浏览器去授权页（模拟的直接跳回），跳回后页面显示授权人。
 await page.getByRole('button', { name: `用 ${host} 账号授权` }).click()
-await page.waitForSelector('text=已用 @octo 的 GitHub 账号授权')
-await page.waitForSelector('text=已授权：')
-checks['授权后页面显示授权人 @octo'] = (await page.locator('.forge-user').innerText()).includes('@octo')
+await page.waitForSelector('text=已用 @octo 的账号授权')
+await page.waitForSelector('text=已授权 ·')
+checks['授权后页面显示授权人 @octo'] = (await page.locator('section[aria-label="代码托管"]').innerText()).includes('@octo · PR 的作者是这个人')
 checks['授权页的回调地址是注册时登记的那个'] = requests().some(
   r => r.path === '/login/oauth/authorize' && (r as unknown as { query: Record<string, string> }).query.redirect_uri === `${base}/api/forge-apps/user-callback`,
 )
-checks['显示结果后地址回到 #/forges（不留 code 和 state）'] = page.url() === `${base}/#/forges`
+checks['显示结果后地址回到 #/settings/forge（不留 code 和 state）'] = page.url() === `${base}/#/settings/forge`
 await page.screenshot({ path: join(out, '2-authorized.png') })
 const saved = credentials.get(LOCAL_OWNER, `github-user.${host}`)
 const user = saved.kind === 'ok' ? (JSON.parse(saved.value) as { login: string; accessToken: string; refreshToken: string }) : undefined
@@ -178,8 +179,9 @@ checks['开 PR 用授权人的令牌（PR 作者是授权人）'] = prCalls.leng
 
 // 4. 撤销授权：GitHub 上撤销了，平台不再存令牌，页面回到「用 GitHub 账号授权」。
 await page.goto(`${base}/#/forges`)
-page.once('dialog', (d: any) => d.accept())
-await page.getByRole('button', { name: '撤销授权' }).click()
+await page.getByRole('button', { name: '账号授权的操作' }).click()
+await page.getByRole('menuitem', { name: '撤销授权' }).click()
+await page.getByRole('dialog').getByRole('button', { name: '撤销授权' }).click()
 await page.waitForSelector('text=已撤销 @octo 的授权')
 checks['撤销后 GitHub 上的授权也撤销了'] = requests().some(r => r.path.endsWith('/grant') && r.ok === true)
 checks['撤销后平台不再存令牌'] = credentials.get(LOCAL_OWNER, `github-user.${host}`).kind === 'absent'

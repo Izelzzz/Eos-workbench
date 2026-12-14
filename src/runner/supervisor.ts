@@ -194,7 +194,7 @@ export class Supervisor {
     if (got.kind === 'error') throw new ForgeError(got.error)
     let value: string | undefined = got.value
     // 删掉 App 重新注册后，旧 App 的授权用不了：说清楚，不拿它去试。
-    if (!ua.matches(app, value)) throw new ForgeError(`凭据「${ua.credentialName}」里的授权是给之前注册的那个 App 的：在代码托管页重新授权`)
+    if (!ua.matches(app, value)) throw new ForgeError(`凭据「${ua.credentialName}」里的授权是给之前注册的那个 App 的：在设置的「代码托管」页签里重新授权`)
     const read = ua.read(value, Date.now())
     if (read.refresh || this.rejected.has(read.token)) value = await this.refreshUser(forge, ua, app, value)
     // 续期期间授权被撤销了：没人授权，改用 App 的身份（和撤销后一样）。

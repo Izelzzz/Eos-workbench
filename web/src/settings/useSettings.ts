@@ -1,5 +1,5 @@
-// 设置页的数据：模型服务、执行器、默认执行器。改了之后调 reload 重新取。
-import { useCallback, useEffect, useRef, useState } from 'react'
+// 设置页的数据：模型服务、执行器、默认执行器。不自己取：打开用到它的页签时调 reload，改了之后再调 reload。
+import { useCallback, useRef, useState } from 'react'
 import { getSettings, type SettingsResponse } from '../api.ts'
 
 export function useSettings(): { data?: SettingsResponse; error?: string; reload: () => void } {
@@ -18,6 +18,5 @@ export function useSettings(): { data?: SettingsResponse; error?: string; reload
       (e: Error) => n === latest.current && setError(e.message),
     )
   }, [])
-  useEffect(reload, [reload])
   return { ...(data === undefined ? {} : { data }), ...(error === undefined ? {} : { error }), reload }
 }

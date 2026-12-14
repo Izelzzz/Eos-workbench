@@ -87,7 +87,8 @@ export const githubUserAuthorization = (o: { host: string; web: string; api: str
     const parsed = tokenReply.safeParse(got.body).data
     if (parsed === undefined) throw new ForgeError(`${doing}失败（HTTP ${got.status}）`)
     if ('error' in parsed) {
-      if (parsed.error === 'bad_refresh_token' || parsed.error === 'bad_verification_code') throw new ForgeError(`${doing}失败：GitHub 说授权已失效或过期（${parsed.error}）。在代码托管页重新授权`)
+      if (parsed.error === 'bad_refresh_token' || parsed.error === 'bad_verification_code')
+        throw new ForgeError(`${doing}失败：GitHub 说授权已失效或过期（${parsed.error}）。在设置的「代码托管」页签里重新授权`)
       if (parsed.error === 'incorrect_client_credentials')
         throw new ForgeError(`${doing}失败：GitHub 不认凭据「${appName}」里的 client id 或 secret（App 的 secret 可能被重置了）。在设置的「代码托管」页签里删掉 App 的凭据，再重新注册`)
       throw new ForgeError(`${doing}失败：${parsed.error}${parsed.error_description === undefined ? '' : `（${parsed.error_description}）`}`)
@@ -105,9 +106,9 @@ export const githubUserAuthorization = (o: { host: string; web: string; api: str
     try {
       parsed = userCredential.safeParse(JSON.parse(value))
     } catch {
-      throw new ForgeError(`凭据「${name}」不是 GitHub 的用户授权：在代码托管页重新授权`)
+      throw new ForgeError(`凭据「${name}」不是 GitHub 的用户授权：在设置的「代码托管」页签里重新授权`)
     }
-    if (!parsed.success) throw new ForgeError(`凭据「${name}」不是有效的 GitHub 用户授权：在代码托管页重新授权`)
+    if (!parsed.success) throw new ForgeError(`凭据「${name}」不是有效的 GitHub 用户授权：在设置的「代码托管」页签里重新授权`)
     return parsed.data
   }
 
@@ -139,8 +140,8 @@ export const githubUserAuthorization = (o: { host: string; web: string; api: str
     },
     refresh: async (app, value, now) => {
       const c = read(value)
-      if (c.clientId !== undefined && c.clientId !== client(app).id) throw new ForgeError(`@${c.login} 的授权是给之前注册的那个 App 的：在代码托管页重新授权`)
-      if (c.refreshToken === undefined || (c.refreshExpiresAt !== undefined && c.refreshExpiresAt <= now)) throw new ForgeError(`@${c.login} 的 GitHub 授权已过期：在代码托管页重新授权`)
+      if (c.clientId !== undefined && c.clientId !== client(app).id) throw new ForgeError(`@${c.login} 的授权是给之前注册的那个 App 的：在设置的「代码托管」页签里重新授权`)
+      if (c.refreshToken === undefined || (c.refreshExpiresAt !== undefined && c.refreshExpiresAt <= now)) throw new ForgeError(`@${c.login} 的 GitHub 授权已过期：在设置的「代码托管」页签里重新授权`)
       const t = await token(app, { grant_type: 'refresh_token', refresh_token: c.refreshToken }, now, `续期 @${c.login} 的 GitHub 授权`)
       return JSON.stringify({ login: c.login, ...t, ...(c.clientId === undefined ? {} : { clientId: c.clientId }) } satisfies UserCredential)
     },

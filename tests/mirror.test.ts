@@ -1213,7 +1213,7 @@ test('用户令牌快过期时先续期：并发的只续一次，刷新令牌�
   const gitBefore = r.gitTokens().length
   const failed = await r.sup.create({ repo: r.url, workflow: 'feature', request: 'c' })
   assert.equal(failed.ok, false)
-  assert.match((failed as { error: string }).error, /授权已失效或过期.*在代码托管页重新授权/)
+  assert.match((failed as { error: string }).error, /授权已失效或过期.*在设置的「代码托管」页签里重新授权/)
   assert.equal(r.gitTokens().length, gitBefore, '没有用别的身份去访问仓库')
 })
 
@@ -1396,4 +1396,17 @@ test('只有认证被拒才在下次先续期：开 PR 因别的原因失败不�
       .every(t => t === value.accessToken),
     '没有再用被拒过的令牌',
   )
+})
+
+test('换了主密钥、App 和授权的凭据读不出来时：App 一行说明原因，授权一行说明原因，不能发起授权', async () => {
+  const a = await registeredApp()
+  assert.match(await a.authorize(), /authorized=/)
+  const other = (parseMasterKey(Buffer.alloc(32, 9).toString('base64')) as { key: MasterKey }).key
+  const web = await webOn(a, new Credentials(join(a.data, 'eos.db'), other))
+  const list = (await (await fetch(`${web.base}/api/forge-apps`)).json()) as import('../src/web/types.ts').ForgeAppsResponse
+  const app = list.apps[0]!
+  assert.equal(typeof app.registered?.error, 'string')
+  assert.equal(app.registered?.installUrl, undefined)
+  assert.equal(app.user?.unavailable, 'App 的凭据读不出来')
+  assert.ok(app.user?.authorized !== undefined && 'error' in app.user.authorized)
 })

@@ -557,8 +557,8 @@ export const createWebServer = (o: {
     // github-app. 开头的名字留给 GitHub App 的凭据：平台按这个名字找 App，放成别的类型会挡住 App 和令牌。
     if (name.startsWith('github-app.') !== (body.kind === 'github-app'))
       return [400, { ok: false, error: '名字以 github-app. 开头的凭据只能是 GitHub App 的凭据，GitHub App 的凭据名字也必须以 github-app. 开头' }]
-    // github-user. 开头的名字留给 GitHub 的用户授权：只能在代码托管页授权得到，不能手填（手填的拿不到刷新令牌，也认不出是谁）。
-    if (name.startsWith('github-user.') || body.kind === 'github-user') return [400, { ok: false, error: 'GitHub 的用户授权只能在代码托管页「用 GitHub 账号授权」得到，不能在这里填' }]
+    // github-user. 开头的名字留给 GitHub 的用户授权：只能在设置的「代码托管」页签里授权得到，不能手填（手填的拿不到刷新令牌，也认不出是谁）。
+    if (name.startsWith('github-user.') || body.kind === 'github-user') return [400, { ok: false, error: 'GitHub 的用户授权只能在设置的「代码托管」页签里授权得到，不能在这里填' }]
     if (o.credentials.list(LOCAL_OWNER).some(i => i.name === name && i.kind === 'github-app') && body.kind !== 'github-app')
       return [409, { ok: false, error: '这条是 GitHub App 的凭据，不能换成别的类型；要换就先删掉' }]
     const r = o.credentials.put(LOCAL_OWNER, name, body.kind as CredentialKind, body.value)
@@ -614,7 +614,7 @@ export const createWebServer = (o: {
       }
     }
     let unavailable: string | undefined
-    if (appValue === undefined) unavailable = '先注册 App'
+    if (appValue === undefined) unavailable = items.some(i => i.name === appName) ? 'App 的凭据读不出来' : '先注册 App'
     else {
       try {
         u.ua.authorizeUrl(appValue, { callbackUrl: callback, state: 'check' })
@@ -640,7 +640,8 @@ export const createWebServer = (o: {
         const base = { name: a.credentialName, host: a.host, appNameMax: a.appNameMax, ...(user === undefined ? {} : { user }) }
         if (saved === undefined) return base
         const installUrl = appValue === undefined ? undefined : a.installUrl(appValue)
-        return { ...base, registered: { updatedAt: saved.updatedAt, ...(installUrl === undefined ? {} : { installUrl }) } }
+        const error = value === undefined || value.kind === 'ok' ? undefined : value.kind === 'error' ? value.error : '读不到'
+        return { ...base, registered: { updatedAt: saved.updatedAt, ...(installUrl === undefined ? {} : { installUrl }), ...(error === undefined ? {} : { error }) } }
       }),
     }
   }
