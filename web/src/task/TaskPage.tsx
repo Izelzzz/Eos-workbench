@@ -114,7 +114,7 @@ export function TaskPage({ route }: { route: TaskRoute }) {
     setStep(id)
     write({ ...(node === undefined ? {} : { node }), call, step: id })
     // 窄屏上右栏排在最下面：滚过去，不然点了看不到
-    if (window.matchMedia('(max-width: 1023px)').matches) requestAnimationFrame(() => side.current?.scrollIntoView())
+    if (window.matchMedia('(max-width: 899px)').matches) requestAnimationFrame(() => side.current?.scrollIntoView())
   }
   const closeStep = () => {
     setStep(undefined)
@@ -141,7 +141,11 @@ export function TaskPage({ route }: { route: TaskRoute }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col lg:flex-row">
       <div className="flex min-w-0 flex-1 flex-col gap-8 px-4 py-5 md:px-10 md:py-8">{LAYOUT.main.map(id => parts[id]())}</div>
-      <aside ref={side} aria-label="任务信息" className="flex min-w-0 flex-none flex-col gap-7 border-t border-line px-4 py-6 md:px-10 lg:w-sm lg:border-t-0 lg:border-l lg:px-7 lg:py-8">
+      <aside
+        ref={side}
+        aria-label="任务信息"
+        className="flex min-w-0 flex-none flex-col gap-7 border-t border-line px-4 py-6 md:px-10 lg:sticky lg:top-0 lg:h-screen lg:w-sm lg:overflow-y-auto lg:border-t-0 lg:border-l lg:px-7 lg:py-8"
+      >
         {LAYOUT.side.map(id => parts[id]())}
       </aside>
     </div>

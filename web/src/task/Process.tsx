@@ -46,6 +46,7 @@ export function Process({ node, root, now, open, onToggle, picked, onPick }: Pro
   if (rounds.length === 0) return <p className="m-0 rounded-card border border-dashed border-line px-5 py-9 text-center text-ink-3">{EMPTY[node?.status ?? 'pending'] ?? '这个阶段还没有开始。'}</p>
   return (
     <div className="flex flex-col gap-7">
+      <h2 className="sr-only">过程</h2>
       {rounds.map(r => {
         const total = r.end - r.start
         return (
@@ -56,10 +57,11 @@ export function Process({ node, root, now, open, onToggle, picked, onPick }: Pro
               </h3>
               <span aria-hidden="true" className="hidden min-w-0 flex-1 justify-between text-xs text-ink-3 tabular-nums xl:flex">
                 <span>0</span>
-                <span>{spanText(total / 2)}</span>
+                {/* 很短的一轮（不到 2 秒）中间和结尾取整后一样：只写结尾 */}
+                <span>{spanText(total / 2) === spanText(total) ? '' : spanText(total / 2)}</span>
                 <span>{spanText(total)}</span>
               </span>
-              <span className="w-36 flex-none" />
+              <span className="hidden w-36 flex-none xl:flex" />
             </header>
             <ul className="m-0 flex list-none flex-col p-0">
               {r.rows.map(row => (
@@ -107,7 +109,7 @@ function CallRow({
           <span className="min-w-0 truncate text-ink">{row.what}</span>
         </span>
         <Bar start={row.start} end={row.end} from={from} total={total} className={row.failed ? 'bg-destructive' : row.span.status === 'waiting' ? 'bg-accent' : 'bg-ink'} />
-        <span className="w-36 flex-none text-right text-sm text-ink-3 tabular-nums">
+        <span className="flex-none text-right whitespace-nowrap xl:w-36 text-sm text-ink-3 tabular-nums">
           {spanText(row.end - row.start)}
           {row.tokens !== undefined && ` · ${fmtTokens(row.tokens)}`}
         </span>
@@ -135,7 +137,7 @@ function StepRow({ step, from, total, picked, onPick }: { step: Step; from: numb
           <span className={cn('min-w-0 truncate text-ink', step.span.status === 'error' && 'text-destructive')}>{step.title}</span>
         </span>
         <Bar start={step.start} end={step.end} from={from} total={total} className={step.span.status === 'error' ? 'bg-destructive' : BAR[step.kind]} />
-        <span className="w-36 flex-none pr-2 text-right text-ink-3 tabular-nums">{ms <= 0 ? '' : step.wait !== undefined ? `等了 ${spanText(ms)}` : spanText(ms)}</span>
+        <span className="flex-none text-right whitespace-nowrap xl:w-36 text-ink-3 tabular-nums">{ms <= 0 ? '' : step.wait !== undefined ? `等了 ${spanText(ms)}` : spanText(ms)}</span>
       </Button>
     </li>
   )
@@ -157,7 +159,7 @@ function InstantRow({ row, from, total, picked, onPick }: { row: Row; from: numb
           <span className="min-w-0 truncate text-ink">{row.what}</span>
         </span>
         <Bar start={row.start} end={row.end} from={from} total={total} className={row.wait !== undefined ? 'bg-accent' : 'bg-ink-3'} />
-        <span className="w-36 flex-none text-right text-sm text-ink-3 tabular-nums">{row.wait !== undefined && ms > 0 ? `等了 ${spanText(ms)}` : ''}</span>
+        <span className="flex-none text-right whitespace-nowrap xl:w-36 text-sm text-ink-3 tabular-nums">{row.wait !== undefined && ms > 0 ? `等了 ${spanText(ms)}` : ''}</span>
       </Button>
     </li>
   )

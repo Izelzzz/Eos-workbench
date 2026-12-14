@@ -147,3 +147,9 @@ test('还没开始、没有时间（记成 0）的检查不拿来定时间轴，
   assert.equal(r!.start, 1000)
   assert.ok(r!.rows.every(x => x.start >= 1000))
 })
+
+test('summary 里的转义按 JSON 字符串还原，多行时只取第一行', () => {
+  const c = s('c1', 'call', 10, 20, { meta: { 角色: 'reviewer' }, output: '{"summary":"第一行\\n第二行 \\u4e2d"}' })
+  const n = s('review', 'node', 10, 20, {}, [c])
+  assert.equal(roundsOf(n, s('t', 'task', 10, 20, {}, [n]), 30)[0]!.rows[0]!.what, '第一行')
+})
