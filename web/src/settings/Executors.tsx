@@ -144,7 +144,7 @@ function Executor({ ex, data, reload }: { ex: ExecutorInfoResponse; data: Settin
               <ul className="m-0 flex list-none flex-col p-0">
                 {ex.health.map(h => (
                   <li key={h.name} className="flex flex-wrap items-baseline gap-x-4 py-1.5 text-sm">
-                    <span className="w-28 flex-none truncate text-ink-3">{h.name}</span>
+                    <span className="w-40 flex-none truncate text-ink-3">{h.name}</span>
                     <span className={cn('min-w-0 flex-1 wrap-anywhere', h.status === 'ok' ? 'text-ink-2' : 'text-destructive')}>
                       {h.detail}
                       {h.fix !== undefined && h.status !== 'ok' && <span className="flex text-ink-3">怎么修：{h.fix}</span>}
