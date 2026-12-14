@@ -1035,7 +1035,7 @@ test('清单流程注册 GitHub App：表单提交到 GitHub，跳回回调后�
   })
 
   const done = await submitManifest(started.action, started.fields)
-  assert.equal(done.page, `/#/forges?registered=${encodeURIComponent(name)}&app=Eos-Test`)
+  assert.equal(done.page, `/#/settings/forge?registered=${encodeURIComponent(name)}&app=Eos-Test`)
   const saved = r.credentials.get(LOCAL_OWNER, name)
   assert.equal(saved.kind, 'ok')
   const value = JSON.parse((saved as { value: string }).value)
@@ -1056,7 +1056,7 @@ test('清单流程注册 GitHub App：表单提交到 GitHub，跳回回调后�
   // 已经注册过：不悄悄换掉。
   const again = await web.post('/api/forge-apps/register', { name, appName: 'eos-2' })
   assert.equal(again.status, 409)
-  assert.match((await again.json()).error, /先在设置的「Git 令牌」页签里删掉/)
+  assert.match((await again.json()).error, /先在设置的「代码托管」页签里删掉 App 的凭据/)
 
   // App 装到仓库后，平台不用个人令牌（凭据存储里没有）就能克隆：用的是这个 App 换来的安装令牌。
   await fetch(`http://${r.credential}/__control/install?repo=acme/app`)
@@ -1149,7 +1149,7 @@ test('用户授权（OAuth）：授权后存下授权人和令牌；克隆用的
   const before = (await (await fetch(`${r.web.base}/api/forge-apps`)).json()) as import('../src/web/types.ts').ForgeAppsResponse
   assert.deepEqual(before.apps[0]!.user, {}, '注册后可以授权，还没人授权')
   const page = await r.authorize()
-  assert.equal(page, '/#/forges?authorized=octo')
+  assert.equal(page, '/#/settings/forge?authorized=octo')
   const authz = r.requests().find(q => q.path === '/login/oauth/authorize') as unknown as { query: Record<string, string> }
   assert.equal(authz.query.redirect_uri, `${r.web.base}/api/forge-apps/user-callback`)
   const saved = r.credentials.get(LOCAL_OWNER, r.user)

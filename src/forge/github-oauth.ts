@@ -44,7 +44,7 @@ export const githubUserAuthorization = (o: { host: string; web: string; api: str
     }
     const c = parsed.data
     if (c?.clientId === undefined || c.clientSecret === undefined)
-      throw new ForgeError(`凭据「${appName}」的 App 没有记下 client id 和 secret（是早先注册的）：在设置的「Git 令牌」页签里删掉它，在代码托管页重新注册`)
+      throw new ForgeError(`凭据「${appName}」的 App 没有记下 client id 和 secret（是早先注册的）：在设置的「代码托管」页签里删掉 App 的凭据，再重新注册`)
     return { id: c.clientId, secret: c.clientSecret, ...(c.userCallbackUrl === undefined ? {} : { callback: c.userCallbackUrl }) }
   }
 
@@ -89,7 +89,7 @@ export const githubUserAuthorization = (o: { host: string; web: string; api: str
     if ('error' in parsed) {
       if (parsed.error === 'bad_refresh_token' || parsed.error === 'bad_verification_code') throw new ForgeError(`${doing}失败：GitHub 说授权已失效或过期（${parsed.error}）。在代码托管页重新授权`)
       if (parsed.error === 'incorrect_client_credentials')
-        throw new ForgeError(`${doing}失败：GitHub 不认凭据「${appName}」里的 client id 或 secret（App 的 secret 可能被重置了）。在设置的「Git 令牌」页签里删掉它，在代码托管页重新注册`)
+        throw new ForgeError(`${doing}失败：GitHub 不认凭据「${appName}」里的 client id 或 secret（App 的 secret 可能被重置了）。在设置的「代码托管」页签里删掉 App 的凭据，再重新注册`)
       throw new ForgeError(`${doing}失败：${parsed.error}${parsed.error_description === undefined ? '' : `（${parsed.error_description}）`}`)
     }
     return {

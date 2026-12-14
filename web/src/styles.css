@@ -107,11 +107,6 @@ a.button.primary { background: var(--ink); border-color: var(--ink); color: var(
 .new-task input, .new-task select, .new-task textarea { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 7px 9px; }
 .new-task input { font-family: var(--font-mono); font-size: var(--text-sm); }
 
-/* 代码托管页 */
-.forge-app { margin-top: 20px; }
-.forge-user { margin: 16px 0; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
-.forge-user h3 { margin: 0 0 6px; font-size: var(--text-md); }
-
 /* 团队约定页 */
 .conventions { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: start; }
 .conv-side { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 12px; position: sticky; top: 12px; }
@@ -229,12 +224,6 @@ span.diff-add { color: var(--ok); } span.diff-del { color: var(--error); }
 .change-status { font-size: var(--text-xs); padding: 0 6px; border-radius: var(--radius-sm); background: var(--fill); white-space: nowrap; }
 .change-status.added { color: var(--ok); }
 .change-status.deleted { color: var(--error); }
-
-.credentials { max-width: 760px; display: flex; flex-direction: column; gap: 12px; }
-.credentials p { margin: 0; overflow-wrap: anywhere; }
-.credentials .new-task h2 { font-size: var(--text-md); margin: 0; }
-.credential-list td, .credential-list th { white-space: nowrap; }
-@media (max-width: 600px) { .credential-list .fp { display: none; } .credential-list th, .credential-list td { padding: 8px; } }
 
 /* 卡点 */
 .gate { margin-top: 12px; padding: 12px 14px; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--surface); }

@@ -175,6 +175,23 @@ export const serveStress = async (dir: string, options: { empty?: boolean; port?
       )
       if (i % 3 === 0) credentials.put(LOCAL_OWNER, customCredential(id), 'api-key', `sk-stress-custom-${i}-000000000000`)
     }
+    // Git 令牌：十几个主机名很长的令牌
+    for (let i = 0; i < 12; i++) credentials.put(LOCAL_OWNER, `git-${i}.very-long-internal-hostname-for-stress.example.com:8443`.slice(0, 64), 'token', `ghp_stress_${i}_00000000000000`)
+    // 代码托管：注册过 App（名字很长）、有人授权（登录名很长）
+    credentials.put(
+      LOCAL_OWNER,
+      'github-app.github.com',
+      'github-app',
+      JSON.stringify({
+        appId: 1,
+        privateKey: '-----BEGIN RSA PRIVATE KEY-----\nstress\n-----END RSA PRIVATE KEY-----',
+        slug: 'eos-team-stress-app-with-a-very-long-name',
+        clientId: 'Iv1.stress',
+        clientSecret: 'stress-secret',
+        userCallbackUrl: 'http://127.0.0.1/api/forge-apps/callback/user',
+      }),
+    )
+    credentials.put(LOCAL_OWNER, 'github-user.github.com', 'github-user', JSON.stringify({ login: 'a-very-long-github-login-name-stress', accessToken: 'stress-token', clientId: 'Iv1.stress' }))
     const anthropicExec = executors.find(e => e.api === 'anthropic')
     if (anthropicExec !== undefined)
       settings.update(s => chooseFor(s, anthropicExec.name, { service: 'custom-00000001', model: 'a-very-long-model-name-for-stress-testing-2026-12-01-preview' }, executors))

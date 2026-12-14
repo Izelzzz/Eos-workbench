@@ -656,7 +656,7 @@ export const createWebServer = (o: {
     if (!o.credentials.usable) return [409, { ok: false, error: `平台加密凭据用的密钥用不了，注册后存不了 App 的凭据。${GENERATE_HINT}` }]
     // 已经注册过：不悄悄换掉正在用的 App（换掉后，装了旧 App 的仓库都要重新安装）。
     if (o.credentials.list(LOCAL_OWNER).some(i => i.name === reg.credentialName))
-      return [409, { ok: false, error: `已经有凭据「${reg.credentialName}」；要换一个 App，先在设置的「Git 令牌」页签里删掉它` }]
+      return [409, { ok: false, error: `已经有凭据「${reg.credentialName}」；要换一个 App，先在设置的「代码托管」页签里删掉 App 的凭据` }]
     // 不挤掉进行中的注册：挤掉后，那个人在托管平台上建好的 App 回来时会被拒，成了没人用的 App。
     const state = begin('register', reg.credentialName, userCallbackUrl(req))
     if (state === undefined) return [429, { ok: false, error: '进行中的注册太多了，过半小时再试' }]
@@ -668,7 +668,7 @@ export const createWebServer = (o: {
 
   /** 托管平台跳回来：核对 state，用 code 换 App 的凭据存起来，再跳回页面，结果放在页面地址里。 */
   const appCallback = async (url: URL): Promise<string> => {
-    const back = (q: Record<string, string>) => `/#/forges?${new URLSearchParams(q)}`
+    const back = (q: Record<string, string>) => `/#/settings/forge?${new URLSearchParams(q)}`
     const p = finish('register', url.searchParams.get('state') ?? '')
     if (p === undefined) {
       // 带着 code 回来，说明托管平台那边已经建好了 App，只是这边认不出这次注册：提醒去删掉，免得留下没人用的 App。
@@ -714,7 +714,7 @@ export const createWebServer = (o: {
 
   /** 托管平台授权完跳回来：核对 state，用 code 换令牌存起来，再跳回页面。 */
   const userCallback = async (url: URL): Promise<string> => {
-    const back = (q: Record<string, string>) => `/#/forges?${new URLSearchParams(q)}`
+    const back = (q: Record<string, string>) => `/#/settings/forge?${new URLSearchParams(q)}`
     const p = finish('authorize', url.searchParams.get('state') ?? '')
     if (p === undefined) return back({ error: `这次授权不是从本页面发起的，或者已经过期、已经用过（发起后 ${PENDING_MS / 60_000} 分钟内有效，平台重启后失效）：在本页面重新授权` })
     const said = url.searchParams.get('error')

@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
-import { Credentials } from '../Credentials.tsx'
-import { ForgeApps } from '../ForgeApps.tsx'
 import { Executors } from '../settings/Executors.tsx'
+import { Forge } from '../settings/Forge.tsx'
+import { GitTokens } from '../settings/GitTokens.tsx'
 import { Services } from '../settings/Services.tsx'
 import { useSettings } from '../settings/useSettings.ts'
 import { Alert, AlertDescription, Segmented, SegmentedItem, SegmentedList, SegmentedPanel } from '../ui/index.ts'
@@ -51,10 +51,10 @@ export function Settings({ tab, query }: { tab: SettingsTab; query: string }) {
         <SegmentedPanel value="services">{s.data !== undefined && <Services data={s.data} reload={s.reload} />}</SegmentedPanel>
         <SegmentedPanel value="executors">{s.data !== undefined && <Executors data={s.data} reload={s.reload} />}</SegmentedPanel>
         <SegmentedPanel value="git">
-          <Credentials />
+          <GitTokens />
         </SegmentedPanel>
         <SegmentedPanel value="forge">
-          <ForgeApps query={query} />
+          <Forge query={query} />
         </SegmentedPanel>
       </Segmented>
     </div>
