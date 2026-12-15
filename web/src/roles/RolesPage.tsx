@@ -1,7 +1,23 @@
 // 团队约定里角色（Agent 模板）页的原型：左边是角色列表，右边上面用下拉选执行器、模型、思考强度，下面是模板原文。
 // 下拉和原文是同一份内容：改下拉会改原文里对应的那一行，改原文下拉也跟着变。数据是假的，保存只改页面上的状态
 import { useState } from 'react'
-import { ArrowLeftIcon, Button, cn, Field, FieldDescription, FieldLabel, Select, Textarea } from '../ui/index.ts'
+import {
+  ArrowLeftIcon,
+  Button,
+  cn,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldLabel,
+  Select,
+  Textarea,
+} from '../ui/index.ts'
 import { EXECUTORS, field, ROLES, setField, type ExecutorOption, type Role } from './mock.ts'
 
 const EFFORT: [string, string][] = [
@@ -57,7 +73,10 @@ function RoleList({ roles, drafts, current, onPick }: { roles: Role[]; drafts: R
   )
 }
 
-function Editor({ role, yaml, onChange, onSave }: { role: Role; yaml: string; onChange: (y: string) => void; onSave: () => void }) {
+function Editor({ role, yaml, onChange, onSave, canSave }: { role: Role; yaml: string; onChange: (y: string) => void; onSave: () => void; canSave: boolean }) {
+  const [asking, setAsking] = useState(false)
+  const [reason, setReason] = useState('')
+  const [sent, setSent] = useState<string>()
   const { chosen, ex } = executorOf(yaml)
   const model = field(yaml, 'model')
   const effort = field(yaml, 'effort')
@@ -132,19 +151,54 @@ function Editor({ role, yaml, onChange, onSave }: { role: Role; yaml: string; on
       </section>
 
       <footer className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-        {dirty && <FieldDescription className="mr-auto">新建的任务用新的一版，进行中的任务不受影响。</FieldDescription>}
+        {sent === yaml ? (
+          <FieldDescription className="mr-auto">已提交，等管理员批准。批准后保存为新的一版。</FieldDescription>
+        ) : (
+          dirty && <FieldDescription className="mr-auto">{canSave ? '新建的任务用新的一版，进行中的任务不受影响。' : '只有管理员能改团队约定。你可以把改动提交给管理员批准。'}</FieldDescription>
+        )}
         <Button variant="ghost" disabled={!dirty} onClick={() => onChange(role.yaml)}>
           放弃改动
         </Button>
-        <Button disabled={!dirty || problem !== undefined} onClick={onSave}>
-          保存为第 {role.version + 1} 版
-        </Button>
+        {canSave ? (
+          <Button disabled={!dirty || problem !== undefined} onClick={onSave}>
+            保存为第 {role.version + 1} 版
+          </Button>
+        ) : (
+          <Button disabled={!dirty || problem !== undefined || sent === yaml} onClick={() => setAsking(true)}>
+            提交给管理员
+          </Button>
+        )}
       </footer>
+      <Dialog open={asking} onOpenChange={setAsking}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>提交给管理员</DialogTitle>
+            <DialogDescription>管理员会看到你改了什么和下面的理由。</DialogDescription>
+          </DialogHeader>
+          <Field>
+            <FieldLabel htmlFor="propose-reason">为什么要改</FieldLabel>
+            <Textarea id="propose-reason" value={reason} onChange={e => setReason(e.target.value)} />
+          </Field>
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>取消</DialogClose>
+            <Button
+              disabled={reason.trim() === ''}
+              onClick={() => {
+                setSent(yaml)
+                setAsking(false)
+              }}
+            >
+              提交
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
 
-export function RolesPage() {
+/** canSave：管理员能直接保存；成员只能把改动提交给管理员 */
+export function RolesPage({ canSave = true }: { canSave?: boolean } = {}) {
   const [roles, setRoles] = useState(ROLES)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [current, setCurrent] = useState('developer')
@@ -165,6 +219,7 @@ export function RolesPage() {
       <div className="flex gap-10">
         <RoleList roles={roles} drafts={drafts} current={current} onPick={setCurrent} />
         <Editor
+          canSave={canSave}
           key={current}
           role={role}
           yaml={drafts[current] ?? role.yaml}

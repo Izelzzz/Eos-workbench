@@ -1,0 +1,36 @@
+/* 导航原型的页面底：只有盒模型和 body，颜色和字号都引用令牌 */
+*, ::before, ::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: var(--text-base)/1.55 var(--font-sans); }
+
+/* 画板（React Flow）的颜色接到令牌上：连线、底色、标签、缩放按钮 */
+.chat-canvas .react-flow {
+  --xy-background-color: var(--bg);
+  --xy-edge-stroke: var(--ink-3);
+  --xy-edge-label-color: var(--ink-3);
+  --xy-edge-label-background-color: var(--bg);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--fill);
+  --xy-controls-button-color: var(--ink-2);
+  --xy-controls-button-color-hover: var(--ink);
+  --xy-controls-button-border-color: var(--line);
+  --xy-controls-box-shadow: var(--card-shadow);
+  --xy-attribution-background-color: transparent;
+  font-family: var(--font-sans);
+}
+
+/* 对话里的动效：新出现的消息和卡片淡入并上移一点；按钮那一行收起时高度平滑地变成 0 */
+@keyframes chat-enter { from { opacity: 0; transform: translateY(calc(var(--spacing) * 3)); } }
+.chat-enter { animation: chat-enter 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.chat-collapse { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 300ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 200ms ease, margin-top 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.chat-collapse > div { min-height: 0; overflow: hidden; }
+.chat-collapse[data-closed] { grid-template-rows: 0fr; opacity: 0; margin-top: calc(var(--spacing) * -4); }
+@media (prefers-reduced-motion: reduce) {
+  .chat-enter { animation: none; }
+  .chat-collapse { transition: none; }
+}
+
+/* 任务详情：阶段条横向滚动时不显示滚动条；展开的内容淡入 */
+.task-strip { scrollbar-width: none; }
+.task-strip::-webkit-scrollbar { display: none; }
+.task-enter { animation: chat-enter 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .task-enter { animation: none; } }

@@ -1,5 +1,5 @@
 // 设置页原型：模型服务、执行器、Git 令牌、代码托管四段，一页往下排。数据是假的，保存只改页面上的状态
-import { useState, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import {
   Badge,
   Button,
@@ -233,8 +233,13 @@ function Services({ services, setServices }: { services: Service[]; setServices:
 }
 
 /** 一个执行器：收起时一行说清楚用哪家的哪个模型、几个角色在用；展开后改模型、看谁在用和自检 */
+/** 只读：成员看设置时，下拉不能改；操作按钮由页签内容上的 RO 这个类藏起来（原型的做法，正式实现里按权限不渲染） */
+const ReadOnly = createContext(false)
+const RO = '[&_[data-slot=button]]:hidden'
+
 function Executor({ ex, isDefault, services, onChange, onDefault }: { ex: ExecutorRow; isDefault: boolean; services: Service[]; onChange: (e: ExecutorRow) => void; onDefault: () => void }) {
   const [open, setOpen] = useState(false)
+  const ro = useContext(ReadOnly)
   const usable = services.filter(s => ex.speaks.includes(s.protocol))
   const service = services.find(s => s.id === ex.service)
   const noKey = service === undefined || service.key.kind === 'none'
@@ -258,6 +263,7 @@ function Executor({ ex, isDefault, services, onChange, onDefault }: { ex: Execut
                 <FieldLabel htmlFor={`${ex.id}-service`}>模型服务</FieldLabel>
                 <Select
                   id={`${ex.id}-service`}
+                  disabled={ro}
                   value={ex.service}
                   onChange={e => {
                     const next = services.find(s => s.id === e.target.value)
@@ -281,7 +287,7 @@ function Executor({ ex, isDefault, services, onChange, onDefault }: { ex: Execut
               </Field>
               <Field>
                 <FieldLabel htmlFor={`${ex.id}-model`}>默认模型</FieldLabel>
-                <Select id={`${ex.id}-model`} value={ex.model} onChange={e => onChange({ ...ex, model: e.target.value })}>
+                <Select id={`${ex.id}-model`} disabled={ro} value={ex.model} onChange={e => onChange({ ...ex, model: e.target.value })}>
                   {(service?.models ?? []).map(m => (
                     <option key={m} value={m}>
                       {m}
@@ -456,37 +462,55 @@ function Forge() {
   )
 }
 
-export function SettingsPage() {
+/** readOnly：成员看到的样子，只能看状态。extra：多加一个页签（多人协作原型的「成员」） */
+export function SettingsPage({ readOnly = false, extra }: { readOnly?: boolean; extra?: { label: string; panel: ReactNode } } = {}) {
   const [services, setServices] = useState(SERVICES)
   const [executors, setExecutors] = useState(EXECUTORS)
   const [def, setDef] = useState(EXECUTORS[0]!.id)
   return (
-    <div className="mx-auto flex max-w-180 flex-col gap-6 pb-16">
-      <h1 className="m-0 text-sm font-medium text-ink-2">设置</h1>
-      <Segmented defaultValue="services">
-        <SegmentedList>
-          <SegmentedItem value="services">模型服务</SegmentedItem>
-          <SegmentedItem value="executors">执行器</SegmentedItem>
-          <SegmentedItem value="git">Git 令牌</SegmentedItem>
-          <SegmentedItem value="forge">代码托管</SegmentedItem>
-        </SegmentedList>
-        <SegmentedPanel value="services">
-          <Services services={services} setServices={setServices} />
-        </SegmentedPanel>
-        <SegmentedPanel value="executors">
-          <Section title="执行器">
-            {executors.map(ex => (
-              <Executor key={ex.id} ex={ex} isDefault={ex.id === def} services={services} onChange={n => setExecutors(executors.map(e => (e.id === n.id ? n : e)))} onDefault={() => setDef(ex.id)} />
-            ))}
-          </Section>
-        </SegmentedPanel>
-        <SegmentedPanel value="git">
-          <GitTokens />
-        </SegmentedPanel>
-        <SegmentedPanel value="forge">
-          <Forge />
-        </SegmentedPanel>
-      </Segmented>
-    </div>
+    <ReadOnly value={readOnly}>
+      <div className="mx-auto flex max-w-180 flex-col gap-6 pb-16">
+        <h1 className="m-0 text-sm font-medium text-ink-2">设置</h1>
+        <Segmented defaultValue="services">
+          <SegmentedList className="max-w-full overflow-x-auto scrollbar-hidden">
+            <SegmentedItem className="flex-none whitespace-nowrap" value="services">
+              模型服务
+            </SegmentedItem>
+            <SegmentedItem className="flex-none whitespace-nowrap" value="executors">
+              执行器
+            </SegmentedItem>
+            <SegmentedItem className="flex-none whitespace-nowrap" value="git">
+              Git 令牌
+            </SegmentedItem>
+            <SegmentedItem className="flex-none whitespace-nowrap" value="forge">
+              代码托管
+            </SegmentedItem>
+            {extra !== undefined && (
+              <SegmentedItem className="flex-none whitespace-nowrap" value="extra">
+                {extra.label}
+              </SegmentedItem>
+            )}
+          </SegmentedList>
+          {readOnly && <p className="m-0 text-sm text-ink-2">只有管理员能改设置。</p>}
+          <SegmentedPanel value="services" className={readOnly ? RO : undefined}>
+            <Services services={services} setServices={setServices} />
+          </SegmentedPanel>
+          <SegmentedPanel value="executors" className={readOnly ? RO : undefined}>
+            <Section title="执行器">
+              {executors.map(ex => (
+                <Executor key={ex.id} ex={ex} isDefault={ex.id === def} services={services} onChange={n => setExecutors(executors.map(e => (e.id === n.id ? n : e)))} onDefault={() => setDef(ex.id)} />
+              ))}
+            </Section>
+          </SegmentedPanel>
+          <SegmentedPanel value="git" className={readOnly ? RO : undefined}>
+            <GitTokens />
+          </SegmentedPanel>
+          <SegmentedPanel value="forge" className={readOnly ? RO : undefined}>
+            <Forge />
+          </SegmentedPanel>
+          {extra !== undefined && <SegmentedPanel value="extra">{extra.panel}</SegmentedPanel>}
+        </Segmented>
+      </div>
+    </ReadOnly>
   )
 }
