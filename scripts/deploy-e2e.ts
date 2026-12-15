@@ -165,7 +165,8 @@ try {
   const baseSha = String(task.baseSha)
   if (!/^\/data\/worktrees\/[A-Za-z0-9_-]+$/.test(worktree) || !/^[0-9a-f]{7,64}$/.test(baseSha)) throw new Error(`接口返回的 worktree 或 baseSha 不像预期：${worktree} ${baseSha}`)
   const testUsers = inContainer('ls /tmp | sed -n "s/^eos-e2e-npm-test-by-//p"')
-  const tests = inContainer('set -o pipefail; cd "$1" && npm test 2>&1 | tail -8', 'eos', worktree)
+  // 关掉 npm 的新版本提示：它打在测试结果后面，会把 tail 里的「ℹ fail 0」挤掉
+  const tests = inContainer('set -o pipefail; cd "$1" && npm_config_update_notifier=false npm test 2>&1 | tail -8', 'eos', worktree)
   // 各用户 npm test 时用的 npm 缓存目录（pretest 记下的）：用户名 -> 目录
   const npmCaches = Object.fromEntries(
     inContainer('shopt -s nullglob; for f in /tmp/eos-e2e-npm-test-by-*; do printf "%s %s\\n" "${f#/tmp/eos-e2e-npm-test-by-}" "$(cat "$f")"; done')

@@ -177,7 +177,7 @@ agent 运行任务时使用的就是这个镜像。
 | Python | 3.12，带 venv 和 pip | `python3 --version \| grep -q '^Python 3\.12\.'`、`python3 -m pip --version`、`python3 -m venv /tmp/probe-venv && /tmp/probe-venv/bin/python -m pip --version` |
 | 编译 | build-essential（gcc、make）、pkg-config | `printf '#include <stdio.h>\nint main(void){return puts("ok") < 0;}\n' \| gcc -x c - -o /tmp/probe-c && /tmp/probe-c`、`printf '#include <vector>\nint main(){return std::vector<int>{0}[0];}\n' \| g++ -x c++ - -o /tmp/probe-cxx && /tmp/probe-cxx`、`make --version`、`pkg-config --version` |
 | 其他 | git、ca-certificates、bubblewrap | `git --version`、`test -s /etc/ssl/certs/ca-certificates.crt`、`bwrap --version` |
-| 依赖缓存 | npm、pip、corepack 的缓存按用户分开，agent 和检查命令先后装依赖互不影响。这一行以 root 运行，在同一个容器里先后切换到两个用户 | `mkdir -p /tmp/p/package && echo '{"name":"p","version":"1.0.0"}' > /tmp/p/package/package.json && tar -czf /tmp/p.tgz -C /tmp/p package && chmod -R a+rX /tmp/p /tmp/p.tgz && for u in eos-agent eos-check; do runuser -u "$u" -- sh -c 'cd "$(mktemp -d)" && npm install --offline --no-audit --no-fund /tmp/p.tgz' \|\| exit 1; done`、`mkdir -p /tmp/p/package && echo '{"name":"p","version":"1.0.0"}' > /tmp/p/package/package.json && tar -czf /tmp/p.tgz -C /tmp/p package && chmod -R a+rX /tmp/p /tmp/p.tgz && for u in eos-check eos-agent; do runuser -u "$u" -- sh -c 'cd "$(mktemp -d)" && npm install --offline --no-audit --no-fund /tmp/p.tgz' \|\| exit 1; done` |
+| 依赖缓存 | 镜像不设共用的 npm、pip、corepack 缓存目录，各用户默认用自己的家目录：两个用户先后 `npm install` 互不影响。这一行以 root 运行，在同一个容器里先后切换到两个用户 | `mkdir -p /tmp/p/package && echo '{"name":"p","version":"1.0.0"}' > /tmp/p/package/package.json && tar -czf /tmp/p.tgz -C /tmp/p package && chmod -R a+rX /tmp/p /tmp/p.tgz && for u in eos-agent eos-check; do runuser -u "$u" -- sh -c 'cd "$(mktemp -d)" && npm install --offline --no-audit --no-fund /tmp/p.tgz' \|\| exit 1; done`、`mkdir -p /tmp/p/package && echo '{"name":"p","version":"1.0.0"}' > /tmp/p/package/package.json && tar -czf /tmp/p.tgz -C /tmp/p package && chmod -R a+rX /tmp/p /tmp/p.tgz && for u in eos-check eos-agent; do runuser -u "$u" -- sh -c 'cd "$(mktemp -d)" && npm install --offline --no-audit --no-fund /tmp/p.tgz' \|\| exit 1; done` |
 
 「检查」一列是 CI 验证镜像时运行的命令，断网，以 `eos-agent` 运行（写明以 root 运行的除外；清单在 `.github/scripts/image-probe-checks.json`，修改时两处同时修改）。
 
@@ -212,8 +212,8 @@ agent 运行任务时使用的就是这个镜像。
 注意：
 
 - agent 不能安装系统包（`apt-get` 会失败）。需要系统包时见「增加系统依赖」。
-- agent 的 npm、pip、corepack 缓存在 `/tmp/cache-eos-agent`。`/tmp` 的上限是 4g，重启容器后清空，依赖会重新下载。检查命令和进容器执行的命令用各自家目录下的缓存，不在 `/tmp` 里，不受这个上限，重启容器后还在。
-- 要往家目录写缓存或配置的工具会失败，需要用它自己的配置把位置指到任务的工作目录或 `/tmp` 下。例如编译原生模块的 npm 包，在仓库的 `.npmrc` 里写 `devdir=/tmp/cache/node-gyp`。
+- agent 的 npm、pip、corepack 缓存在 `/tmp/cache-eos-agent`。`/tmp` 的上限是 4g，重启容器后清空，依赖会重新下载。检查命令和进容器执行的命令用各自家目录下的缓存：不在 `/tmp` 里，不受这个上限；`docker compose restart` 后还在，容器重建（升级、改配置后 `docker compose up -d`、`down`）后清空。
+- 要往家目录写缓存或配置的工具会失败，需要用它自己的配置把位置指到任务的工作目录或 `/tmp` 下。例如编译原生模块的 npm 包，在仓库的 `.npmrc` 里写 `devdir=/tmp/cache/node-gyp`。检查命令装依赖时也读这个 `.npmrc`、用同一个目录，agent 和检查命令谁先建了它，另一方就写不进去。
 
 ### 增加系统依赖
 

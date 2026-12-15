@@ -427,7 +427,7 @@ export const AGENT_ENV_KEEP: readonly string[] = [
   'SSL_CERT_DIR',
   'DSH_TELEMETRY_DISABLED', // 部署方关掉 dsh 的遥测
   'EOS_AGENT_USER', // 部署镜像里 dsh 的入口（deploy/dsh-launch.mjs）按它切换到 agent 的用户
-  // 缓存的位置和开关，部署镜像设定（见 Dockerfile、ADR-006）。agent 在沙箱里能写 /tmp、写不了家目录：
+  // 缓存的位置和开关，部署时设定（见 Dockerfile、deploy/eos、ADR-006）。agent 在沙箱里能写 /tmp、写不了家目录：
   'NARB_NATIVE_CACHE_DIR', // dsh 的 native 模块缓存放到 agent 写不了的目录，不然在 /tmp 里能被 agent 换掉
   'NODE_DISABLE_COMPILE_CACHE', // 关掉 dsh 打开的 Node 字节码缓存：默认在 /tmp，没有完整性校验
   'npm_config_cache', // npm 缓存放到 agent 能写的位置，不然 agent 的 npm install 去写不可写的家目录而失败（只放行这一项，不放行别的 npm_config_*，其中可能有 registry 认证）
