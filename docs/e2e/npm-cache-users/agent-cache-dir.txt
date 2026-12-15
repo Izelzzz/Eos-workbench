@@ -1,0 +1,12 @@
+### 正常启动：deploy/eos 以 eos-agent 建 /tmp/cache-eos-agent（700）
+eos --help 退出码 0
+eos-agent:eos-agent 700 /tmp/cache-eos-agent
+eos-check 进不去
+eos 进不去
+
+### eos-check 先建了这个目录：启动时给出警告
+eos：/tmp/cache-eos-agent 不是 eos-agent 自己的目录（链接、属于别的用户，或者别人能写），agent 装依赖可能失败。重启容器（/tmp 会清空）
+eos-check:eos-check 777 /tmp/cache-eos-agent
+
+### 是符号链接：启动时给出警告
+eos：/tmp/cache-eos-agent 不是 eos-agent 自己的目录（链接、属于别的用户，或者别人能写），agent 装依赖可能失败。重启容器（/tmp 会清空）

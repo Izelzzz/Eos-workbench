@@ -1,0 +1,66 @@
+### 镜像 eos-workbench:base-main
+=== 顺序：eos-agent eos-check ===
+umask=0022 镜像 ENV 里的 npm_config_cache=/tmp/cache/npm
+--- eos-agent：npm install is-number@7.0.0
+cache=/tmp/cache/npm
+npm notice New major version of npm available! 11.21.2 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+exit=0
+--- eos-check：npm install is-number@7.0.0
+cache=/tmp/cache/npm
+npm error To permanently fix this problem, please run:
+npm error   sudo chown -R 10002:10002 "/tmp/cache/npm"
+npm error Log files were not written due to an error writing to the directory: /tmp/cache/npm/_logs
+npm error You can rerun the command with `--loglevel=verbose` to see the logs in your terminal
+exit=1
+=== 顺序：eos-check eos-agent ===
+umask=0022 镜像 ENV 里的 npm_config_cache=/tmp/cache/npm
+--- eos-check：npm install is-number@7.0.0
+cache=/tmp/cache/npm
+npm notice New major version of npm available! 11.21.2 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+exit=0
+--- eos-agent：npm install is-number@7.0.0
+cache=/tmp/cache/npm
+npm error To permanently fix this problem, please run:
+npm error   sudo chown -R 10003:10003 "/tmp/cache/npm"
+npm error Log files were not written due to an error writing to the directory: /tmp/cache/npm/_logs
+npm error You can rerun the command with `--loglevel=verbose` to see the logs in your terminal
+exit=1
+### 镜像 eos-workbench:npm-cache-users
+=== 顺序：eos-agent eos-check ===
+umask=0022 镜像 ENV 里的 npm_config_cache=<未设>
+--- eos-agent：npm install is-number@7.0.0
+cache=/home/eos-agent/.npm
+npm notice New major version of npm available! 11.21.2 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+exit=0
+--- eos-check：npm install is-number@7.0.0
+cache=/home/eos-check/.npm
+npm notice New major version of npm available! 11.21.2 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+exit=0
+=== 顺序：eos-check eos-agent ===
+umask=0022 镜像 ENV 里的 npm_config_cache=<未设>
+--- eos-check：npm install is-number@7.0.0
+cache=/home/eos-check/.npm
+npm notice New major version of npm available! 11.21.2 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+exit=0
+--- eos-agent：npm install is-number@7.0.0
+cache=/home/eos-agent/.npm
+npm notice New major version of npm available! 11.21.2 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+exit=0
