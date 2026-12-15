@@ -464,7 +464,7 @@ export class ClaudeCodeExecutor implements Executor {
 
   /**
    * Landlock 下能写的：会话目录、/tmp，可写的角色加上 worktree；还有 /dev/null 和 /dev/tty（有时）。
-   * /tmp 和 dsh 在 Landlock 下一样能写：部署镜像把 npm、pip、corepack 的缓存放在 /tmp（Dockerfile），agent 装依赖要写它。
+   * /tmp 和 dsh 在 Landlock 下一样能写：部署里 npm、pip、corepack 的缓存在 /tmp/cache-<agent 用户>（deploy/eos 设），agent 装依赖要写它。
    * 平台和执行器自己会加载的东西都不放在 /tmp（ADR-006）。
    */
   private grants(home: string, spec: AgentSpec): string[] {

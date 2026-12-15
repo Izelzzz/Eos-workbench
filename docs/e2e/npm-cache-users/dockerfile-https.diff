@@ -1,0 +1,11 @@
+9c9
+< RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+---
+> RUN --mount=type=secret,id=extra_ca ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+12a13,14
+>  && sed -i 's#http://#https://#g' /etc/apt/sources.list.d/ubuntu.sources \
+>  && cp /run/secrets/extra_ca /tmp/ca.crt && chmod 644 /tmp/ca.crt && echo 'Acquire::https::CAInfo "/tmp/ca.crt";' > /etc/apt/apt.conf.d/99ca \
+17c19
+<  && rm -rf /var/lib/apt/lists/*
+---
+>  && rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99ca /tmp/ca.crt

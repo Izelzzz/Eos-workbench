@@ -78,9 +78,9 @@ ENV EOS_DSH_LAUNCHER=/app/deploy/dsh-launch.mjs
 # 关掉平台 tsx 的编译缓存和 Node 的字节码缓存（dsh 会打开它，默认放在 /tmp）；dsh 的 native 模块缓存放到家目录（agent 写不了）：
 # 这里是平台自己的一份，dsh 以 eos-agent 运行时由 deploy/dsh-launch.mjs 改到 eos-agent 的家目录，平台不加载 eos-agent 能写的那份。
 ENV TSX_DISABLE_CACHE=1 NODE_DISABLE_COMPILE_CACHE=1 NARB_NATIVE_CACHE_DIR=/home/eos/.cache/native-addons
-# 反过来，agent 装依赖时用的缓存要放在 agent 能写的地方：家目录在沙箱里不可写。
+# 反过来，agent 装依赖时用的 npm、pip、corepack 缓存要放在 agent 能写的地方（家目录在沙箱里不可写），由 deploy/eos 按 agent 的用户设。
+# 这里不设：镜像的 ENV 对容器里所有用户都生效，几个用户共用一个缓存目录时，先建目录的用户会挡住后面的用户（EACCES）。
 # 不设 XDG_CACHE_HOME：dsh 自己（沙箱外）也按它找缓存目录（例如 libreoffice-kit），不能指到 agent 能写的地方。
-ENV npm_config_cache=/tmp/cache/npm PIP_CACHE_DIR=/tmp/cache/pip COREPACK_HOME=/tmp/cache/corepack
 # 以 root 启动：eos 命令（deploy/eos）降到 eos，只带着 SETUID、SETGID（切换用户）和 KILL（给别的用户的进程发信号）。
 # 进容器执行命令时用 docker compose exec eos eos <命令>；要以平台用户执行别的命令，加 -u eos。
 VOLUME /data

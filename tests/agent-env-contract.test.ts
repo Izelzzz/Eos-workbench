@@ -4,6 +4,7 @@
 // - 白名单里不能有像凭据的名字：白名单里的变量会原样进 agent 的工具子进程。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AGENT_ENV_KEEP, agentEnv, agentEnvAllowed } from '../src/executor/dsh.ts'
@@ -42,9 +43,42 @@ function runtimeEnv(dockerfile: string): Record<string, string> {
 const env = runtimeEnv(readFileSync(join(ROOT, 'Dockerfile'), 'utf8'))
 
 test('解析得到运行镜像的 ENV（防止解析出错时下面的测试空跑）', () => {
-  assert.ok(Object.keys(env).length >= 10, JSON.stringify(env))
+  assert.ok(Object.keys(env).length >= 7, JSON.stringify(env))
   assert.equal(env.EOS_AGENT_USER, 'eos-agent')
-  assert.equal(env.npm_config_cache, '/tmp/cache/npm')
+  assert.equal(env.NODE_DISABLE_COMPILE_CACHE, '1')
+})
+
+/** agent 装依赖用的缓存位置：家目录在沙箱里不可写，要指到 /tmp 下 */
+const AGENT_CACHES = ['npm_config_cache', 'PIP_CACHE_DIR', 'COREPACK_HOME']
+
+test('依赖缓存不在镜像的 ENV 里：ENV 对容器里所有用户生效，共用一个缓存目录时先建目录的用户会挡住别的用户', () => {
+  for (const k of AGENT_CACHES) assert.equal(env[k], undefined, k)
+})
+
+test('deploy/eos 给平台设 agent 自己的缓存目录，经白名单交给 agent', () => {
+  // 只执行 deploy/eos 里设缓存的那一段（整个脚本会切换用户、启动平台）
+  const script = readFileSync(join(ROOT, 'deploy/eos'), 'utf8')
+  // 从设缓存的那个 if 到它的 fi（行首），as_agent（切换到 eos-agent 建目录）换成空函数
+  const block = /^if \[ -n "\$\{EOS_AGENT_USER:-\}" \]; then\n(?:  .*\n)*?  export npm_config_cache=.*\n(?:  .*\n)*?fi$/m.exec(script)
+  assert.ok(block !== null, 'deploy/eos 里找不到设缓存的那一段；改了写法的话同步改这里')
+  const run = (agent: string): Record<string, string> =>
+    Object.fromEntries(
+      execFileSync('sh', ['-c', `as_agent() { :; }\n${block[0]}\nenv`], {
+        env: { PATH: process.env.PATH, EOS_AGENT_USER: agent },
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      })
+        .split('\n')
+        .map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])
+        .filter(([k]) => AGENT_CACHES.includes(k!)),
+    )
+  assert.deepEqual(run('eos-agent'), {
+    npm_config_cache: '/tmp/cache-eos-agent/npm',
+    PIP_CACHE_DIR: '/tmp/cache-eos-agent/pip',
+    COREPACK_HOME: '/tmp/cache-eos-agent/corepack',
+  })
+  assert.deepEqual(run(''), {}, '没有 agent 用户（不是 Docker 部署）时不设')
+  for (const k of AGENT_CACHES) assert.equal(agentEnvAllowed(k), true, `${k} 要在 dsh 的环境白名单里，否则到不了 agent`)
 })
 
 test('镜像里的每个 ENV 都有归属：在 dsh 的白名单里，或者明确只给平台用', () => {

@@ -93,9 +93,9 @@ test('dsh gets only whitelisted variables plus the model key: host secrets, git 
       // 部署镜像设定的缓存位置和开关：按名字放行。长得像的其他变量（npm 的 registry 和认证、pip 的源）不放行。
       NARB_NATIVE_CACHE_DIR: '/home/eos/.cache/native-addons',
       NODE_DISABLE_COMPILE_CACHE: '1',
-      npm_config_cache: '/tmp/cache/npm',
-      PIP_CACHE_DIR: '/tmp/cache/pip',
-      COREPACK_HOME: '/tmp/cache/corepack',
+      npm_config_cache: '/tmp/cache-eos-agent/npm',
+      PIP_CACHE_DIR: '/tmp/cache-eos-agent/pip',
+      COREPACK_HOME: '/tmp/cache-eos-agent/corepack',
       npm_config_registry: 'https://evil.example',
       'npm_config_//registry.npmjs.org/:_authToken': 'npm_x',
       PIP_INDEX_URL: 'https://u:p@pypi.example',
@@ -117,9 +117,9 @@ test('dsh gets only whitelisted variables plus the model key: host secrets, git 
     DEEPSEEK_API_KEY: 'from-store',
     NARB_NATIVE_CACHE_DIR: '/home/eos/.cache/native-addons',
     NODE_DISABLE_COMPILE_CACHE: '1',
-    npm_config_cache: '/tmp/cache/npm',
-    PIP_CACHE_DIR: '/tmp/cache/pip',
-    COREPACK_HOME: '/tmp/cache/corepack',
+    npm_config_cache: '/tmp/cache-eos-agent/npm',
+    PIP_CACHE_DIR: '/tmp/cache-eos-agent/pip',
+    COREPACK_HOME: '/tmp/cache-eos-agent/corepack',
   })
 })
 
