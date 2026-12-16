@@ -8,3 +8,8 @@ useDefault = true
 description = "CI 第一批 2/3 故意提交的明显假令牌（ghp_CIdeliberateFAKEtoken 加 15 个 0），用来证明 gitleaks 会变红。按值放行，换合并方式（rebase 会改 SHA）也不失效"
 regexTarget = "secret"
 regexes = ['''^ghp_CIdeliberateFAKEtoken0{15}$''']
+
+[[allowlists]]
+description = "scripts/settings-web-e2e.ts 给平台启动用的占位 key（env-placeholder-key-0000），不是真的 DeepSeek key（真的是 sk- 开头）。#175 早先的提交里是字面量，按值放行；用户在 2026-12-16 批准"
+regexTarget = "secret"
+regexes = ['''^env-placeholder-key-0000$''']

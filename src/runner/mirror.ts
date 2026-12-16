@@ -100,8 +100,8 @@ export const explain = (repo: RemoteRepo, stderr: string, o: { credential: strin
     if (o.hasToken && o.credential.startsWith('github-app.'))
       return `${repo.host} 拒绝了访问 ${where}：凭据「${o.credential}」的 GitHub App 换来的令牌没有权限，检查 App 在这个仓库的安装和 Contents 权限（任务改了 .github/workflows 时还要 Workflows 权限）；改好后重试会重新换令牌`
     return o.hasToken
-      ? `${repo.host} 拒绝了访问 ${where}：凭据「${o.credential}」里的令牌无效、已过期，或者没有授权这个仓库。在凭据页替换这条凭据`
-      : `${repo.host} 拒绝了访问 ${where}：这是私有仓库或需要登录。在凭据页添加名字为「${o.credential}」、类型为 Git 令牌的凭据`
+      ? `${repo.host} 拒绝了访问 ${where}：凭据「${o.credential}」里的令牌无效、已过期，或者没有授权这个仓库。在设置的「Git 令牌」页签里替换这条凭据`
+      : `${repo.host} 拒绝了访问 ${where}：这是私有仓库或需要登录。在设置的「Git 令牌」页签里添加名字为「${o.credential}」、类型为 Git 令牌的凭据`
   }
   if (/Repository not found|repository '[^']*' not found|returned error: 404/i.test(raw)) {
     return `找不到仓库 ${where}：地址写错了，或者${o.hasToken ? `凭据「${o.credential}」里的令牌` : '没有令牌时'}看不到这个仓库`

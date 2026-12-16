@@ -26,12 +26,14 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  DisclosureButton,
   Field,
   FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
   Input,
+  SecretInput,
   Select,
   Table,
   TableBody,
@@ -161,6 +163,10 @@ function Gallery() {
         </Segmented>
       </Section>
 
+      <Section title="展开的整行">
+        <Disclosure />
+      </Section>
+
       <Section title="阶段条">
         <StageBar
           stages={[
@@ -193,6 +199,10 @@ function Gallery() {
             <FieldLabel htmlFor="g-org">组织</FieldLabel>
             <Input id="g-org" aria-invalid defaultValue="no such org" />
             <FieldError>找不到这个组织，检查拼写或留空。</FieldError>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="g-key">API key</FieldLabel>
+            <SecretInput id="g-key" defaultValue="gallery-fake-value" />
           </Field>
 
           <Field>
@@ -325,3 +335,23 @@ createRoot(document.getElementById('root')!).render(
     <Gallery />
   </StrictMode>,
 )
+
+function Disclosure() {
+  const [open, setOpen] = useState(true)
+  return (
+    <div>
+      <DisclosureButton open={open} onClick={() => setOpen(!open)}>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="font-medium">dsh</span>
+          <span className="text-sm text-ink-3">DeepSeek · deepseek-flash</span>
+        </span>
+        <span className="text-sm text-ink-2">4 个角色在用</span>
+      </DisclosureButton>
+      <div className="collapsible" data-closed={open ? undefined : ''} inert={!open}>
+        <div>
+          <p className="m-0 pb-4 text-sm text-ink-2">展开后的内容</p>
+        </div>
+      </div>
+    </div>
+  )
+}

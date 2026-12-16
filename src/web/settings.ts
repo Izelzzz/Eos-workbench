@@ -83,7 +83,7 @@ export const settingsApi = (d: SettingsDeps) => {
     const k = state(svc).key
     if (k.source === 'credentials') {
       const info = d.credentials.list(LOCAL_OWNER).find(i => i.name === svc.credential)
-      return { kind: 'saved', ...(info === undefined ? {} : { updatedAt: info.updatedAt }) }
+      return { kind: 'saved', ...(info === undefined ? {} : { createdAt: info.createdAt, updatedAt: info.updatedAt }) }
     }
     if (k.source === 'env') return { kind: 'env', name: svc.keyEnv! }
     if (k.source === 'error') return { kind: 'error', error: k.error }
@@ -202,6 +202,9 @@ export const settingsApi = (d: SettingsDeps) => {
   const nullable = (body: Record<string, unknown>, k: string): string | null | undefined => (body[k] === null ? null : str(body, k))
   const changed = (r: { ok: true } | { ok: false; error: string }): [number, SettingsActionResponse] => (r.ok ? [200, { ok: true }] : [400, { ok: false, error: r.error }])
   const serviceById = (id: string | undefined): ModelService | undefined => (id === undefined ? undefined : findService(allServices(read()), id))
+  /** key 的格式：不空、不超长、没有空白和控制字符。不合格时返回原因。 */
+  const badKey = (value: string | undefined): string | undefined =>
+    value === undefined || value === '' ? '需要 key' : Buffer.byteLength(value) > MAX_KEY_BYTES ? 'key 太长' : /[\s\p{Cc}]/u.test(value) ? 'key 里不能有空白和控制字符' : undefined
 
   /** 写接口。不是设置的接口时 undefined。 */
   const post = async (path: string, body: Record<string, unknown>): Promise<[number, unknown] | undefined> => {
@@ -222,11 +225,20 @@ export const settingsApi = (d: SettingsDeps) => {
         const name = str(body, 'name')
         const api = str(body, 'api')
         const baseUrl = str(body, 'baseUrl')
+        const key = str(body, 'key')?.trim()
         if (name === undefined || baseUrl === undefined || !(MODEL_APIS as readonly string[]).includes(api ?? ''))
           return [400, { ok: false, error: `需要 name、baseUrl 和 api（${MODEL_APIS.join('、')}）` }]
+        // 服务和它的 key 一起加：不会留下一家没有 key 的服务
+        const keyError = badKey(key)
+        if (keyError !== undefined) return [400, { ok: false, error: keyError }]
+        if (!d.credentials.usable) return [409, { ok: false, error: '平台加密凭据用的密钥用不了，存不了 key' }]
         const id = newServiceId()
         const r = d.settings.update(s => addService(s, { id, name, api: api as ModelApi, baseUrl }))
-        return r.ok ? [200, { ok: true, id }] : [400, { ok: false, error: r.error }]
+        if (!r.ok) return [400, { ok: false, error: r.error }]
+        const saved = d.credentials.put(LOCAL_OWNER, serviceById(id)!.credential, 'api-key', key!)
+        if (saved.ok) return [200, { ok: true, id }]
+        d.settings.update(s => removeService(s, id))
+        return [400, { ok: false, error: `key 没有保存，没有添加这家服务：${saved.error}` }]
       }
       case '/api/settings/service/delete': {
         const id = str(body, 'id')
@@ -241,10 +253,9 @@ export const settingsApi = (d: SettingsDeps) => {
         const svc = serviceById(str(body, 'service'))
         const value = str(body, 'value')?.trim()
         if (svc === undefined) return [404, { ok: false, error: '没有这家模型服务' }]
-        if (value === undefined || value === '') return [400, { ok: false, error: '需要 key' }]
-        if (Buffer.byteLength(value) > MAX_KEY_BYTES) return [400, { ok: false, error: 'key 太长' }]
-        if (/[\s\p{Cc}]/u.test(value)) return [400, { ok: false, error: 'key 里不能有空白和控制字符' }]
-        const r = d.credentials.put(LOCAL_OWNER, svc.credential, 'api-key', value)
+        const keyError = badKey(value)
+        if (keyError !== undefined) return [400, { ok: false, error: keyError }]
+        const r = d.credentials.put(LOCAL_OWNER, svc.credential, 'api-key', value!)
         return r.ok ? [200, { ok: true }] : [d.credentials.usable ? 400 : 409, r]
       }
       case '/api/settings/key/delete': {

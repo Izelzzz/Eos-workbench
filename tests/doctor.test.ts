@@ -112,7 +112,7 @@ test('Node 版本不够是 ⚠（只提示），其余不满足是 ✗；每项�
   )
   const text = formatItems(items)
   assert.match(text, /⚠ Node：22\.23\.5，低于 Eos 要求的 >=24\.9\.0.*；照常启动，但可能遇到兼容问题\n  怎么修：安装 Node 24\.9\.0/)
-  assert.match(text, /✗ DeepSeek API key：凭据存储里没有 deepseek，也没有设置环境变量 DEEPSEEK_API_KEY\n  怎么修：在 Web 的「凭据」页添加名为 deepseek/)
+  assert.match(text, /✗ DeepSeek API key：凭据存储里没有 deepseek，也没有设置环境变量 DEEPSEEK_API_KEY\n  怎么修：在 Web 设置页的「模型服务」里填写 DeepSeek 的 key（凭据 deepseek）/)
   // 密钥用不了时凭据存储存不进凭据：说清楚为什么里面没有
   assert.match(
     formatItems(evaluate(withDsh({ service: svc({ key: { source: 'missing' }, credentialsUsable: false }) }, platform))),

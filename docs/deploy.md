@@ -51,7 +51,7 @@
 
 5. 按「访问」一节打开页面。
 
-**把模型 key 移到凭据页（可选）。** 启动后在 Web 的凭据页添加名为 `deepseek` 的凭据，再从 `.env` 删掉 `DEEPSEEK_API_KEY` 一行，执行 `docker compose up -d`。凭据页里有 `deepseek` 时，`.env` 里的 key 不再使用。
+**把模型 key 存进平台（可选）。** 启动后在 Web 设置页的「模型服务」里把 DeepSeek 的 key 保存到平台（行末的菜单里「在平台保存 key」，存成凭据 `deepseek`），再从 `.env` 删掉 `DEEPSEEK_API_KEY` 一行，执行 `docker compose up -d`。平台里存了 key 时，`.env` 里的 key 不再使用。
 
 **用 Claude Code 跑 agent（可选）。** 默认执行器是 dsh。要让某个角色用 Claude Code，见「用 Claude Code 执行器」。
 
@@ -150,7 +150,7 @@ ssh -N -L 4317:127.0.0.1:4317 <服务器>
 
 填 `https://github.com/<owner>/<repo>`，平台自己克隆。
 
-访问私有仓库前，在 Web 的凭据页添加名为 `github.com` 的 Git 令牌。
+访问私有仓库前，在 Web 设置页的「Git 令牌」里添加名为 `github.com` 的 Git 令牌。
 
 ### 容器里的路径
 
@@ -187,7 +187,7 @@ agent 运行任务时使用的就是这个镜像。
 
 1. 准备 Anthropic API key，二选一：
    - 在 `.env` 里加一行 `ANTHROPIC_API_KEY=<你的 key>`，执行 `docker compose up -d`；
-   - 在 Web 的凭据页添加名为 `anthropic`、类型为「模型 API key」的凭据。两处都有时用凭据页的。
+   - 在 Web 设置页的「模型服务」里填写或保存 Anthropic 的 key（存成凭据 `anthropic`）。两处都有时用平台里存的。
 2. 在角色里写 `executor: claude-code`。不写 `model` 时用 `claude-sonnet-5-5`。
 3. 运行 `docker compose exec eos eos doctor`，「Claude Code」「Anthropic API key」「Claude Code 沙箱」三项应为 ✓。它们没有准备好时只在 `eos doctor` 里显示 ⚠，平台照常启动，用 Claude Code 的角色在调用时报错。
 
@@ -402,7 +402,7 @@ docker compose run --rm -u eos-agent eos rm -rf /data/dsh/process-cwd /data/dsh/
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| 容器不断重启，`docker compose exec` 不可用 | 平台没能启动。常见原因是 `.env` 和凭据页都没有模型 key；或者凭据页里的 `deepseek` 读不出来（换过密钥） | 用 `docker compose logs eos` 或 `docker compose run --rm eos eos doctor` 查看原因。缺模型 key 时补上 `DEEPSEEK_API_KEY`，再执行 `docker compose up -d`；换过密钥时按下一行处理 |
+| 容器不断重启，`docker compose exec` 不可用 | 平台没能启动。常见原因是 `.env` 和平台里都没有默认执行器用的模型 key；或者平台里存的 `deepseek` 读不出来（换过密钥） | 用 `docker compose logs eos` 或 `docker compose run --rm eos eos doctor` 查看原因。缺模型 key 时补上 `DEEPSEEK_API_KEY`，再执行 `docker compose up -d`；换过密钥时按下一行处理 |
 | `eos doctor` 的「凭据」为 ⚠，列出几条凭据 | 换过密钥：先用自动生成的、后来设了 `EOS_MASTER_KEY`，或者反过来 | 按这一项写的方法换回原来的密钥后执行 `docker compose up -d`；找不回时删掉这几条凭据，重新录入 |
 | `eos doctor` 的「凭据主密钥」为 ✗ | `/data/secrets` 或其中的密钥文件不属于 `eos`、是符号链接或内容坏了；或者 `EOS_MASTER_KEY` 不是 32 字节的 base64 | 按这一项写的原因修。密钥文件坏了又没有备份时，删掉 `/data/secrets`（`docker compose run --rm -u eos eos rm -r /data/secrets`），平台会重新生成，存过的凭据要重新录入 |
 | 日志里有「切换不到平台用户 eos」，容器不断重启 | `compose.yaml` 里的 `cap_add` 被去掉或不全 | 恢复 `cap_add`（`SETUID`、`SETGID`、`KILL`） |

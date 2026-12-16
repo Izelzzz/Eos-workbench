@@ -99,7 +99,7 @@ npm run eos -- run --repo <仓库路径或 GitHub 地址> "<需求>"
 
 访问私有仓库、推送和开 PR 需要凭据，二选一：
 
-- 在「凭据」页添加名为 `github.com` 的 Git 令牌；
+- 在设置页的「Git 令牌」里添加名为 `github.com` 的 Git 令牌；
 - 或在「代码托管」页注册 GitHub App，并用 GitHub 账号授权。这样开出的 PR 作者是你本人。
 
 ## 使用前要知道的

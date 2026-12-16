@@ -26,7 +26,7 @@ const ENV_KEY = 'sk-env-secret-value-0002'
 
 type Seen = { url: string; headers: Record<string, string> }
 
-const serve = async (reply: (url: string) => Response = () => Response.json({ data: [{ id: 'm-b' }, { id: 'm-a' }] })) => {
+const serve = async (reply: (url: string) => Response = () => Response.json({ data: [{ id: 'm-b' }, { id: 'm-a' }] }), key: MasterKey | null = KEY) => {
   const dir = mkdtempSync(join(import.meta.dirname, '..', 'node_modules', '.eos-settings-'))
   mkdirSync(join(dir, 'static'))
   writeFileSync(join(dir, 'static', 'index.html'), '<html>eos</html>')
@@ -34,7 +34,7 @@ const serve = async (reply: (url: string) => Response = () => Response.json({ da
   const store = new Store(db)
   const conventions = new Conventions(store)
   conventions.seed(1)
-  const credentials = new Credentials(db, KEY)
+  const credentials = new Credentials(db, key ?? undefined)
   const settings = new ModelSettingsStore(db)
   const seen: Seen[] = []
   const api = settingsApi({
@@ -157,12 +157,20 @@ test('没有 key 时测试连接不发请求；列不出模型时说连接正常
 test('添加模型服务、给执行器选它和默认模型、设默认执行器；接口类型、地址、在用时删除都核对；删服务同时删它的 key', async () => {
   const s = await serve()
   try {
-    assert.equal((await s.post('/api/settings/service', { name: '网关', api: 'deepseek', baseUrl: 'http://gw.example/anthropic' })).status, 400)
-    assert.equal((await s.post('/api/settings/service', { name: '网关', api: 'openai', baseUrl: 'https://gw.example' })).status, 400)
-    const added = await s.post('/api/settings/service', { name: '网关', api: 'deepseek', baseUrl: 'https://gw.example/anthropic' })
+    assert.equal((await s.post('/api/settings/service', { name: '网关', api: 'deepseek', baseUrl: 'http://gw.example/anthropic', key: STORED })).status, 400)
+    assert.equal((await s.post('/api/settings/service', { name: '网关', api: 'openai', baseUrl: 'https://gw.example', key: STORED })).status, 400)
+    // key 必填：没有 key、key 不合格时不添加，不会留下一家没有 key 的服务
+    assert.match((await s.post('/api/settings/service', { name: '网关', api: 'deepseek', baseUrl: 'https://gw.example/anthropic' })).text, /需要 key/)
+    assert.match((await s.post('/api/settings/service', { name: '网关', api: 'deepseek', baseUrl: 'https://gw.example/anthropic', key: 'a b' })).text, /空白/)
+    assert.equal((await s.get<SettingsResponse>('/api/settings')).body.services.length, 2)
+    const added = await s.post('/api/settings/service', { name: '网关', api: 'deepseek', baseUrl: 'https://gw.example/anthropic', key: STORED })
     assert.equal(added.body.ok, true)
     const id = added.body.id!
-    assert.deepEqual((await s.post('/api/settings/key', { service: id, value: STORED })).body, { ok: true })
+    const fresh = (await s.get<SettingsResponse>('/api/settings')).body.services.find(x => x.id === id)!.key
+    assert.ok(fresh.kind === 'saved' && fresh.createdAt !== undefined && fresh.createdAt === fresh.updatedAt, '新加的 key 有添加时间，没改过')
+    assert.deepEqual((await s.post('/api/settings/key', { service: id, value: `${STORED}-2` })).body, { ok: true })
+    const changed = (await s.get<SettingsResponse>('/api/settings')).body.services.find(x => x.id === id)!.key
+    assert.ok(changed.kind === 'saved' && changed.createdAt === fresh.createdAt, '换 key 不改添加时间')
     assert.match((await s.post('/api/settings/executor', { executor: 'y', service: id })).text, /接不了模型服务「网关」的接口/)
     assert.deepEqual((await s.post('/api/settings/executor', { executor: 'x', service: id, model: 'gw-model' })).body, { ok: true })
     assert.deepEqual((await s.post('/api/settings/default', { executor: 'y' })).body, { ok: true })
@@ -245,4 +253,16 @@ test('列模型的回复边读边数：分块传输、没有 content-length 的�
   assert.equal(await readCapped(new Response(body), 2 * 1024 * 1024), undefined)
   assert.ok(sent <= 4, `读到上限就停下（读了 ${sent} 块）`)
   assert.equal(await readCapped(new Response('{"data":[]}'), 100), '{"data":[]}')
+})
+
+test('加密凭据的密钥用不了时添加模型服务：不添加，说明原因', async () => {
+  const s = await serve(undefined, null)
+  try {
+    const r = await s.post('/api/settings/service', { name: '网关', api: 'deepseek', baseUrl: 'https://gw.example/anthropic', key: STORED })
+    assert.equal(r.status, 409)
+    assert.match(r.text, /存不了 key/)
+    assert.equal((await s.get<SettingsResponse>('/api/settings')).body.services.length, 2)
+  } finally {
+    await s.close()
+  }
 })

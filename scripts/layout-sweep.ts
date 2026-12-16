@@ -34,7 +34,8 @@ const atStart = codeState()
  * 要扫的页面。ready：页面真的显示出来时会有的元素（防止地址没对上、退回别的页面却照样被查）；
  * fixed：从这个宽度起是一屏高的固定外壳（文档不能比窗口高）；stressOnly：只在压力数据里有
  */
-type Page = { name: string; hash: string; ready: string; fixed?: number; stressOnly?: boolean; ignore?: string[] }
+/** click：显示出来之后先点这些元素（例如展开的行），再查 */
+type Page = { name: string; hash: string; ready: string; fixed?: number; stressOnly?: boolean; ignore?: string[]; click?: string }
 const PAGES: Page[] = [
   { name: 'workbench', hash: '#/', ready: '#wb-pending', fixed: 900 },
   { name: 'tasks', hash: '#/tasks', ready: 'main h1' },
@@ -49,8 +50,11 @@ const PAGES: Page[] = [
   { name: 'improve-detail', hash: '#/improve/1', ready: '.improve.proposal', stressOnly: true },
   { name: 'conventions', hash: '#/conventions', ready: 'main h1' },
   { name: 'convention-workflow', hash: '#/conventions/workflow/standard', ready: 'main h1' },
-  { name: 'credentials', hash: '#/credentials', ready: 'main h1' },
-  { name: 'forges', hash: '#/forges', ready: 'main h1' },
+  { name: 'settings-services', hash: '#/settings/services', ready: 'section[aria-label="模型服务"]' },
+  { name: 'settings-executors', hash: '#/settings/executors', ready: 'section[aria-label="执行器"]' },
+  { name: 'settings-executors-open', hash: '#/settings/executors', ready: 'section[aria-label="执行器"] button[aria-expanded]', click: 'section[aria-label="执行器"] button[aria-expanded]' },
+  { name: 'settings-git', hash: '#/settings/git', ready: 'main h1' },
+  { name: 'settings-forge', hash: '#/settings/forge', ready: 'main h1' },
 ]
 
 const browser = await chromium.launch()
@@ -80,6 +84,7 @@ for (const data of ['stress', 'empty'] as const) {
           await context.close()
           continue
         }
+        if (p.click !== undefined) for (const b of await page.locator(p.click).all()) await b.click()
         await page.waitForLoadState('networkidle')
         await page.waitForTimeout(400)
         const problems = await layoutProblems(page, { fixedShell: p.fixed !== undefined && width >= p.fixed, ...(p.ignore === undefined ? {} : { ignore: p.ignore }) })

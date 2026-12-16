@@ -283,7 +283,7 @@ docker compose up -d
 #### 模型 key 的来源
 
 - 平台先读凭据存储里名为 `deepseek` 的凭据，没有时才读 `.env` 里的 `DEEPSEEK_API_KEY`。第一次启动只能依靠 `.env`。
-- 启动后可以在 Web 的凭据页添加 `deepseek`，再从 `.env` 删掉这一行并执行 `docker compose up -d`。
+- 启动后可以在 Web 设置页的「模型服务」里把 DeepSeek 的 key 保存到平台（存成凭据 `deepseek`），再从 `.env` 删掉这一行并执行 `docker compose up -d`。
 - 两处都没有时平台不启动，compose 会不断重启容器，`docker compose exec` 不可用。查看原因用 `docker compose logs eos` 或 `docker compose run --rm eos eos doctor`。
 
 ### 启动检查：`eos doctor` 在这份 compose 下的结果

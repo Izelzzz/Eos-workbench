@@ -34,7 +34,7 @@ export const serviceItems = (f: ServiceFacts, o: { strict: boolean; who: string 
   const name = `${f.name} API key`
   const envText = f.keyEnv === undefined ? '' : `，也没有设置环境变量 ${f.keyEnv}`
   const bad = (detail: string, fix: string): HealthItem => (o.strict ? { name, status: 'fail', detail, fix } : { name, status: 'warn', detail, fix, doctorOnly: true })
-  const addFix = `在 Web 的「凭据」页添加名为 ${f.credential}、类型为「模型 API key」的凭据${f.keyEnv === undefined ? '' : `；或在启动平台的环境里设置 ${f.keyEnv}=<你的 key>`}`
+  const addFix = `在 Web 设置页的「模型服务」里填写 ${f.name} 的 key（凭据 ${f.credential}）${f.keyEnv === undefined ? '' : `；或在启动平台的环境里设置 ${f.keyEnv}=<你的 key>`}`
   const items: HealthItem[] = []
   switch (f.key.source) {
     case 'credentials':

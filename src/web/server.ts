@@ -655,7 +655,8 @@ export const createWebServer = (o: {
     if (org !== undefined && !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(org)) return [400, { ok: false, error: `组织名不对：${org}` }]
     if (!o.credentials.usable) return [409, { ok: false, error: `平台加密凭据用的密钥用不了，注册后存不了 App 的凭据。${GENERATE_HINT}` }]
     // 已经注册过：不悄悄换掉正在用的 App（换掉后，装了旧 App 的仓库都要重新安装）。
-    if (o.credentials.list(LOCAL_OWNER).some(i => i.name === reg.credentialName)) return [409, { ok: false, error: `已经有凭据「${reg.credentialName}」；要换一个 App，先在凭据页删掉它` }]
+    if (o.credentials.list(LOCAL_OWNER).some(i => i.name === reg.credentialName))
+      return [409, { ok: false, error: `已经有凭据「${reg.credentialName}」；要换一个 App，先在设置的「Git 令牌」页签里删掉它` }]
     // 不挤掉进行中的注册：挤掉后，那个人在托管平台上建好的 App 回来时会被拒，成了没人用的 App。
     const state = begin('register', reg.credentialName, userCallbackUrl(req))
     if (state === undefined) return [429, { ok: false, error: '进行中的注册太多了，过半小时再试' }]
