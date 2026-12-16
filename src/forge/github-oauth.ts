@@ -44,7 +44,7 @@ export const githubUserAuthorization = (o: { host: string; web: string; api: str
     }
     const c = parsed.data
     if (c?.clientId === undefined || c.clientSecret === undefined)
-      throw new ForgeError(`凭据「${appName}」的 App 没有记下 client id 和 secret（是早先注册的）：在设置的「Git 令牌」页签里删掉它，在代码托管页重新注册`)
+      throw new ForgeError(`凭据「${appName}」的 App 没有记下 client id 和 secret（是早先注册的）：在设置的「代码托管」页签里删掉 App 的凭据，再重新注册`)
     return { id: c.clientId, secret: c.clientSecret, ...(c.userCallbackUrl === undefined ? {} : { callback: c.userCallbackUrl }) }
   }
 
@@ -87,9 +87,10 @@ export const githubUserAuthorization = (o: { host: string; web: string; api: str
     const parsed = tokenReply.safeParse(got.body).data
     if (parsed === undefined) throw new ForgeError(`${doing}失败（HTTP ${got.status}）`)
     if ('error' in parsed) {
-      if (parsed.error === 'bad_refresh_token' || parsed.error === 'bad_verification_code') throw new ForgeError(`${doing}失败：GitHub 说授权已失效或过期（${parsed.error}）。在代码托管页重新授权`)
+      if (parsed.error === 'bad_refresh_token' || parsed.error === 'bad_verification_code')
+        throw new ForgeError(`${doing}失败：GitHub 说授权已失效或过期（${parsed.error}）。在设置的「代码托管」页签里重新授权`)
       if (parsed.error === 'incorrect_client_credentials')
-        throw new ForgeError(`${doing}失败：GitHub 不认凭据「${appName}」里的 client id 或 secret（App 的 secret 可能被重置了）。在设置的「Git 令牌」页签里删掉它，在代码托管页重新注册`)
+        throw new ForgeError(`${doing}失败：GitHub 不认凭据「${appName}」里的 client id 或 secret（App 的 secret 可能被重置了）。在设置的「代码托管」页签里删掉 App 的凭据，再重新注册`)
       throw new ForgeError(`${doing}失败：${parsed.error}${parsed.error_description === undefined ? '' : `（${parsed.error_description}）`}`)
     }
     return {
@@ -105,9 +106,9 @@ export const githubUserAuthorization = (o: { host: string; web: string; api: str
     try {
       parsed = userCredential.safeParse(JSON.parse(value))
     } catch {
-      throw new ForgeError(`凭据「${name}」不是 GitHub 的用户授权：在代码托管页重新授权`)
+      throw new ForgeError(`凭据「${name}」不是 GitHub 的用户授权：在设置的「代码托管」页签里重新授权`)
     }
-    if (!parsed.success) throw new ForgeError(`凭据「${name}」不是有效的 GitHub 用户授权：在代码托管页重新授权`)
+    if (!parsed.success) throw new ForgeError(`凭据「${name}」不是有效的 GitHub 用户授权：在设置的「代码托管」页签里重新授权`)
     return parsed.data
   }
 
@@ -117,7 +118,10 @@ export const githubUserAuthorization = (o: { host: string; web: string; api: str
       const c = client(app)
       // GitHub 只认注册时写进 App 的回调地址：地址不一样时 GitHub 停在它的报错页，这里先说清楚。
       if (c.callback !== undefined && c.callback !== p.callbackUrl) {
-        throw new ForgeError(`App 只接受授权完跳回 ${c.callback}：用 ${new URL(c.callback).origin} 打开平台后再授权（换了访问地址时，删掉 App 凭据后重新注册）`)
+        const registered = new URL(c.callback).origin
+        throw new ForgeError(
+          `App 注册时登记的平台地址是 ${registered}，现在打开平台用的地址是 ${new URL(p.callbackUrl).origin}，GitHub 授权完只会跳回登记的地址。用 ${registered} 打开平台后再授权；平台换了访问地址时，删掉 App 的凭据后重新注册。`,
+        )
       }
       const q = new URLSearchParams({ client_id: c.id, redirect_uri: p.callbackUrl, state: p.state })
       return `${o.web}/login/oauth/authorize?${q}`
@@ -139,8 +143,8 @@ export const githubUserAuthorization = (o: { host: string; web: string; api: str
     },
     refresh: async (app, value, now) => {
       const c = read(value)
-      if (c.clientId !== undefined && c.clientId !== client(app).id) throw new ForgeError(`@${c.login} 的授权是给之前注册的那个 App 的：在代码托管页重新授权`)
-      if (c.refreshToken === undefined || (c.refreshExpiresAt !== undefined && c.refreshExpiresAt <= now)) throw new ForgeError(`@${c.login} 的 GitHub 授权已过期：在代码托管页重新授权`)
+      if (c.clientId !== undefined && c.clientId !== client(app).id) throw new ForgeError(`@${c.login} 的授权是给之前注册的那个 App 的：在设置的「代码托管」页签里重新授权`)
+      if (c.refreshToken === undefined || (c.refreshExpiresAt !== undefined && c.refreshExpiresAt <= now)) throw new ForgeError(`@${c.login} 的 GitHub 授权已过期：在设置的「代码托管」页签里重新授权`)
       const t = await token(app, { grant_type: 'refresh_token', refresh_token: c.refreshToken }, now, `续期 @${c.login} 的 GitHub 授权`)
       return JSON.stringify({ login: c.login, ...t, ...(c.clientId === undefined ? {} : { clientId: c.clientId }) } satisfies UserCredential)
     },

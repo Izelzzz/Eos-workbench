@@ -557,8 +557,8 @@ export const createWebServer = (o: {
     // github-app. 开头的名字留给 GitHub App 的凭据：平台按这个名字找 App，放成别的类型会挡住 App 和令牌。
     if (name.startsWith('github-app.') !== (body.kind === 'github-app'))
       return [400, { ok: false, error: '名字以 github-app. 开头的凭据只能是 GitHub App 的凭据，GitHub App 的凭据名字也必须以 github-app. 开头' }]
-    // github-user. 开头的名字留给 GitHub 的用户授权：只能在代码托管页授权得到，不能手填（手填的拿不到刷新令牌，也认不出是谁）。
-    if (name.startsWith('github-user.') || body.kind === 'github-user') return [400, { ok: false, error: 'GitHub 的用户授权只能在代码托管页「用 GitHub 账号授权」得到，不能在这里填' }]
+    // github-user. 开头的名字留给 GitHub 的用户授权：只能在设置的「代码托管」页签里授权得到，不能手填（手填的拿不到刷新令牌，也认不出是谁）。
+    if (name.startsWith('github-user.') || body.kind === 'github-user') return [400, { ok: false, error: 'GitHub 的用户授权只能在设置的「代码托管」页签里授权得到，不能在这里填' }]
     if (o.credentials.list(LOCAL_OWNER).some(i => i.name === name && i.kind === 'github-app') && body.kind !== 'github-app')
       return [409, { ok: false, error: '这条是 GitHub App 的凭据，不能换成别的类型；要换就先删掉' }]
     const r = o.credentials.put(LOCAL_OWNER, name, body.kind as CredentialKind, body.value)
@@ -608,13 +608,13 @@ export const createWebServer = (o: {
             ? { error: got.kind === 'error' ? got.error : '读不到' }
             : appValue !== undefined && !u.ua.matches(appValue, got.value)
               ? { error: '这条授权是给之前注册的那个 App 的，用不了：撤销后重新授权' }
-              : { login: u.ua.read(got.value, Date.now()).login, updatedAt: saved.updatedAt }
+              : { login: u.ua.read(got.value, Date.now()).login, createdAt: saved.createdAt, updatedAt: saved.updatedAt }
       } catch (e) {
         authorized = { error: (e as Error).message }
       }
     }
     let unavailable: string | undefined
-    if (appValue === undefined) unavailable = '先注册 App'
+    if (appValue === undefined) unavailable = items.some(i => i.name === appName) ? 'App 的凭据读不出来' : '先注册 App'
     else {
       try {
         u.ua.authorizeUrl(appValue, { callbackUrl: callback, state: 'check' })
@@ -640,7 +640,8 @@ export const createWebServer = (o: {
         const base = { name: a.credentialName, host: a.host, appNameMax: a.appNameMax, ...(user === undefined ? {} : { user }) }
         if (saved === undefined) return base
         const installUrl = appValue === undefined ? undefined : a.installUrl(appValue)
-        return { ...base, registered: { updatedAt: saved.updatedAt, ...(installUrl === undefined ? {} : { installUrl }) } }
+        const error = value === undefined || value.kind === 'ok' ? undefined : value.kind === 'error' ? value.error : '读不到'
+        return { ...base, registered: { createdAt: saved.createdAt, updatedAt: saved.updatedAt, ...(installUrl === undefined ? {} : { installUrl }), ...(error === undefined ? {} : { error }) } }
       }),
     }
   }
@@ -656,7 +657,7 @@ export const createWebServer = (o: {
     if (!o.credentials.usable) return [409, { ok: false, error: `平台加密凭据用的密钥用不了，注册后存不了 App 的凭据。${GENERATE_HINT}` }]
     // 已经注册过：不悄悄换掉正在用的 App（换掉后，装了旧 App 的仓库都要重新安装）。
     if (o.credentials.list(LOCAL_OWNER).some(i => i.name === reg.credentialName))
-      return [409, { ok: false, error: `已经有凭据「${reg.credentialName}」；要换一个 App，先在设置的「Git 令牌」页签里删掉它` }]
+      return [409, { ok: false, error: `已经有凭据「${reg.credentialName}」；要换一个 App，先在设置的「代码托管」页签里删掉 App 的凭据` }]
     // 不挤掉进行中的注册：挤掉后，那个人在托管平台上建好的 App 回来时会被拒，成了没人用的 App。
     const state = begin('register', reg.credentialName, userCallbackUrl(req))
     if (state === undefined) return [429, { ok: false, error: '进行中的注册太多了，过半小时再试' }]
@@ -668,7 +669,7 @@ export const createWebServer = (o: {
 
   /** 托管平台跳回来：核对 state，用 code 换 App 的凭据存起来，再跳回页面，结果放在页面地址里。 */
   const appCallback = async (url: URL): Promise<string> => {
-    const back = (q: Record<string, string>) => `/#/forges?${new URLSearchParams(q)}`
+    const back = (q: Record<string, string>) => `/#/settings/forge?${new URLSearchParams(q)}`
     const p = finish('register', url.searchParams.get('state') ?? '')
     if (p === undefined) {
       // 带着 code 回来，说明托管平台那边已经建好了 App，只是这边认不出这次注册：提醒去删掉，免得留下没人用的 App。
@@ -714,7 +715,7 @@ export const createWebServer = (o: {
 
   /** 托管平台授权完跳回来：核对 state，用 code 换令牌存起来，再跳回页面。 */
   const userCallback = async (url: URL): Promise<string> => {
-    const back = (q: Record<string, string>) => `/#/forges?${new URLSearchParams(q)}`
+    const back = (q: Record<string, string>) => `/#/settings/forge?${new URLSearchParams(q)}`
     const p = finish('authorize', url.searchParams.get('state') ?? '')
     if (p === undefined) return back({ error: `这次授权不是从本页面发起的，或者已经过期、已经用过（发起后 ${PENDING_MS / 60_000} 分钟内有效，平台重启后失效）：在本页面重新授权` })
     const said = url.searchParams.get('error')
@@ -732,6 +733,9 @@ export const createWebServer = (o: {
     } catch (e) {
       return back({ error: (e as Error).message })
     }
+    // 先删再存：这条凭据的添加时间就是这次授权的时间（页面写「授权于」）。直接覆盖会留着上一个人授权时的添加时间；
+    // 续期只改修改时间。主密钥用不了时发不起授权，存不上的只有极少的情况：那时没有账号授权，推送和开 PR 用 App。
+    o.credentials.delete(LOCAL_OWNER, u.ua.credentialName)
     const r = o.credentials.put(LOCAL_OWNER, u.ua.credentialName, 'github-user', done.value)
     if (!r.ok) return back({ error: r.error })
     return back({ authorized: done.login })

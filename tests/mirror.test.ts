@@ -1035,7 +1035,7 @@ test('清单流程注册 GitHub App：表单提交到 GitHub，跳回回调后�
   })
 
   const done = await submitManifest(started.action, started.fields)
-  assert.equal(done.page, `/#/forges?registered=${encodeURIComponent(name)}&app=Eos-Test`)
+  assert.equal(done.page, `/#/settings/forge?registered=${encodeURIComponent(name)}&app=Eos-Test`)
   const saved = r.credentials.get(LOCAL_OWNER, name)
   assert.equal(saved.kind, 'ok')
   const value = JSON.parse((saved as { value: string }).value)
@@ -1056,7 +1056,7 @@ test('清单流程注册 GitHub App：表单提交到 GitHub，跳回回调后�
   // 已经注册过：不悄悄换掉。
   const again = await web.post('/api/forge-apps/register', { name, appName: 'eos-2' })
   assert.equal(again.status, 409)
-  assert.match((await again.json()).error, /先在设置的「Git 令牌」页签里删掉/)
+  assert.match((await again.json()).error, /先在设置的「代码托管」页签里删掉 App 的凭据/)
 
   // App 装到仓库后，平台不用个人令牌（凭据存储里没有）就能克隆：用的是这个 App 换来的安装令牌。
   await fetch(`http://${r.credential}/__control/install?repo=acme/app`)
@@ -1149,7 +1149,7 @@ test('用户授权（OAuth）：授权后存下授权人和令牌；克隆用的
   const before = (await (await fetch(`${r.web.base}/api/forge-apps`)).json()) as import('../src/web/types.ts').ForgeAppsResponse
   assert.deepEqual(before.apps[0]!.user, {}, '注册后可以授权，还没人授权')
   const page = await r.authorize()
-  assert.equal(page, '/#/forges?authorized=octo')
+  assert.equal(page, '/#/settings/forge?authorized=octo')
   const authz = r.requests().find(q => q.path === '/login/oauth/authorize') as unknown as { query: Record<string, string> }
   assert.equal(authz.query.redirect_uri, `${r.web.base}/api/forge-apps/user-callback`)
   const saved = r.credentials.get(LOCAL_OWNER, r.user)
@@ -1213,7 +1213,7 @@ test('用户令牌快过期时先续期：并发的只续一次，刷新令牌�
   const gitBefore = r.gitTokens().length
   const failed = await r.sup.create({ repo: r.url, workflow: 'feature', request: 'c' })
   assert.equal(failed.ok, false)
-  assert.match((failed as { error: string }).error, /授权已失效或过期.*在代码托管页重新授权/)
+  assert.match((failed as { error: string }).error, /授权已失效或过期.*在设置的「代码托管」页签里重新授权/)
   assert.equal(r.gitTokens().length, gitBefore, '没有用别的身份去访问仓库')
 })
 
@@ -1279,7 +1279,7 @@ test('用户授权：App 记下了注册时的回调地址，换了访问地址�
   const res = await fetch(`${other}/api/forge-apps/authorize`, { method: 'POST', headers: { origin: other, 'content-type': 'application/json' }, body: JSON.stringify({ name: r.name }) })
   assert.equal(res.status, 409)
   const said = (await res.json()).error as string
-  assert.ok(said.includes(`用 ${r.web.base} 打开平台后再授权`), said)
+  assert.ok(said.includes(`登记的平台地址是 ${r.web.base}，现在打开平台用的地址是 ${other}`) && said.includes(`用 ${r.web.base} 打开平台后再授权`), said)
 
   await r.authorize()
   const first = JSON.parse((r.credentials.get(LOCAL_OWNER, r.user) as { value: string }).value)
@@ -1292,6 +1292,21 @@ test('用户授权：App 记下了注册时的回调地址，换了访问地址�
   const second = JSON.parse((r.credentials.get(LOCAL_OWNER, r.user) as { value: string }).value)
   assert.notEqual(second.accessToken, first.accessToken, '续期换了新令牌')
   assert.ok(r.gitTokens().at(-1) === second.accessToken)
+
+  // 页面写「授权于」：续期不改授权时间；重新授权（例如换一个人）后是新的授权时间。
+  const authorizedAt = async () => {
+    const list = (await (await fetch(`${r.web.base}/api/forge-apps`)).json()) as import('../src/web/types.ts').ForgeAppsResponse
+    const a = list.apps[0]!.user!.authorized as { createdAt: number; updatedAt: number }
+    return a
+  }
+  const renewed = await authorizedAt()
+  assert.ok(renewed.updatedAt > renewed.createdAt, '续期改了修改时间')
+  const before = r.credentials.list(LOCAL_OWNER).find(i => i.name === r.user)!.createdAt
+  assert.equal(renewed.createdAt, before)
+  await new Promise(ok => setTimeout(ok, 5))
+  await r.authorize()
+  const again = await authorizedAt()
+  assert.ok(again.createdAt > renewed.createdAt, '重新授权后授权时间是新的')
 })
 
 test('撤销时令牌已经过期：先续期再撤销，GitHub 上真的撤销了；GitHub 不认令牌时提醒手动撤销，不说成功', async () => {
@@ -1396,4 +1411,17 @@ test('只有认证被拒才在下次先续期：开 PR 因别的原因失败不�
       .every(t => t === value.accessToken),
     '没有再用被拒过的令牌',
   )
+})
+
+test('换了主密钥、App 和授权的凭据读不出来时：App 一行说明原因，授权一行说明原因，不能发起授权', async () => {
+  const a = await registeredApp()
+  assert.match(await a.authorize(), /authorized=/)
+  const other = (parseMasterKey(Buffer.alloc(32, 9).toString('base64')) as { key: MasterKey }).key
+  const web = await webOn(a, new Credentials(join(a.data, 'eos.db'), other))
+  const list = (await (await fetch(`${web.base}/api/forge-apps`)).json()) as import('../src/web/types.ts').ForgeAppsResponse
+  const app = list.apps[0]!
+  assert.equal(typeof app.registered?.error, 'string')
+  assert.equal(app.registered?.installUrl, undefined)
+  assert.equal(app.user?.unavailable, 'App 的凭据读不出来')
+  assert.ok(app.user?.authorized !== undefined && 'error' in app.user.authorized)
 })

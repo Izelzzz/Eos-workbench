@@ -11,7 +11,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ChatStore } from '../src/chat/store.ts'
 import { parseMasterKey, type MasterKey } from '../src/credentials/key.ts'
@@ -175,6 +175,25 @@ export const serveStress = async (dir: string, options: { empty?: boolean; port?
       )
       if (i % 3 === 0) credentials.put(LOCAL_OWNER, customCredential(id), 'api-key', `sk-stress-custom-${i}-000000000000`)
     }
+    // Git 令牌：十几个主机名很长的令牌
+    for (let i = 0; i < 12; i++) credentials.put(LOCAL_OWNER, `git-${i}.very-long-internal-hostname-for-stress.example.com:8443`.slice(0, 64), 'token', `ghp_stress_${i}_00000000000000`)
+    // 代码托管：注册过 App（名字很长）、有人授权（登录名很长）
+    credentials.put(
+      LOCAL_OWNER,
+      'github-app.github.com',
+      'github-app',
+      JSON.stringify({
+        appId: 1,
+        privateKey: '-----BEGIN RSA PRIVATE KEY-----\nstress\n-----END RSA PRIVATE KEY-----',
+        slug: 'eos-team-stress-app-with-a-very-long-name',
+        clientId: 'Iv1.stress',
+        clientSecret: 'stress-secret',
+        // 指定了端口（本地起来给人看）时登记成实际打开的地址，「代码托管」能正常授权；
+        // 没指定（布局扫描用随机端口）时地址对不上，页面会显示不能授权的长提示，顺便测换行
+        userCallbackUrl: options.port === undefined ? 'http://127.0.0.1/api/forge-apps/user-callback' : `http://127.0.0.1:${options.port}/api/forge-apps/user-callback`,
+      }),
+    )
+    credentials.put(LOCAL_OWNER, 'github-user.github.com', 'github-user', JSON.stringify({ login: 'a-very-long-github-login-name-stress', accessToken: 'stress-token', clientId: 'Iv1.stress' }))
     const anthropicExec = executors.find(e => e.api === 'anthropic')
     if (anthropicExec !== undefined)
       settings.update(s => chooseFor(s, anthropicExec.name, { service: 'custom-00000001', model: 'a-very-long-model-name-for-stress-testing-2026-12-01-preview' }, executors))
@@ -241,8 +260,10 @@ export const serveStress = async (dir: string, options: { empty?: boolean; port?
 
 // 直接运行这个文件时（不是被别的脚本 import）
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [dir, ...rest] = process.argv.slice(2)
-  if (dir === undefined) throw new Error('用法：stress-fixture.ts <数据目录> [--empty] [--serve <端口>]')
+  const [arg, ...rest] = process.argv.slice(2)
+  if (arg === undefined) throw new Error('用法：stress-fixture.ts <数据目录> [--empty] [--serve <端口>]')
+  // 转成绝对路径：worktree 里的文件按这个路径写，相对路径会对不上
+  const dir = resolve(arg)
   const empty = rest.includes('--empty')
   const at = rest.indexOf('--serve')
   if (at >= 0) {

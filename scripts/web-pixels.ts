@@ -106,7 +106,7 @@ process.on('exit', () => {
   rmSync(data, { recursive: true, force: true })
 })
 
-// 端口固定：凭据页、代码托管页会显示本页地址，端口不同截图就不同
+// 端口固定：设置页的「Git 令牌」「代码托管」页签会显示本页地址，端口不同截图就不同
 const port = 43917
 const base = await new Promise<string>((resolve, reject) => {
   let output = ''

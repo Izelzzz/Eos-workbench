@@ -30,7 +30,7 @@
 flowchart LR
   env["部署方注入<br/>DEEPSEEK_API_KEY、可选的 EOS_MASTER_KEY"] --> plat["平台进程<br/>读出后从 process.env 删除"]
   keyfile[("数据目录 secrets/master-key<br/>没有 EOS_MASTER_KEY 时生成<br/>0700 目录、0600 文件")] -- "主密钥" --> plat
-  webui["Web 凭据页"] -- "录入" --> plat
+  webui["Web 设置页"] -- "录入" --> plat
   plat -- "AES-256-GCM 加密" --> db[("eos.db<br/>credentials 表")]
   db -- "解密，只在平台进程内" --> plat
   plat -- "模型 key，经环境变量" --> dsh["dsh 进程"]
@@ -120,7 +120,7 @@ flowchart LR
 
 - 名字只能由小写字母、数字和 `.`、`_`、`:`、`-` 组成，以字母或数字开头，最长 64 个字符。
 - 值最大 16 KiB。
-- 名字前缀 `github-app.` 和 `github-user.` 保留给平台，不能在凭据页手工使用。
+- 名字前缀 `github-app.` 和 `github-user.` 保留给平台，不能在设置页手工录入。
 - 数据库里出现当前版本不认识的类型时（例如新版本写入后退回旧版本），列表里显示为 `unknown`，可以找到并删除。
 
 ### 读取和列表
@@ -193,7 +193,7 @@ flowchart LR
 |---|---|
 | 凭据存储 | `src/credentials/key.ts`（主密钥的解析、来源和提示）、`key-file.ts`（密钥文件的生成、核对和读取）、`store.ts`（存储和加密）、`types.ts`（对外类型）、`model-key.ts`（按模型服务的凭据名和环境变量取 key）、`redact.ts`（遮蔽）；`src/models/services.ts`（模型服务的定义、地址和 key 的解析） |
 | 启动和检查 | `src/cli.ts`（启动时定下主密钥）、`src/runner/doctor.ts`（「凭据主密钥」「凭据」「凭据隔离」三项） |
-| Web | `src/web/server.ts` 的 `/api/credentials` 接口，以及凭据页；模型服务的 key 也经 `src/web/settings.ts` 的 `/api/settings/key` 写入 |
+| Web | `src/web/server.ts` 的 `/api/credentials` 接口，以及设置页的「Git 令牌」页签（`web/src/settings/GitTokens.tsx`）；模型服务的 key 也经 `src/web/settings.ts` 的 `/api/settings/key` 写入 |
 
 ## 证据
 

@@ -1,0 +1,123 @@
+{
+  "commit": "7b16894135852184182be0fdecc7da6ce06e2f66",
+  "uncommitted": [],
+  "executor": "dsh",
+  "task": "t261214092534ojm",
+  "killed": true,
+  "killedAtGate": true,
+  "gateLog": [
+    "accept#1 SIGKILL",
+    "accept#1 send-back",
+    "accept#2 accept"
+  ],
+  "atGate": {
+    "status": "waiting_accept",
+    "gate": {
+      "node": "accept",
+      "round": 1,
+      "cycle": 1,
+      "phase": "decide",
+      "fixes": 0,
+      "formatRetries": 0
+    },
+    "calls": 6
+  },
+  "correction": {
+    "before": {
+      "worktree": "/home/user/Eos-workbench/.eos/e2e/data/worktrees/t261214092534ojm",
+      "branch": "eos/t261214092534ojm",
+      "session": "session-9b60b45d6777c1c32e10df875ce7c695",
+      "status": "done"
+    },
+    "calls": [
+      "c8"
+    ],
+    "files": [
+      "README.md"
+    ]
+  },
+  "checks": {
+    "任务完成": true,
+    "评审至少打回一次，开发回应": true,
+    "开发的每次调用都在同一个执行器会话里": true,
+    "规划和评审是只读档位，开发是 workspace-write": true,
+    "agent 主动提问并收到回答": true,
+    "一组提问（如果有）按问题逐个回答": true,
+    "杀进程后续跑：没有重复记录同一个调用": true,
+    "每次调用都记下执行器和模型": true,
+    "耗时和 token 都有记录": true,
+    "worktree 里 npm test 通过": true,
+    "agent 验收（sign-off）：结论按评审格式解析，最后一次通过，会话是只读档位": true,
+    "停在人验收的卡点上：状态是等待验收，不挂任何工作": true,
+    "卡点上杀进程后续跑：同一次验收只发起一次（第 1、2 次各一条）": true,
+    "命令行列出等验收的任务": true,
+    "人打回一次（带意见）、改完回到卡点后通过": true,
+    "打回后交回开发原来的会话修改": true,
+    "修正：交给开发原来的会话（同一个执行器会话），在同一个 worktree 和分支上": true,
+    "修正之后只重跑程序检查：没有再请评审或验收，没有重跑别的节点": true,
+    "修正完成，任务回到完成；能看出是第几次修正、改了哪些文件": true,
+    "卡点打回之后没有再请评审 agent": true
+  },
+  "sessions": {
+    "plan": {
+      "sid": "session-b258f28144b03bf9d28b8b9a8e28a66a",
+      "calls": [
+        "c1"
+      ],
+      "presets": [
+        "workspace-write",
+        "read-only"
+      ],
+      "asks": 1
+    },
+    "build": {
+      "sid": "session-9b60b45d6777c1c32e10df875ce7c695",
+      "calls": [
+        "c2",
+        "c4",
+        "c7",
+        "c8"
+      ],
+      "presets": [
+        "workspace-write"
+      ],
+      "asks": 0
+    },
+    "review": {
+      "sid": "session-fb8f9f23fef2dde6402e6e50d225c0df",
+      "calls": [
+        "c3",
+        "c5"
+      ],
+      "presets": [
+        "workspace-write",
+        "read-only"
+      ],
+      "asks": 0
+    },
+    "sign-off": {
+      "sid": "session-c0239c3fe650a844abbcae3770db8562",
+      "calls": [
+        "c6"
+      ],
+      "presets": [
+        "workspace-write",
+        "read-only"
+      ],
+      "asks": 0
+    }
+  },
+  "rejectedReplies": 0,
+  "calls": [
+    "c1 produce@plan 11053ms",
+    "c2 produce@build 5977ms",
+    "c3 critique@review#1 5763ms",
+    "c4 respond@review#1 5041ms",
+    "c5 critique@review#2 2545ms",
+    "c6 accept@sign-off#1 3965ms",
+    "c7 amend@accept#2 3464ms",
+    "c8 correct@build#1 3135ms"
+  ],
+  "commits": "964aa1d eos: build correct (c8)\n5585739 eos: accept amend (c7)\n038f649 eos: review respond (c4)\ndaca500 eos: build produce (c2)\n",
+  "npmTest": "..\n# Subtest: throws TypeError when argument is not an array\nok 8 - throws TypeError when argument is not an array\n  ---\n  duration_ms: 0.092252\n  type: 'test'\n  ...\n# Subtest: does not mutate the input array\nok 9 - does not mutate the input array\n  ---\n  duration_ms: 0.647431\n  type: 'test'\n  ...\n1..9\n# tests 9\n# suites 0\n# pass 9\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 74.7097\n"
+}

@@ -135,7 +135,7 @@ export type DecideRequest = { note?: string } | { reason: string }
 export type DecideResponse = { ok: true; proposal: ProposalRow } | { ok: false; error: string }
 
 /**
- * 凭据页：usable 为 false 时加密凭据用的密钥用不了，只能列出和删除；hint 写明原因和怎么办。
+ * 设置页的「Git 令牌」页签：usable 为 false 时加密凭据用的密钥用不了，只能列出和删除；hint 写明原因和怎么办。
  * stale：保存时用的是另一把密钥、现在读不出来的凭据，和怎么读回来。列表里没有凭据的值。
  */
 export type CredentialsResponse = { usable: boolean; keyId?: string; hint?: string; stale: { name: string; explain: string }[]; items: CredentialInfo[] }
@@ -148,12 +148,13 @@ export type ForgeAppInfo = {
   name: string
   host: string
   appNameMax: number
-  registered?: { updatedAt: number; installUrl?: string }
+  /** error：凭据存着但读不出来（例如换过主密钥）时的原因 */
+  registered?: { createdAt: number; updatedAt: number; installUrl?: string; error?: string }
   /**
    * 用户授权（OAuth）：托管平台支持时才有。authorized 是已经授权的人（error 是授权读不出来时的原因）；
    * unavailable 是现在不能发起授权的原因（例如 App 是早先注册的、没有 client id）。
    */
-  user?: { authorized?: { login: string; updatedAt: number } | { error: string }; unavailable?: string }
+  user?: { authorized?: { login: string; createdAt: number; updatedAt: number } | { error: string }; unavailable?: string }
 }
 /** callbackUrl：注册完托管平台跳回的地址，就是浏览器现在访问平台用的地址加上回调路径。 */
 export type ForgeAppsResponse = { usable: boolean; hint?: string; callbackUrl: string; apps: ForgeAppInfo[] }

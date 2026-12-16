@@ -25,7 +25,7 @@ const explainApi = (repo: RemoteRepo, op: 'list' | 'create', status: number, bod
   const user = credential.startsWith('github-user.')
   if (status === 401) {
     if (app) return `${repo.host} 拒绝了${doing} 的请求：凭据「${credential}」的 GitHub App 换来的令牌无效（App 可能被卸载或撤销了）`
-    if (user) return `${repo.host} 拒绝了${doing} 的请求：凭据「${credential}」里的 GitHub 授权已失效（可能在 GitHub 上撤销了）。在代码托管页重新授权`
+    if (user) return `${repo.host} 拒绝了${doing} 的请求：凭据「${credential}」里的 GitHub 授权已失效（可能在 GitHub 上撤销了）。在设置的「代码托管」页签里重新授权`
     return `${repo.host} 拒绝了${doing} 的请求：${hasToken ? `凭据「${credential}」里的令牌无效或已过期。在设置的「Git 令牌」页签里替换这条凭据` : `没有带令牌，开 PR 需要令牌。在设置的「Git 令牌」页签里添加名字为「${credential}」、类型为 Git 令牌的凭据`}`
   }
   if (status === 403) {
