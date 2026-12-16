@@ -104,6 +104,7 @@ await page.screenshot({ path: join(out, '2-registered.png') })
 await page.reload()
 await page.waitForSelector('text=安装到仓库')
 checks['刷新后不再显示这次注册的结果'] = (await page.locator('text=已注册 App「Eos-E2E」').count()) === 0
+checks['App 一行写「已注册 · 添加于」和具体时间'] = /已注册 · 添加于 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(await page.locator('section[aria-label="代码托管"]').innerText())
 const went = readFileSync(record, 'utf8')
   .trim()
   .split('\n')

@@ -26,7 +26,7 @@ import {
   MenuTrigger,
   MoreIcon,
 } from '../ui/index.ts'
-import { ago, Lead, Row, Section } from './parts.tsx'
+import { Lead, Row, Section, stamp } from './parts.tsx'
 
 type App = ForgeAppsResponse['apps'][number]
 
@@ -230,7 +230,11 @@ function AppRows({
           </Button>
         ) : (
           <>
-            {a.registered.error === undefined ? <span className="text-sm text-ink-2">已注册 · {ago(a.registered.updatedAt)}</span> : <span className="text-sm text-destructive">读不出来</span>}
+            {a.registered.error === undefined ? (
+              <span className="text-sm text-ink-2">已注册 · {stamp(a.registered.createdAt, a.registered.updatedAt)}</span>
+            ) : (
+              <span className="text-sm text-destructive">读不出来</span>
+            )}
             {a.registered.installUrl !== undefined && (
               <a
                 href={a.registered.installUrl}
@@ -260,7 +264,7 @@ function AppRows({
         <Row>
           <Lead name="账号授权" sub={auth !== undefined && 'login' in auth ? `@${auth.login} · PR 的作者是这个人` : '没人授权时，PR 的作者是 App'} />
           {auth !== undefined && 'error' in auth && <span className="text-sm text-destructive">读不出来</span>}
-          {auth !== undefined && 'login' in auth && <span className="text-sm text-ink-2">已授权 · {ago(auth.updatedAt)}</span>}
+          {auth !== undefined && 'login' in auth && <span className="text-sm text-ink-2">已授权 · {stamp(auth.createdAt, auth.updatedAt)}</span>}
           {auth === undefined ? (
             a.user.unavailable === undefined && (
               <Button variant="outline" size="sm" disabled={busy || !usable} onClick={onAuthorize}>

@@ -1279,7 +1279,7 @@ test('用户授权：App 记下了注册时的回调地址，换了访问地址�
   const res = await fetch(`${other}/api/forge-apps/authorize`, { method: 'POST', headers: { origin: other, 'content-type': 'application/json' }, body: JSON.stringify({ name: r.name }) })
   assert.equal(res.status, 409)
   const said = (await res.json()).error as string
-  assert.ok(said.includes(`用 ${r.web.base} 打开平台后再授权`), said)
+  assert.ok(said.includes(`登记的平台地址是 ${r.web.base}，现在打开平台用的地址是 ${other}`) && said.includes(`用 ${r.web.base} 打开平台后再授权`), said)
 
   await r.authorize()
   const first = JSON.parse((r.credentials.get(LOCAL_OWNER, r.user) as { value: string }).value)

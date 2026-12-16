@@ -1,6 +1,6 @@
 // 设置页「Git 令牌」：一个主机一行（凭据名就是主机名），添加、更换、删除。值只写不读。
 // 模型服务的 key 在「模型服务」里管，GitHub App 和账号授权在「代码托管」里管；剩下认不出用途的凭据列在最后，只能删除。
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { deleteCredential, listCredentials, saveCredential, type CredentialsResponse } from '../api.ts'
 import {
   Alert,
@@ -25,8 +25,9 @@ import {
   MenuSeparator,
   MenuTrigger,
   MoreIcon,
+  SecretInput,
 } from '../ui/index.ts'
-import { AddButton, ago, Lead, Row, SecretDialog, Section } from './parts.tsx'
+import { AddButton, Lead, Row, SecretDialog, Section, stamp } from './parts.tsx'
 
 type Item = CredentialsResponse['items'][number]
 
@@ -67,7 +68,7 @@ export function GitTokens() {
     stale.has(i.name) ? (
       <span className="text-sm text-destructive">读不出来</span>
     ) : data.keyId === undefined || i.kind === 'unknown' || i.updatedAt === 0 ? null : (
-      <span className="text-sm text-ink-2">已保存 · {ago(i.updatedAt)}</span>
+      <span className="text-sm text-ink-2">{stamp(i.createdAt, i.updatedAt)}</span>
     )
   return (
     <div className="flex flex-col gap-4">
@@ -94,7 +95,7 @@ export function GitTokens() {
         </Alert>
       ))}
       <Section title="Git 令牌" action={data.usable ? <AddButton onClick={() => setAdding(true)}>添加</AddButton> : undefined}>
-        {tokens.length === 0 && <Row className="text-sm text-ink-3">还没有令牌。克隆私有仓库、推送和开 PR 之前添加。</Row>}
+        {tokens.length === 0 && <Row className="text-sm text-ink-3">还没有 Git 令牌。克隆私有仓库、推送分支和开 PR 都要用到，点「添加」填写。</Row>}
         {[...tokens, ...others].map(i => (
           <Row key={i.name}>
             <Lead name={i.name} {...(i.kind === 'token' ? {} : { sub: i.kind === 'api-key' ? '模型 API key（没有模型服务用它）' : '认不出用途，删掉后重新录入' })} />
@@ -159,6 +160,34 @@ export function GitTokens() {
   )
 }
 
+const guideLink = 'text-ink-2 underline decoration-ink-3 underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-ink'
+
+/** 去哪里创建令牌、要给哪些权限：按填的主机给 GitHub 或 GitLab 的说明，认不出来时两种都给。一句一行 */
+function tokenGuide(host: string): ReactNode {
+  const github = (
+    <>
+      GitHub：在{' '}
+      <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer" className={guideLink}>
+        Settings → Developer settings → Fine-grained tokens
+      </a>{' '}
+      中创建，仓库权限选择 Contents 和 Pull requests 的读写权限。
+    </>
+  )
+  const gitlab = <>GitLab：在 Preferences → Access tokens 中创建，勾选 write_repository 和 api 两项权限。</>
+  const lines = host === '' || host === 'github.com' ? [github] : host.includes('gitlab') ? [gitlab] : [github, gitlab]
+  return (
+    <>
+      令牌需要能推送分支和创建 PR。
+      {lines.map((l, k) => (
+        <Fragment key={k}>
+          <br />
+          {l}
+        </Fragment>
+      ))}
+    </>
+  )
+}
+
 function AddToken({ open, existing, onClose, onAdded }: { open: boolean; existing: string[]; onClose: () => void; onAdded: () => void }) {
   const [host, setHost] = useState('')
   const [value, setValue] = useState('')
@@ -193,12 +222,18 @@ function AddToken({ open, existing, onClose, onAdded }: { open: boolean; existin
                 setError(undefined)
               }}
             />
-            {bad ? <FieldError>只写主机名（最长 64 个字符），例如 github.com、git.example.com:8443</FieldError> : taken ? <FieldError>已经有这个名字的凭据：在列表里更换它</FieldError> : null}
+            {bad ? (
+              <FieldError>只填写主机名（最长 64 个字符），例如 github.com、git.example.com:8443。</FieldError>
+            ) : taken ? (
+              <FieldError>这个主机已经有令牌，可以在列表里更换。</FieldError>
+            ) : (
+              <FieldDescription>填写仓库地址里的主机名：仓库地址是 https://github.com/acme/app 时，填写 github.com。</FieldDescription>
+            )}
           </Field>
           <Field {...(error === undefined ? {} : { 'data-invalid': true })}>
             <FieldLabel htmlFor="git-token">令牌</FieldLabel>
-            <Input id="git-token" type="password" autoComplete="off" spellCheck={false} value={value} aria-invalid={error !== undefined} onChange={e => setValue(e.target.value)} />
-            {error !== undefined ? <FieldError>{error}</FieldError> : <FieldDescription>要有推送分支和开 PR 的权限。</FieldDescription>}
+            <SecretInput id="git-token" value={value} aria-invalid={error !== undefined} onChange={e => setValue(e.target.value)} />
+            {error !== undefined ? <FieldError>{error}</FieldError> : <FieldDescription>{tokenGuide(host)}</FieldDescription>}
           </Field>
         </FieldGroup>
         <DialogFooter>

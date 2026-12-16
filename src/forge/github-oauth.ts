@@ -118,7 +118,10 @@ export const githubUserAuthorization = (o: { host: string; web: string; api: str
       const c = client(app)
       // GitHub 只认注册时写进 App 的回调地址：地址不一样时 GitHub 停在它的报错页，这里先说清楚。
       if (c.callback !== undefined && c.callback !== p.callbackUrl) {
-        throw new ForgeError(`App 只接受授权完跳回 ${c.callback}：用 ${new URL(c.callback).origin} 打开平台后再授权（换了访问地址时，删掉 App 凭据后重新注册）`)
+        const registered = new URL(c.callback).origin
+        throw new ForgeError(
+          `App 注册时登记的平台地址是 ${registered}，现在打开平台用的地址是 ${new URL(p.callbackUrl).origin}，GitHub 授权完只会跳回登记的地址。用 ${registered} 打开平台后再授权；平台换了访问地址时，删掉 App 的凭据后重新注册。`,
+        )
       }
       const q = new URLSearchParams({ client_id: c.id, redirect_uri: p.callbackUrl, state: p.state })
       return `${o.web}/login/oauth/authorize?${q}`

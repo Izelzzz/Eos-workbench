@@ -89,21 +89,34 @@ const add = async (host: string, value: string) => {
   await page.fill('#git-host', host)
   await page.fill('#git-token', value)
   checks['令牌输入框是密码框，截图里看不到明文'] = (await page.locator('#git-token').getAttribute('type')) === 'password'
+  const guide = await page.getByRole('dialog').innerText()
+  checks['添加对话框按主机给出去哪里创建令牌、要哪些权限'] =
+    host === 'github.com'
+      ? guide.includes('Fine-grained tokens') && guide.includes('Pull requests') && !guide.includes('write_repository')
+      : guide.includes('write_repository') && !guide.includes('Fine-grained tokens')
+  await page.getByRole('dialog').getByRole('button', { name: '显示' }).click()
+  const shown = await page.locator('#git-token').getAttribute('type')
+  await page.getByRole('dialog').getByRole('button', { name: '隐藏' }).click()
+  checks['令牌输入框可以切换成明文再切回密文'] = shown === 'text' && (await page.locator('#git-token').getAttribute('type')) === 'password'
   await page.screenshot({ path: join(out, '1-filling.png') })
   await page.getByRole('button', { name: '添加', exact: true }).last().click()
   await rowOf(page, host).waitFor()
 }
-await page.waitForSelector('text=还没有令牌')
+await page.waitForSelector('text=还没有 Git 令牌')
 await add('github.com', VALUE)
 await add('gitlab.example.com', VALUE2)
 await page.screenshot({ path: join(out, '2-saved.png') })
-checks['列表显示两个主机，都是「已保存」'] = (await rows(page).count()) === 2 && (await rowOf(page, 'github.com').innerText()).includes('已保存')
+const ADDED = /添加于 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/
+checks['列表显示两个主机，都写「添加于」和具体时间'] =
+  (await rows(page).count()) === 2 && ADDED.test(await rowOf(page, 'github.com').innerText()) && ADDED.test(await rowOf(page, 'gitlab.example.com').innerText())
 await rowOf(page, 'github.com').getByRole('button', { name: 'github.com 的操作' }).click()
 await page.getByRole('menuitem', { name: '更换令牌' }).click()
 await page.fill('#secret', `${VALUE}-replaced`)
 await page.getByRole('button', { name: '保存', exact: true }).click()
 await page.locator('#secret').waitFor({ state: 'detached' })
 checks['更换令牌后还是两个主机'] = (await rows(page).count()) === 2
+await page.waitForFunction(() => document.querySelector('section[aria-label="Git 令牌"]')?.textContent?.includes('修改于'))
+checks['更换后这一行写「修改于」和具体时间'] = /修改于 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(await rowOf(page, 'github.com').innerText())
 await page.reload()
 await rowOf(page, 'github.com').waitFor()
 const html = await page.content()
@@ -136,7 +149,7 @@ await page.getByRole('menuitem', { name: '更换令牌' }).click()
 await page.fill('#secret', VALUE)
 await page.getByRole('button', { name: '保存', exact: true }).click()
 await page.waitForSelector('section[aria-label="Git 令牌"] >> text=读不出来', { state: 'detached' })
-checks['重新录入后恢复成「已保存」'] = (await rowOf(page, 'github.com').innerText()).includes('已保存')
+checks['重新录入后恢复，写「修改于」和具体时间'] = /修改于 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(await rowOf(page, 'github.com').innerText())
 await page.screenshot({ path: join(out, '6-re-entered.png') })
 b.p.kill('SIGTERM')
 await new Promise(r => b.p.once('exit', r))

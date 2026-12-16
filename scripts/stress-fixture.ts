@@ -188,7 +188,9 @@ export const serveStress = async (dir: string, options: { empty?: boolean; port?
         slug: 'eos-team-stress-app-with-a-very-long-name',
         clientId: 'Iv1.stress',
         clientSecret: 'stress-secret',
-        userCallbackUrl: 'http://127.0.0.1/api/forge-apps/callback/user',
+        // 指定了端口（本地起来给人看）时登记成实际打开的地址，「代码托管」能正常授权；
+        // 没指定（布局扫描用随机端口）时地址对不上，页面会显示不能授权的长提示，顺便测换行
+        userCallbackUrl: options.port === undefined ? 'http://127.0.0.1/api/forge-apps/user-callback' : `http://127.0.0.1:${options.port}/api/forge-apps/user-callback`,
       }),
     )
     credentials.put(LOCAL_OWNER, 'github-user.github.com', 'github-user', JSON.stringify({ login: 'a-very-long-github-login-name-stress', accessToken: 'stress-token', clientId: 'Iv1.stress' }))

@@ -608,7 +608,7 @@ export const createWebServer = (o: {
             ? { error: got.kind === 'error' ? got.error : '读不到' }
             : appValue !== undefined && !u.ua.matches(appValue, got.value)
               ? { error: '这条授权是给之前注册的那个 App 的，用不了：撤销后重新授权' }
-              : { login: u.ua.read(got.value, Date.now()).login, updatedAt: saved.updatedAt }
+              : { login: u.ua.read(got.value, Date.now()).login, createdAt: saved.createdAt, updatedAt: saved.updatedAt }
       } catch (e) {
         authorized = { error: (e as Error).message }
       }
@@ -641,7 +641,7 @@ export const createWebServer = (o: {
         if (saved === undefined) return base
         const installUrl = appValue === undefined ? undefined : a.installUrl(appValue)
         const error = value === undefined || value.kind === 'ok' ? undefined : value.kind === 'error' ? value.error : '读不到'
-        return { ...base, registered: { updatedAt: saved.updatedAt, ...(installUrl === undefined ? {} : { installUrl }), ...(error === undefined ? {} : { error }) } }
+        return { ...base, registered: { createdAt: saved.createdAt, updatedAt: saved.updatedAt, ...(installUrl === undefined ? {} : { installUrl }), ...(error === undefined ? {} : { error }) } }
       }),
     }
   }
