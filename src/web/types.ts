@@ -218,7 +218,7 @@ export type ChatSendRequest = { text: string; chat?: string; revises?: number }
 // ---- 设置页：模型服务和执行器 ----
 
 /** 一家模型服务的 key 状态：不含 key 的值。 */
-export type KeyStatus = { kind: 'saved'; updatedAt?: number } | { kind: 'env'; name: string } | { kind: 'none' } | { kind: 'error'; error: string }
+export type KeyStatus = { kind: 'saved'; createdAt?: number; updatedAt?: number } | { kind: 'env'; name: string } | { kind: 'none' } | { kind: 'error'; error: string }
 
 export type ServiceInfo = {
   id: string

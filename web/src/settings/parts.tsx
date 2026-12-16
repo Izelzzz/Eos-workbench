@@ -1,4 +1,4 @@
-// 设置页各页签共用的小块：细线分开的行、行首的名字、最后一行的「添加」、只写不读的密钥对话框
+// 设置页各页签共用的小块：细线分开的行、行首的名字、最后一行的「添加」、只写不读的密钥对话框、存的时间
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import {
   Button,
@@ -14,8 +14,8 @@ import {
   FieldDescription,
   FieldError,
   FieldLabel,
-  Input,
   PlusIcon,
+  SecretInput,
 } from '../ui/index.ts'
 
 /** 一个页签里的内容：细线分开的行；最后一行可以放「添加」 */
@@ -87,7 +87,7 @@ export function SecretDialog({
         </DialogHeader>
         <Field {...(error === undefined ? {} : { 'data-invalid': true })}>
           <FieldLabel htmlFor="secret">{label}</FieldLabel>
-          <Input id="secret" type="password" autoComplete="off" spellCheck={false} value={value} aria-invalid={error !== undefined} onChange={e => setValue(e.target.value)} />
+          <SecretInput id="secret" value={value} aria-invalid={error !== undefined} onChange={e => setValue(e.target.value)} />
           {note !== undefined && <FieldDescription>{note}</FieldDescription>}
           {error !== undefined && <FieldError>{error}</FieldError>}
         </Field>
@@ -112,13 +112,12 @@ export function SecretDialog({
   )
 }
 
-/** 相对时间：几分钟前、几小时前、几天前 */
-export const ago = (t: number, now: number = Date.now()): string => {
-  const m = Math.max(0, Math.round((now - t) / 60_000))
-  if (m < 1) return '刚刚'
-  if (m < 60) return `${m} 分钟前`
-  const h = Math.round(m / 60)
-  if (h < 24) return `${h} 小时前`
-  const d = Math.round(h / 24)
-  return d < 30 ? `${d} 天前` : new Date(t).toLocaleDateString('zh-CN')
+/** 年月日和时分（本地时间）：2026-12-16 14:32 */
+export const dateTime = (t: number): string => {
+  const d = new Date(t)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
+
+/** 凭据什么时候存的：没改过写「添加于」，改过写「修改于」最后一次的时间 */
+export const stamp = (createdAt: number, updatedAt: number): string => `${updatedAt > createdAt ? '修改于' : '添加于'} ${dateTime(updatedAt)}`

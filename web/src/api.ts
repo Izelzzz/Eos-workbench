@@ -181,7 +181,7 @@ export const saveServiceKey = (service: string, value: string) => post<SettingsA
 export const deleteServiceKey = (service: string) => post<SettingsActionResponse>('/api/settings/key/delete', { service })
 export const testService = (service: string) => post<ModelListResponse>('/api/settings/test', { service })
 export const listExecutorModels = (executor: string) => post<ModelListResponse>('/api/settings/models', { executor })
-export const addService = (body: { name: string; api: string; baseUrl: string }) => post<SettingsActionResponse>('/api/settings/service', body)
+export const addService = (body: { name: string; api: string; baseUrl: string; key: string }) => post<SettingsActionResponse>('/api/settings/service', body)
 export const deleteService = (id: string) => post<SettingsActionResponse>('/api/settings/service/delete', { id })
 export const chooseForExecutor = (executor: string, change: { service?: string | null; model?: string | null }) => post<SettingsActionResponse>('/api/settings/executor', { executor, ...change })
 export const setDefaultExecutor = (executor: string) => post<SettingsActionResponse>('/api/settings/default', { executor })

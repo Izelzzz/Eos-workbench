@@ -32,6 +32,7 @@ import {
   FieldGroup,
   FieldLabel,
   Input,
+  SecretInput,
   Select,
   Table,
   TableBody,
@@ -197,6 +198,10 @@ function Gallery() {
             <FieldLabel htmlFor="g-org">组织</FieldLabel>
             <Input id="g-org" aria-invalid defaultValue="no such org" />
             <FieldError>找不到这个组织，检查拼写或留空。</FieldError>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="g-key">API key</FieldLabel>
+            <SecretInput id="g-key" defaultValue="gallery-fake-value" />
           </Field>
 
           <Field>
