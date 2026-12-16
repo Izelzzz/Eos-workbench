@@ -141,7 +141,7 @@ await page.screenshot({ path: join(out, '1-registered.png') })
 await page.getByRole('button', { name: `用 ${host} 账号授权` }).click()
 await page.waitForSelector('text=已用 @octo 的账号授权')
 await page.waitForSelector('text=已授权 ·')
-checks['授权一行写「已授权 · 添加于」和具体时间'] = /已授权 · 添加于 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(await page.locator('section[aria-label="代码托管"]').innerText())
+checks['授权一行写「已授权 · 授权于」和具体时间'] = /已授权 · 授权于 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(await page.locator('section[aria-label="代码托管"]').innerText())
 checks['授权后页面显示授权人 @octo'] = (await page.locator('section[aria-label="代码托管"]').innerText()).includes('@octo · PR 的作者是这个人')
 checks['授权页的回调地址是注册时登记的那个'] = requests().some(
   r => r.path === '/login/oauth/authorize' && (r as unknown as { query: Record<string, string> }).query.redirect_uri === `${base}/api/forge-apps/user-callback`,

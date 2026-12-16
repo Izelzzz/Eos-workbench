@@ -733,6 +733,9 @@ export const createWebServer = (o: {
     } catch (e) {
       return back({ error: (e as Error).message })
     }
+    // 先删再存：这条凭据的添加时间就是这次授权的时间（页面写「授权于」）。直接覆盖会留着上一个人授权时的添加时间；
+    // 续期只改修改时间。主密钥用不了时发不起授权，存不上的只有极少的情况：那时没有账号授权，推送和开 PR 用 App。
+    o.credentials.delete(LOCAL_OWNER, u.ua.credentialName)
     const r = o.credentials.put(LOCAL_OWNER, u.ua.credentialName, 'github-user', done.value)
     if (!r.ok) return back({ error: r.error })
     return back({ authorized: done.login })
