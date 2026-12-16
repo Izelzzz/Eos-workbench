@@ -11,7 +11,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ChatStore } from '../src/chat/store.ts'
 import { parseMasterKey, type MasterKey } from '../src/credentials/key.ts'
@@ -243,8 +243,10 @@ export const serveStress = async (dir: string, options: { empty?: boolean; port?
 
 // 直接运行这个文件时（不是被别的脚本 import）
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [dir, ...rest] = process.argv.slice(2)
-  if (dir === undefined) throw new Error('用法：stress-fixture.ts <数据目录> [--empty] [--serve <端口>]')
+  const [arg, ...rest] = process.argv.slice(2)
+  if (arg === undefined) throw new Error('用法：stress-fixture.ts <数据目录> [--empty] [--serve <端口>]')
+  // 转成绝对路径：worktree 里的文件按这个路径写，相对路径会对不上
+  const dir = resolve(arg)
   const empty = rest.includes('--empty')
   const at = rest.indexOf('--serve')
   if (at >= 0) {
