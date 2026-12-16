@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { ConventionKind, Span, TaskDetail } from '../api.ts'
 import { conventionHref } from '../Conventions.tsx'
-import { Badge, Button, InfoList, InfoRow, XIcon } from '../ui/index.ts'
+import { Badge, Button, Commit, InfoList, InfoRow, XIcon } from '../ui/index.ts'
 import { decisionsOf, span as spanText } from './model.ts'
 
 const link = 'rounded-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid'
@@ -35,7 +35,8 @@ export function Facts({ task }: { task: TaskDetail }) {
       ),
     ],
     ['分支', <code className="font-mono text-code">{task.branch}</code>],
-    ['基线', <code className="font-mono text-code">{task.baseSha.slice(0, 12)}</code>],
+    // 任务从这个提交拉出分支，「改动」是相对它算的
+    ['基线', <Commit sha={task.baseSha} />],
     [
       '工作流',
       c?.workflow.version === undefined ? (

@@ -243,6 +243,19 @@ await stepRail.locator('pre').first().waitFor()
 const stepText = await stepRail.innerText()
 const stepUrl = page.url()
 await shot(page, '13-process-step.png')
+// 右栏的基线：前 7 位，点旁边的按钮复制完整的 SHA
+const copyContext = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+await copyContext.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base })
+const copyPage = await copyContext.newPage()
+await copyPage.goto(`${base}/#/tasks/${id}`)
+const commitChip = copyPage.getByRole('complementary', { name: '任务信息' }).locator('[data-slot=commit]')
+await commitChip.waitFor()
+const commitText = await commitChip.innerText()
+await commitChip.getByRole('button').click()
+await commitChip.getByRole('button', { name: '已复制完整的提交 SHA' }).waitFor()
+const copiedSha = await copyPage.evaluate(() => navigator.clipboard.readText())
+await commitChip.screenshot({ path: join(out, '15-commit-copied.png') })
+await copyContext.close()
 const deep = await open(1280)
 await deep.goto(stepUrl)
 await deep.locator('[data-step] button[aria-pressed=true]').waitFor()
@@ -308,6 +321,7 @@ const checks = {
     /call=c\d+/.test(stepUrl) &&
     stepUrl.includes('step='),
   '用带步骤的地址直达：选中那一步，右栏是它的详情': deepText.includes('（文件内容）'),
+  '右栏的基线写成「commit」加前 7 位，点旁边的按钮复制完整的 SHA': commitText.replace(/\s+/g, ' ').trim() === `commit ${store.meta(id).baseSha.slice(0, 7)}` && copiedSha === store.meta(id).baseSha,
   '390 宽度：选中一步时没有横向滚动': narrowStepOverflow.scrollWidth <= narrowStepOverflow.innerWidth,
   页面没有报错: errors.length === 0,
 }

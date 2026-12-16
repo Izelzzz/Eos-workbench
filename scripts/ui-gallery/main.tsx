@@ -10,6 +10,7 @@ import {
   AlertDescription,
   AlertTitle,
   Badge,
+  Commit,
   Button,
   Card,
   CardContent,
@@ -235,6 +236,12 @@ function Gallery() {
           <Badge variant="warning">等验收</Badge>
           <Badge variant="destructive">失败</Badge>
           <Badge variant="pending">未开始</Badge>
+        </div>
+      </Section>
+
+      <Section title="提交">
+        <div style={row}>
+          <Commit sha="88638e990990c4d3f6a1b2e7f0a9c8d7e6b5a4f3" />
         </div>
       </Section>
 
