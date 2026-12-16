@@ -1,5 +1,5 @@
 {
-  "commit": "576071a9be27cd672cc1b2e940a1c3a18bb07d16",
+  "commit": "f9f1ab4297f97d16f7d0a80ff44402138d778c8d",
   "uncommitted": [
     "M docs/e2e/task-detail-c/gate-web/1-list.png",
     " M docs/e2e/task-detail-c/gate-web/10-correction-dialog.png",
@@ -97,9 +97,17 @@
     " D docs/e2e/task-detail-c/workbench/workbench-light-1024.png",
     " D docs/e2e/task-detail-c/workbench/workbench-light-1440.png",
     " D docs/e2e/task-detail-c/workbench/workbench-light-1920.png",
-    " D docs/e2e/task-detail-c/workbench/workbench-light-390.png"
+    " D docs/e2e/task-detail-c/workbench/workbench-light-390.png",
+    "?? docs/e2e/task-detail-c/gallery/dialog-1440.png",
+    "?? docs/e2e/task-detail-c/gallery/dialog-390.png",
+    "?? docs/e2e/task-detail-c/gallery/gallery-dark-1440.png",
+    "?? docs/e2e/task-detail-c/gallery/gallery-dark-390.png",
+    "?? docs/e2e/task-detail-c/gallery/gallery-light-1440.png",
+    "?? docs/e2e/task-detail-c/gallery/gallery-light-390.png",
+    "?? docs/e2e/task-detail-c/gallery/gallery-report.json",
+    "?? docs/e2e/task-detail-c/gate-web/15-commit-copied.png"
   ],
-  "task": "t261216110646d9u",
+  "task": "t261216133322gjn",
   "checks": {
     "列表能看出等验收的任务（提示条、行标记），能筛出只看等验收的": true,
     "任务页显示等你验收的卡片：第几次、被验收节点的说明；画板上卡点是等你验收": true,
@@ -117,11 +125,12 @@
     "画板：用鼠标点阶段选中它，地址带上 ?node=；用键盘（回车）也能选": true,
     "过程：展开一次调用显示「由 fake · fake 运行」，点一步右栏换成它的输入和输出，地址带上调用和步骤": true,
     "用带步骤的地址直达：选中那一步，右栏是它的详情": true,
+    "右栏的基线写成「commit」加前 7 位，点旁边的按钮复制完整的 SHA": true,
     "390 宽度：选中一步时没有横向滚动": true,
     "页面没有报错": true
   },
   "round2Text": "验收\n·\nrepo\n·\naccept 第 2 次验收\n·\n2 秒前\n\n在 src/math.js 实现 sum：求一个数字数组的总和。\n\n人验收：确认 sum 的实现和注释都清楚。\n\n改动\n1 个文件，+8 −1\n「build」的说明：按验收意见在 sum 上方补了 JSDoc 注释。\n打回\n通过",
-  "correctionText": "需求\n\n在 src/math.js 实现 sum：求一个数字数组的总和。\n\n仓库\n/home/user/Eos-workbench/.eos/gate-web-work/repo\n分支\neos/t261216110646d9u\n基线\n216d1912c614\n工作流\ngate-web 第 1 版\n决策记录\naccept · 12/16 11:06\n第 1 次验收打回\n请在 sum 上方补一段 JSDoc 注释，写明参数、返回值和会抛出的错误。\naccept · 12/16 11:06\n第 2 次验收通过\n通过\nbuild · 12/16 11:06\n第 1 次修正\n补充：在 README.md 里写一段 sum 的用法示例。\n完成 · 改了 README.md",
+  "correctionText": "需求\n\n在 src/math.js 实现 sum：求一个数字数组的总和。\n\n仓库\n/home/user/Eos-workbench/.eos/gate-web-work/repo\n分支\neos/t261216133322gjn\n基线\ncommit\n3a999e6\n工作流\ngate-web 第 1 版\n决策记录\naccept · 12/16 13:33\n第 1 次验收打回\n请在 sum 上方补一段 JSDoc 注释，写明参数、返回值和会抛出的错误。\naccept · 12/16 13:33\n第 2 次验收通过\n通过\nbuild · 12/16 13:33\n第 1 次修正\n补充：在 README.md 里写一段 sum 的用法示例。\n完成 · 改了 README.md",
   "narrowCorrection": {
     "scrollWidth": 390,
     "innerWidth": 390

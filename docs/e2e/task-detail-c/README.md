@@ -27,3 +27,7 @@
 ## layout-sweep/
 
 `scripts/layout-sweep.ts`：用压力数据把其他页面扫一遍（任务详情页由上面的 pages/ 核对）。
+
+## gallery/
+
+`scripts/web-ui-gallery.ts`：组件样张，新加的「提交」（`Commit`：commit 加前 7 位、复制完整 SHA 的按钮）在里面，亮暗色 × 1440/390 宽。
