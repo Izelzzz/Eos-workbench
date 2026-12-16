@@ -1,0 +1,6 @@
+任务 t2612140810330k5：每次调用的执行器和模型（从这次真实运行的数据目录用 buildTrace 读出）
+plan	c1	planner · 完成工作	executor=dsh	model=deepseek-flash
+build	c2	developer · 完成工作	executor=dsh	model=deepseek-flash
+review	c3	reviewer · 评审 · 第 1 轮	executor=dsh	model=deepseek-flash
+
+call_start 里记了执行器的条数：4

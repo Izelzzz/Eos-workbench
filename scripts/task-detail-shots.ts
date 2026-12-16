@@ -28,10 +28,8 @@ for (const scheme of ['light', 'dark'])
       await page.goto(`${base}/${hash}`)
       await page.waitForSelector('[data-stage]', { timeout: 15_000 })
       await page.waitForTimeout(800)
-      // 不是固定外壳：任务详情整页滚动。跳过两处：
-      // - 画板（React Flow）里的节点和连线按画布坐标摆放，超出画板的部分本来就被裁掉；
-      // - 「过程」这一版沿用旧的 trace 树（.trace），它的列宽是旧页面定的，窄时名字列放不下缩进和徽标。任务详情 ③ 换成瀑布图后去掉这一项
-      const problems = await layoutProblems(page, { fixedShell: false, ignore: ['.react-flow', '.trace'] })
+      // 不是固定外壳：任务详情整页滚动。画板（React Flow）里的节点和连线按画布坐标摆放，超出画板的部分本来就被裁掉，跳过
+      const problems = await layoutProblems(page, { fixedShell: false, ignore: ['.react-flow'] })
       const file = `${hash.replace(/[^\w-]/g, '_')}-${scheme}-${width}.png`
       await page.screenshot({ path: join(out, file), fullPage: true })
       shots.push({ file, problems })

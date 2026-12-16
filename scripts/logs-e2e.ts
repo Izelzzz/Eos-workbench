@@ -103,9 +103,10 @@ const snap = async (id: string, name: string) => {
   ] as const) {
     const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 2 })
     await page.goto(`${base}/#/tasks/${id}`)
-    await page.locator('.failure').waitFor({ timeout: 20_000 })
+    // 任务详情页头下面的失败原因（带「查看日志」和「重试」）
+    await page.locator('[data-failure]').waitFor({ timeout: 20_000 })
     const file = `${name}-${tag}.png`
-    await page.locator('.summary').screenshot({ path: join(OUT, file) })
+    await page.locator('[data-failure]').screenshot({ path: join(OUT, file) })
     shots.push(file)
     await page.close()
   }

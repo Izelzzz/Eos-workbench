@@ -4,6 +4,7 @@
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import { answerCard, questionCard } from './lib/answer-card.ts'
 
 // Playwright 用环境里预装的那份（NODE_PATH 指向它），不装进项目依赖。
 const require = createRequire(import.meta.url)
@@ -22,42 +23,30 @@ page.on('console', (m: any) => {
   if (m.type() === 'error') errors.push(m.text())
 })
 await page.goto(`${base}/#/tasks/${id}`)
-await page.waitForSelector('.summary')
+await page.waitForSelector('[data-task-status]')
 
+const status = () => page.locator('[data-task-status]').getAttribute('data-task-status') as Promise<string>
 const until = Date.now() + Number(maxMin) * 60_000
 let n = 0
 while (Date.now() < until) {
-  const status = await page.locator('.summary .pill').first().innerText()
-  if (status === '已完成' || status === '失败' || status === '已中止') break
-  const form = page.getByRole('form', { name: '回答提问' })
-  if ((await form.count()) === 0) {
+  if (['done', 'failed', 'aborted'].includes(await status())) break
+  if ((await questionCard(page).count()) === 0) {
     await page.waitForTimeout(1000)
     continue
   }
   n++
-  const question = await form.locator('.question-text').innerText()
-  const options = await form.locator('.options button').allInnerTexts()
   await page.screenshot({ path: join(out, `q${n}-before.png`) })
-  let answer: string
-  if (options.length > 0) {
-    answer = options[0]!
-    await form.locator('.options button').first().click()
-  } else {
-    answer = '按你推荐的做'
-    await form.locator('textarea').fill(answer)
-    await form.getByRole('button', { name: '回答' }).click()
-  }
-  // 回答后表单应当消失（或换成下一个问题），页面显示"已回答"
-  await page.waitForFunction((q: string) => !document.querySelector('.question-text') || document.querySelector('.question-text')!.textContent !== q, question, { timeout: 15_000 })
+  // 有选项点第一个，没有选项输入文字；一组提问一步一步答，最后在汇总上回答
+  const r = (await answerCard(page, '按你推荐的做'))!
   const notice = await page
-    .locator('.notice')
+    .locator('[data-slot=alert]')
     .first()
     .innerText()
     .catch(() => '')
   await page.screenshot({ path: join(out, `q${n}-after.png`) })
-  appendFileSync(log, `${JSON.stringify({ n, question, options, answer, notice })}\n`)
-  console.log(JSON.stringify({ n, question, answer, notice }))
+  appendFileSync(log, `${JSON.stringify({ n, ...r, notice })}\n`)
+  console.log(JSON.stringify({ n, ...r, notice }))
 }
 await page.screenshot({ path: join(out, 'final.png') })
-console.log(JSON.stringify({ questions: n, final: await page.locator('.summary .pill').first().innerText(), errors }))
+console.log(JSON.stringify({ questions: n, final: await status(), errors }))
 await browser.close()

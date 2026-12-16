@@ -136,14 +136,15 @@ const shots: Shot[] = [
   { name: 'new', hash: '#/new', ready: 'main form' },
   { name: 'detail', hash: `#/tasks/${taskId}`, ready: '[data-stage]' },
   {
-    // 任务详情：选中第一个阶段，在过程里选中它的第一次调用
+    // 任务详情：选中第一个阶段，展开它的第一次调用，选中第一步（右栏换成这一步的详情）
     name: 'detail-call',
     hash: `#/tasks/${taskId}`,
     ready: '[data-stage]',
     act: async page => {
       await page.locator('[data-stage]').first().click()
-      await page.locator('.trace-row.kind-call').first().click()
-      await page.waitForSelector('.detail .block pre')
+      await page.locator('[data-call] > button').first().click()
+      await page.locator('[data-step] button').first().click()
+      await page.getByRole('complementary', { name: '任务信息' }).locator('pre').first().waitFor()
     },
   },
   { name: 'chat', hash: '#/chat', ready: 'main' },

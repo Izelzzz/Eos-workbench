@@ -15,6 +15,8 @@ import { appendFileSync, mkdirSync, openSync, rmSync, writeFileSync } from 'node
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { Store } from '../src/store/store.ts'
+import type { Span } from '../src/trace/types.ts'
+import { answerCard, questionCard } from './lib/answer-card.ts'
 
 const require = createRequire(import.meta.url)
 const { chromium } = require('playwright') as { chromium: { launch: () => Promise<any> } }
@@ -123,7 +125,7 @@ note('standard 工作流保存为第 2 版')
 await page.getByRole('link', { name: '任务' }).click()
 await page.getByRole('link', { name: '新建任务' }).click()
 await page.getByRole('form', { name: '新建任务' }).waitFor()
-await page.getByPlaceholder(/path\/to\/your\/repo/).fill(REPO)
+await page.getByRole('form', { name: '新建任务' }).locator('input[required]').first().fill(REPO)
 await page.locator('.new-task select').selectOption('standard')
 await page.locator('.new-task textarea').fill(REQUEST)
 await snap('new-task')
@@ -137,24 +139,13 @@ const answers: string[] = []
 let lastPosition = ''
 const until = Date.now() + 40 * 60_000
 while (Date.now() < until) {
-  const form = page.getByRole('form', { name: '回答提问' })
-  if ((await form.count()) > 0) {
-    const q = await form.locator('.question-text').innerText()
+  if ((await questionCard(page).count()) > 0) {
     if (answers.length === 0) await snap('question')
-    const option = form.locator('.options button').first()
-    if ((await option.count()) > 0) {
-      const choice = await option.innerText()
-      await option.click()
-      answers.push(choice)
-      note(`页面回答（选项）：${q.slice(0, 120)} → ${choice}`)
-    } else {
-      const text = '按你的判断选最合理的做法，在交付说明里写清楚。'
-      await form.locator('textarea').fill(text)
-      await form.getByRole('button', { name: '回答' }).click()
-      answers.push(text)
-      note(`页面回答（文字）：${q.slice(0, 120)} → ${text}`)
+    const r = await answerCard(page, '按你的判断选最合理的做法，在交付说明里写清楚。')
+    if (r !== undefined) {
+      answers.push(...r.answers)
+      note(`页面回答：${r.question.slice(0, 120)} → ${r.answers.join(' / ')}`)
     }
-    await page.waitForFunction((text: string) => document.querySelector('.question-text')?.textContent !== text, q, { timeout: 15_000 }).catch(() => {})
     continue
   }
   let d: Awaited<ReturnType<typeof detail>> | undefined
@@ -171,23 +162,17 @@ while (Date.now() < until) {
   await sleep(2000)
 }
 
-// 3. 截图：没通过的检查默认展开，点开它看原因。
-await page.reload()
-await page.locator('.trace-row').first().waitFor()
-const failed = page.locator('.trace-row.kind-check', { hasText: '没有通过' })
-const nFailed = await failed.count()
-for (let i = 0; i < nFailed; i++) {
-  const row = failed.nth(i)
-  await row.scrollIntoViewIfNeeded()
-  // 点开这次检查下面第一项没通过的检查，详情里显示原因。
-  const item = page
-    .locator('.trace-row.kind-check')
-    .filter({ has: page.locator('.dot.error') })
-    .nth(i * 2 + 1)
-  await ((await item.count()) > 0 ? item : row).click()
+// 3. 截图：每一项没通过的检查，用任务详情的地址直达它（?step=），右栏显示没通过的原因。
+const failedChecks = (await (await fetch(`${base}/api/tasks/${id}`)).json()).trace.children.flatMap((n: Span) =>
+  n.children.filter(c => c.kind === 'check').flatMap(c => c.children.filter(x => x.status === 'error').map(x => x.id)),
+) as string[]
+for (const [i, step] of failedChecks.entries()) {
+  await page.goto(`${base}/#/tasks/${id}?step=${encodeURIComponent(step)}`)
+  await page.locator(`[data-step="${step}"] button[aria-pressed=true]`).waitFor()
   await snap(`check-failed-${i + 1}`)
 }
-await page.getByRole('button', { name: '收起到调用' }).click()
+await page.goto(`${base}/#/tasks/${id}`)
+await page.locator('[data-stage]').first().waitFor()
 await snap('done', true)
 await browser.close()
 process.kill(-server.pid!, 'SIGTERM')
