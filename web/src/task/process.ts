@@ -131,10 +131,16 @@ const resultOf = (rows: Row[]): RoundResult => {
   return work.some(r => r.span.status === 'running') ? '进行中' : work.at(-1)?.failed === true ? '没通过' : '完成'
 }
 
-/** 一轮从哪里开始。还没开始的检查可能没有时间（记成 0）：不拿它定时间轴，把它挪到这一轮的开头 */
+/** 一轮从哪里开始。没有时间（记成 0）的行不拿来定时间轴：有步骤的从最早的一步算，没有的挪到这一轮的开头 */
 const startOf = (rows: Row[], now: number): number => {
-  const known = rows.filter(r => r.start > 0)
-  const start = known.length === 0 ? now : Math.min(...known.map(r => r.start))
+  // 没有开始时间的调用（例如很早的 trace 没记调用开始）：从它里面最早的一步算起
+  for (const r of rows) {
+    const steps = r.steps.map(x => x.start).filter(t => t > 0)
+    if (r.start <= 0 && steps.length > 0) r.start = Math.min(...steps)
+  }
+  // 时间轴从这一轮里最早的已知时刻开始：行和行里的步骤都算，步骤不会落到轴的左边外面
+  const known = rows.flatMap(r => [r.start, ...r.steps.map(x => x.start)]).filter(t => t > 0)
+  const start = known.length === 0 ? now : Math.min(...known)
   for (const r of rows) if (r.start <= 0) Object.assign(r, { start, end: Math.max(r.end, start) })
   return start
 }

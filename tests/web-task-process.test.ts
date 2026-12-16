@@ -153,3 +153,14 @@ test('summary 里的转义按 JSON 字符串还原，多行时只取第一行', 
   const n = s('review', 'node', 10, 20, {}, [c])
   assert.equal(roundsOf(n, s('t', 'task', 10, 20, {}, [n]), 30)[0]!.rows[0]!.what, '第一行')
 })
+
+test('没记开始时间的调用从它最早的一步算起；时间轴从这一轮最早的已知时刻开始，步骤不会落到轴外面', () => {
+  // 早于时间轴的提问：调用没有开始时间（0），里面的提问在 1000，现在是 5000
+  const q = s('c1.q1', 'question', 1000, 1000, { output: '要不要包含已中止的任务？' })
+  const call = s('c1', 'call', 0, undefined, { status: 'waiting', meta: { 角色: 'dev' } }, [q])
+  const n = s('build', 'node', 0, undefined, {}, [call])
+  const [r] = roundsOf(n, s('t', 'task', 0, undefined, {}, [n]), 5000)
+  assert.equal(r!.start, 1000)
+  assert.equal(r!.rows[0]!.start, 1000)
+  for (const st of r!.rows[0]!.steps) assert.ok(st.start >= r!.start && st.end <= r!.end)
+})

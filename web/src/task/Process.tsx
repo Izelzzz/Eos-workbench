@@ -10,13 +10,13 @@ const BAR: Record<StepKind, string> = { 模型: 'bg-ink', 工具: 'bg-ink-3', �
 
 /** 瀑布图上的一条：按开始时间和用时，画在这一轮共用的时间轴上。不到 1280 宽时不画（右栏占了位置，放不下），只留右边的用时 */
 function Bar({ start, end, from, total, className }: { start: number; end: number; from: number; total: number; className: string }) {
+  // 按轴的比例算，再夹在轴里面：时间有问题时也不会画到这一行外面
+  const left = Math.min(Math.max((start - from) / total, 0), 1)
+  const width = Math.min(Math.max((end - start) / total, 0), 1 - left)
   return (
     <span aria-hidden="true" className="relative hidden h-4 min-w-0 flex-1 xl:flex">
       <span className="absolute inset-x-0 top-1/2 h-px bg-line" />
-      <span
-        className={cn('absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full', className)}
-        style={{ left: `${((start - from) / total) * 100}%`, width: `max(3px, ${((end - start) / total) * 100}%)` }}
-      />
+      <span className={cn('absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full', className)} style={{ left: `${left * 100}%`, width: `max(3px, ${width * 100}%)` }} />
     </span>
   )
 }
