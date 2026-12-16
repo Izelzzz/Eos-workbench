@@ -67,8 +67,9 @@ export const checkBaseUrl = (raw: string, label: string): string => {
     throw new Error(`${label} 不是合法的地址`)
   }
   if (url.username !== '' || url.password !== '') throw new Error(`${label} 里不能带用户名和密码`)
-  // 执行器在地址后面接路径（<地址>/v1/messages）：带查询或片段时会拼出错的地址
-  if (url.search !== '' || url.hash !== '') throw new Error(`${label} 里不能带查询参数（?）或片段（#）`)
+  // 执行器在地址后面接路径（<地址>/v1/messages）：带查询或片段时会拼出错的地址。
+  // 只写一个 ?（或 #）时 search 和 hash 是空的，href 里仍然留着它，所以查 href
+  if (url.href.includes('?') || url.href.includes('#')) throw new Error(`${label} 里不能带查询参数（?）或片段（#）`)
   const loopback = LOOPBACK.includes(url.hostname)
   if (url.protocol === 'https:' || (url.protocol === 'http:' && loopback)) return url.href.replace(/\/$/, '')
   throw new Error(`${label} 只能是 https 地址，或者本机的 http 地址（现在是 ${url.protocol}//${url.host}）`)
