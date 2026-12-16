@@ -1,0 +1,34 @@
+{
+ "ok": true,
+ "commit": "8a1ea4e3fc30f5c0b275c7098d27942fb14a6a23",
+ "uncommitted": [],
+ "pages": [
+  "workbench",
+  "tasks",
+  "new",
+  "chat-new",
+  "chat-long",
+  "chat-all",
+  "chat-archived",
+  "insights",
+  "improve",
+  "improve-detail",
+  "conventions",
+  "convention-workflow",
+  "settings-services",
+  "settings-executors",
+  "settings-executors-open",
+  "settings-git",
+  "settings-forge"
+ ],
+ "widths": [
+  1920,
+  1440,
+  1024,
+  390
+ ],
+ "checked": 256,
+ "failed": [],
+ "errors": [],
+ "shots": []
+}
