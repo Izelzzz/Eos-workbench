@@ -1,5 +1,6 @@
 {
   "checks": {
+    "授权一行写「已授权 · 添加于」和具体时间": true,
     "授权后页面显示授权人 @octo": true,
     "授权页的回调地址是注册时登记的那个": true,
     "显示结果后地址回到 #/settings/forge（不留 code 和 state）": true,
@@ -15,7 +16,7 @@
     "任务日志里没有用户令牌": true,
     "页面没有报错": true
   },
-  "passed": 14,
-  "total": 14,
+  "passed": 15,
+  "total": 15,
   "errors": []
 }
