@@ -1,0 +1,127 @@
+{
+  "commit": "fecdb6d898079ca0e92e756169969c24e7193846",
+  "uncommitted": [],
+  "executor": "dsh",
+  "task": "t261216135611r23",
+  "killed": true,
+  "killedAtGate": true,
+  "gateLog": [
+    "accept#1 SIGKILL",
+    "accept#1 send-back",
+    "accept#2 accept"
+  ],
+  "atGate": {
+    "status": "waiting_accept",
+    "gate": {
+      "node": "accept",
+      "round": 1,
+      "cycle": 1,
+      "phase": "decide",
+      "fixes": 0,
+      "formatRetries": 0
+    },
+    "calls": 8
+  },
+  "correction": {
+    "before": {
+      "worktree": "/home/user/Eos-workbench/.eos/e2e/data/worktrees/t261216135611r23",
+      "branch": "eos/t261216135611r23",
+      "session": "session-5dbfbbd54edae4e74d1ec8690398bd4c",
+      "status": "done"
+    },
+    "calls": [
+      "c10"
+    ],
+    "files": [
+      "README.md"
+    ]
+  },
+  "checks": {
+    "任务完成": true,
+    "评审至少打回一次，开发回应": true,
+    "开发的每次调用都在同一个执行器会话里": true,
+    "规划和评审是只读档位，开发是 workspace-write": true,
+    "agent 主动提问并收到回答": true,
+    "一组提问（如果有）按问题逐个回答": true,
+    "杀进程后续跑：没有重复记录同一个调用": true,
+    "每次调用都记下执行器和模型": true,
+    "耗时和 token 都有记录": true,
+    "worktree 里 npm test 通过": true,
+    "agent 验收（sign-off）：结论按评审格式解析，最后一次通过，会话是只读档位": true,
+    "停在人验收的卡点上：状态是等待验收，不挂任何工作": true,
+    "卡点上杀进程后续跑：同一次验收只发起一次（第 1、2 次各一条）": true,
+    "命令行列出等验收的任务": true,
+    "人打回一次（带意见）、改完回到卡点后通过": true,
+    "打回后交回开发原来的会话修改": true,
+    "修正：交给开发原来的会话（同一个执行器会话），在同一个 worktree 和分支上": true,
+    "修正之后只重跑程序检查：没有再请评审或验收，没有重跑别的节点": true,
+    "修正完成，任务回到完成；能看出是第几次修正、改了哪些文件": true,
+    "卡点打回之后没有再请评审 agent": true
+  },
+  "sessions": {
+    "plan": {
+      "sid": "session-d02dc67d7932787c82c02a804373e6b5",
+      "calls": [
+        "c1"
+      ],
+      "presets": [
+        "workspace-write",
+        "read-only"
+      ],
+      "asks": 1
+    },
+    "build": {
+      "sid": "session-5dbfbbd54edae4e74d1ec8690398bd4c",
+      "calls": [
+        "c2",
+        "c4",
+        "c7",
+        "c9",
+        "c10"
+      ],
+      "presets": [
+        "workspace-write"
+      ],
+      "asks": 0
+    },
+    "review": {
+      "sid": "session-1e914e7d45bb3fbff567a5e2e9b2f4c5",
+      "calls": [
+        "c3",
+        "c5"
+      ],
+      "presets": [
+        "workspace-write",
+        "read-only"
+      ],
+      "asks": 0
+    },
+    "sign-off": {
+      "sid": "session-66e1c33a9a33effeb0a268b6af889e3f",
+      "calls": [
+        "c6",
+        "c8"
+      ],
+      "presets": [
+        "workspace-write",
+        "read-only"
+      ],
+      "asks": 0
+    }
+  },
+  "rejectedReplies": 0,
+  "calls": [
+    "c1 produce@plan 2157ms",
+    "c2 produce@build 469ms",
+    "c3 critique@review#1 481ms",
+    "c4 respond@review#1 473ms",
+    "c5 critique@review#2 144ms",
+    "c6 accept@sign-off#1 376ms",
+    "c7 amend@sign-off#2 454ms",
+    "c8 accept@sign-off#2 160ms",
+    "c9 amend@accept#2 442ms",
+    "c10 correct@build#1 458ms"
+  ],
+  "commits": "04d6994 eos: build correct (c10)\n7073ac3 eos: review respond (c4)\ndc7ab2a eos: build produce (c2)\n",
+  "npmTest": "est\n> node --test\n\nTAP version 13\n# Subtest: 求和\nok 1 - 求和\n  ---\n  duration_ms: 1.171301\n  type: 'test'\n  ...\n# Subtest: 空数组返回 0\nok 2 - 空数组返回 0\n  ---\n  duration_ms: 0.188036\n  type: 'test'\n  ...\n# Subtest: 有非数字时抛 TypeError\nok 3 - 有非数字时抛 TypeError\n  ---\n  duration_ms: 0.643202\n  type: 'test'\n  ...\n1..3\n# tests 3\n# suites 0\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 79.677121\n"
+}
