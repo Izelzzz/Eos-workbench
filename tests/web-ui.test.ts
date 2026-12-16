@@ -68,7 +68,8 @@ test('组件和页面外壳里的每个 Tailwind 类都生成了样式（取值�
   const ds = await __unstable__loadDesignSystem(readFileSync(join(WEB, 'index.css'), 'utf8'), { base: WEB })
   const legacy = legacyClasses()
   assert.ok(
-    ['block', 'pill', 'trace-row', 'active', 'p-agent'].every(n => legacy.has(n)),
+    // 现有页面还在用的几个类名：读得到它们，说明扫描起作用了（旧任务页的 block、trace-row 已随旧组件删掉）
+    ['grow', 'pill', 'muted', 'active', 'p-agent'].every(n => legacy.has(n)),
     '没读到现有页面的类名',
   )
   const missing: string[] = []
