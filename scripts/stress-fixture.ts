@@ -179,7 +179,25 @@ export const serveStress = async (dir: string, options: { empty?: boolean; port?
     if (anthropicExec !== undefined)
       settings.update(s => chooseFor(s, anthropicExec.name, { service: 'custom-00000001', model: 'a-very-long-model-name-for-stress-testing-2026-12-01-preview' }, executors))
   }
-  const longHealth = '探测结果：Landlock 可用，agent 只能写自己的 worktree 和 /tmp；读不到别的进程的环境，但看得到进程列表，各任务共用 /tmp（很长的一行用来测换行）'
+  // 执行器的自检：和真实的检查项同样的写法（程序和版本、沙箱）。沙箱一项照真实的文字写，本来就长，顺便测换行；
+  // 空数据时沙箱用不了，带上怎么修
+  const install = (name: string) => (name === 'dsh' ? { name: 'dsh', detail: '0.2.2-rc.5' } : { name: 'Claude Code', detail: 'Claude Agent SDK 0.3.331' })
+  const sandbox = (name: string) =>
+    options.empty
+      ? {
+          name: '沙箱',
+          status: 'warn' as const,
+          detail: 'bwrap 和 Landlock 都用不了：dsh 会拒绝执行命令，任务跑不起来',
+          fix: '安装 bubblewrap 并允许非特权 user namespace，或使用启用了 Landlock 的内核（Linux 5.13 以上，LSM 列表里有 landlock）',
+        }
+      : {
+          name: '沙箱',
+          status: 'ok' as const,
+          detail:
+            name === 'dsh'
+              ? 'bwrap：agent 只能写自己的 worktree，在单独的进程号空间里；能写的 agent 有私有的 /tmp，只读的 agent 看到的是共用的 /tmp'
+              : 'Landlock：Claude Code 只能写自己的会话目录和 /tmp，可写的角色还能写自己的 worktree',
+        }
   const settingsHandle = settingsApi({
     credentials,
     settings,
@@ -188,10 +206,7 @@ export const serveStress = async (dir: string, options: { empty?: boolean; port?
       executors.map(e => ({
         name: e.name,
         health: {
-          items: [
-            { name: '安装', status: 'ok' as const, detail: '在' },
-            { name: '沙箱', status: options.empty ? ('warn' as const) : ('ok' as const), detail: longHealth, fix: '换用较新的内核' },
-          ],
+          items: [{ ...install(e.name), status: 'ok' as const }, sandbox(e.name)],
           sandboxed: true,
         },
       })),

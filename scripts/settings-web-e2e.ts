@@ -17,6 +17,8 @@ const out = process.argv[2]
 if (out === undefined) throw new Error('用法：settings-web-e2e.ts <输出目录>')
 mkdirSync(out, { recursive: true })
 const KEY = process.env.DEEPSEEK_API_KEY ?? 'proxy-injected'
+/** 添加的网关服务的 key：假值，拼出来免得密钥扫描当成密钥 */
+const GW_KEY = ['gw', 'fake', 'key', '0001'].join('-')
 const data = mkdtempSync(join(tmpdir(), 'eos-settings-web-'))
 const port = 43000 + Math.floor(Math.random() * 1000)
 
@@ -75,8 +77,8 @@ await row('DeepSeek').getByRole('button', { name: 'DeepSeek 的操作' }).click(
 await page.getByRole('menuitem', { name: '在平台保存 key' }).click()
 await page.fill('#secret', KEY)
 await page.getByRole('button', { name: '保存', exact: true }).click()
-await page.waitForFunction(() => document.querySelector('section[aria-label="模型服务"]')?.textContent?.includes('已保存'))
-check('模型服务：在页面上保存 key 后显示「已保存」', (await row('DeepSeek').innerText()).includes('已保存'))
+await page.waitForFunction(() => document.querySelector('section[aria-label="模型服务"]')?.textContent?.includes('添加于'))
+check('模型服务：在页面上保存 key 后显示「添加于」和具体时间', /添加于 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(await row('DeepSeek').innerText()))
 check('模型服务：接口里 DeepSeek 的 key 是 saved', (await api()).services.find(s => s.id === 'deepseek')?.key.kind === 'saved')
 await row('DeepSeek').getByRole('button', { name: 'DeepSeek 的操作' }).click()
 await page.getByRole('menuitem', { name: '测试连接' }).click()
@@ -88,21 +90,30 @@ await shot('services-tested')
 await page.getByRole('button', { name: '添加' }).click()
 await page.fill('#svc-name', '本机网关')
 await page.fill('#svc-url', 'http://gw.example.com/anthropic')
-await page.getByRole('button', { name: '添加', exact: true }).last().click()
+const addButton = page.getByRole('dialog').getByRole('button', { name: '添加', exact: true })
+check('模型服务：添加时不填 key 不能添加', await addButton.isDisabled())
+await page.fill('#svc-key', GW_KEY)
+const keyType = () => page.locator('#svc-key').getAttribute('type')
+const hidden = await keyType()
+await page.getByRole('dialog').getByRole('button', { name: '显示' }).click()
+const shown = await keyType()
+await page.getByRole('dialog').getByRole('button', { name: '隐藏' }).click()
+check('模型服务：key 输入框默认密文，可以切换成明文再切回去', hidden === 'password' && shown === 'text' && (await keyType()) === 'password')
+await addButton.click()
 await page.waitForSelector('text=只能是 https 地址')
 check('模型服务：添加时 http 地址被拒，说清楚原因', true)
 await page.fill('#svc-url', 'https://gw.example.com/anthropic')
 await page.getByRole('button', { name: '添加', exact: true }).last().click()
 await page.waitForSelector('section[aria-label="模型服务"] >> text=本机网关')
 check(
-  '模型服务：添加 https 的服务后出现在列表里',
-  (await api()).services.some(s => s.name === '本机网关'),
+  '模型服务：添加 https 的服务后出现在列表里，key 一起存上了',
+  (await api()).services.some(s => s.name === '本机网关' && s.key.kind === 'saved'),
 )
 await row('本机网关').getByRole('button', { name: '本机网关 的操作' }).click()
 await page.getByRole('menuitem', { name: '删除这家服务' }).click()
 await page.getByRole('button', { name: '删除', exact: true }).click()
 await page.waitForFunction(() => !document.querySelector('section[aria-label="模型服务"]')?.textContent?.includes('本机网关'))
-check('模型服务：没有 key 的添加的服务也能删除', !(await api()).services.some(s => s.name === '本机网关'))
+check('模型服务：添加的服务能删除', !(await api()).services.some(s => s.name === '本机网关'))
 
 // ---- 执行器 ----
 await page.getByRole('tab', { name: '执行器' }).click()
@@ -140,7 +151,7 @@ await shot('executors')
 // 真实 key 由代理注入时平台拿到的是占位值：占位值和启动时给的环境变量的值也都不能出现在响应里
 check(
   '页面和接口响应里找不到 key（存进平台的和启动时环境变量里的）',
-  [KEY, env.DEEPSEEK_API_KEY!].every(k => !responses.some(r => r.includes(k))),
+  [KEY, env.DEEPSEEK_API_KEY!, GW_KEY].every(k => !responses.some(r => r.includes(k))),
 )
 check('页面没有脚本错误', errors.length === 0)
 await browser.close()

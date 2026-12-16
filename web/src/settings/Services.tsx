@@ -14,10 +14,10 @@ import {
   DialogTitle,
   Field,
   FieldDescription,
-  FieldError,
   FieldGroup,
   FieldLabel,
   Input,
+  SecretInput,
   Menu,
   MenuContent,
   MenuItem,
@@ -26,7 +26,7 @@ import {
   MoreIcon,
   Select,
 } from '../ui/index.ts'
-import { AddButton, ago, Lead, Row, SecretDialog, Section } from './parts.tsx'
+import { AddButton, Lead, Row, SecretDialog, Section, stamp } from './parts.tsx'
 
 const host = (url: string): string => {
   try {
@@ -39,7 +39,7 @@ const host = (url: string): string => {
 
 const keyText = (k: KeyStatus): ReactNode =>
   k.kind === 'saved' ? (
-    <span className="text-sm text-ink-2">已保存{k.updatedAt === undefined ? '' : ` · ${ago(k.updatedAt)}`}</span>
+    <span className="text-sm text-ink-2">{k.updatedAt === undefined ? '已保存' : stamp(k.createdAt ?? k.updatedAt, k.updatedAt)}</span>
   ) : k.kind === 'env' ? (
     <span className="text-sm text-ink-2">
       来自环境变量 <span className="font-mono text-xs">{k.name}</span>
@@ -124,7 +124,7 @@ export function Services({ data, reload }: { data: SettingsResponse; reload: () 
           return undefined
         }}
       />
-      <AddService open={adding} apis={data.apis} onClose={() => setAdding(false)} onAdded={reload} />
+      <AddService open={adding} apis={data.apis} executors={data.executors} onClose={() => setAdding(false)} onAdded={reload} />
       <RemoveService service={removing} onClose={() => setRemoving(undefined)} onRemoved={reload} />
       <Confirm
         open={dropping !== undefined}
@@ -144,46 +144,42 @@ export function Services({ data, reload }: { data: SettingsResponse; reload: () 
   )
 }
 
-function AddService({ open, apis, onClose, onAdded }: { open: boolean; apis: SettingsResponse['apis']; onClose: () => void; onAdded: () => void }) {
+function AddService({
+  open,
+  apis,
+  executors,
+  onClose,
+  onAdded,
+}: {
+  open: boolean
+  apis: SettingsResponse['apis']
+  executors: SettingsResponse['executors']
+  onClose: () => void
+  onAdded: () => void
+}) {
+  // 每种接口哪些执行器能用：「DeepSeek 接口的服务供 dsh 使用」
+  const usedBy = apis
+    .map(a => ({ label: a.label, names: executors.filter(e => e.api === a.api).map(e => e.name) }))
+    .filter(a => a.names.length > 0)
+    .map(a => `${a.label} 接口的服务供 ${a.names.join('、')} 使用`)
+    .join('，')
   const empty = { name: '', api: apis[0]?.api ?? '', baseUrl: '', key: '' }
   const [draft, setDraft] = useState(empty)
   const [error, setError] = useState<string>()
-  /** 添加服务本身的错误（名字、地址）：不是 key 的问题，显示在表单下面 */
-  const [formError, setFormError] = useState<string>()
   const [saving, setSaving] = useState(false)
-  /** 服务已经加上、key 没存上：再点只重试保存 key，不再添加一次 */
-  const [added, setAdded] = useState<string>()
   const close = () => {
     setDraft(empty)
     setError(undefined)
-    setFormError(undefined)
-    setAdded(undefined)
     onClose()
   }
+  // 服务和 key 一起加：接口在 key 存不上时不会留下这家服务
   const save = async () => {
     setSaving(true)
     setError(undefined)
-    setFormError(undefined)
-    let id = added
-    if (id === undefined) {
-      const r = await addService({ name: draft.name.trim(), api: draft.api, baseUrl: draft.baseUrl.trim() })
-      if (!r.ok) {
-        setSaving(false)
-        return setFormError(r.error)
-      }
-      id = r.id
-      setAdded(id)
-      onAdded()
-    }
-    if (id !== undefined && draft.key.trim() !== '') {
-      const k = await saveServiceKey(id, draft.key)
-      if (!k.ok) {
-        setSaving(false)
-        return setError(`已添加，但 key 没有保存：${k.error}`)
-      }
-      onAdded()
-    }
+    const r = await addService({ name: draft.name.trim(), api: draft.api, baseUrl: draft.baseUrl.trim(), key: draft.key })
     setSaving(false)
+    if (!r.ok) return setError(r.error)
+    onAdded()
     close()
   }
   return (
@@ -195,39 +191,39 @@ function AddService({ open, apis, onClose, onAdded }: { open: boolean; apis: Set
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor="svc-name">名字</FieldLabel>
-            <Input id="svc-name" maxLength={40} disabled={added !== undefined} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} />
+            <Input id="svc-name" maxLength={40} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} />
           </Field>
           <Field>
             <FieldLabel htmlFor="svc-api">接口类型</FieldLabel>
-            <Select id="svc-api" disabled={added !== undefined} value={draft.api} onChange={e => setDraft({ ...draft, api: e.target.value })}>
+            <Select id="svc-api" value={draft.api} onChange={e => setDraft({ ...draft, api: e.target.value })}>
               {apis.map(a => (
                 <option key={a.api} value={a.api}>
                   {a.label}
                 </option>
               ))}
             </Select>
-            <FieldDescription>决定哪些执行器能用它。</FieldDescription>
+            <FieldDescription>这家服务兼容哪种接口，决定哪个执行器能用它{usedBy === '' ? '' : `：${usedBy}`}。</FieldDescription>
           </Field>
           <Field>
             <FieldLabel htmlFor="svc-url">接口地址</FieldLabel>
-            <Input id="svc-url" placeholder="https://" spellCheck={false} disabled={added !== undefined} value={draft.baseUrl} onChange={e => setDraft({ ...draft, baseUrl: e.target.value })} />
+            <Input id="svc-url" placeholder="https://" spellCheck={false} value={draft.baseUrl} onChange={e => setDraft({ ...draft, baseUrl: e.target.value })} />
             <FieldDescription>模型请求和 key 都会发到这个地址。</FieldDescription>
           </Field>
-          <Field {...(error === undefined ? {} : { 'data-invalid': true })}>
+          <Field>
             <FieldLabel htmlFor="svc-key">API key</FieldLabel>
-            <Input id="svc-key" type="password" autoComplete="off" spellCheck={false} value={draft.key} onChange={e => setDraft({ ...draft, key: e.target.value })} />
-            {error !== undefined && <FieldError>{error}</FieldError>}
+            <SecretInput id="svc-key" value={draft.key} onChange={e => setDraft({ ...draft, key: e.target.value })} />
+            <FieldDescription>保存后不再显示，只能更换或删除。</FieldDescription>
           </Field>
         </FieldGroup>
-        {formError !== undefined && (
+        {error !== undefined && (
           <Alert variant="destructive">
-            <AlertDescription>{formError}</AlertDescription>
+            <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>取消</DialogClose>
-          <Button disabled={draft.name.trim() === '' || draft.baseUrl.trim() === '' || saving} onClick={() => void save()}>
-            {saving ? '正在保存…' : added !== undefined ? '保存 key' : '添加'}
+          <Button disabled={draft.name.trim() === '' || draft.baseUrl.trim() === '' || draft.key.trim() === '' || saving} onClick={() => void save()}>
+            {saving ? '正在添加…' : '添加'}
           </Button>
         </DialogFooter>
       </DialogContent>
